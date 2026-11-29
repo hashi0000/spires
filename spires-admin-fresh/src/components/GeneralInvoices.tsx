@@ -40,7 +40,13 @@ import {
 import { downloadGeneralInvoicePdf } from "../utils/generalInvoicePdf";
 import { askInvoiceRecipient, emailGeneralInvoicePdf, SPIRES_OFFICE_EMAIL } from "../utils/generalInvoiceEmail";
 import type { AccountInvoiceDraftHandoff } from "../utils/accountBilling";
-import { filterUnitsNotAlreadyInvoiced, invoicedKeysFromHistory } from "../utils/accountBilling";
+import {
+  filterUnitsNotAlreadyInvoiced,
+  invoicedKeysFromHistory,
+  listReadyBillableUnits,
+  mergeUniqueStrings,
+  buildInvoiceLines,
+} from "../utils/accountBilling";
 import { linksFromDraft, stampAccountInvoiceBookings } from "../utils/stampAccountInvoice";
 
 function emptyLine(): GeneralInvoiceLine {
@@ -119,6 +125,7 @@ const GeneralInvoices: React.FC<{
   const [billingLineKeys, setBillingLineKeys] = useState<string[]>([]);
   const [billingBookingIds, setBillingBookingIds] = useState<string[]>([]);
   const [billingRevisions, setBillingRevisions] = useState<Record<string, number>>({});
+  const [addTripKeys, setAddTripKeys] = useState<string[]>([]);
   const appliedDraftRef = useRef<string>("");
 
   useEffect(() => {
@@ -146,7 +153,7 @@ const GeneralInvoices: React.FC<{
 
   useEffect(() => {
     if (!invoiceDraft || loading) return;
-    const draftKey = `${invoiceDraft.clientId}:${invoiceDraft.billingLineKeys.join(",")}:${invoiceDraft.bookingNumber}`;
+    const draftKey = `${invoiceDraft.appendToInvoiceId || "new"}:${invoiceDraft.clientId}:${invoiceDraft.billingLineKeys.join(",")}:${invoiceDraft.bookingNumber}`;
     if (appliedDraftRef.current === draftKey) return;
     appliedDraftRef.current = draftKey;
     const claimed = invoicedKeysFromHistory(history);
@@ -177,39 +184,96 @@ const GeneralInvoices: React.FC<{
       onDraftConsumed?.();
       return;
     }
-    setEditingId(null);
-    setSelectedClientId(invoiceDraft.clientId);
-    setCustomer({
-      name: invoiceDraft.clientName,
-      address: invoiceDraft.clientAddress,
-      email: invoiceDraft.clientEmail,
-      phone: invoiceDraft.clientPhone,
-    });
-    setInvoiceDate(todayIsoDate());
-    setPaymentTerms("30_days");
-    setPaymentMethod("bank_transfer");
-    setDueDate(dueDateFor(todayIsoDate(), "30_days"));
-    setBookingNumber(invoiceDraft.bookingNumber);
-    setTravelDate(invoiceDraft.travelDate);
-    setPickup(invoiceDraft.pickup);
-    setDestination(invoiceDraft.destination);
-    setLines(invoiceDraft.lines.length ? invoiceDraft.lines.map((line) => ({ ...line })) : [emptyLine()]);
-    setNotes(invoiceDraft.notes || "");
-    setPaid(false);
-    setBillingLineKeys(invoiceDraft.billingLineKeys);
-    setBillingBookingIds(invoiceDraft.bookingIds);
-    setBillingRevisions(invoiceDraft.bookingRevisions);
-    setError("");
-    setStatus(
-      `Draft from Billing for ${invoiceDraft.clientName}: ${invoiceDraft.billingLineKeys.length} trip line${
-        invoiceDraft.billingLineKeys.length === 1 ? "" : "s"
-      }. Download or email to issue. Closing without issuing leaves the jobs unbilled.`
-    );
+
+    const appendTarget = invoiceDraft.appendToInvoiceId
+      ? history.find((row) => row.id === invoiceDraft.appendToInvoiceId)
+      : null;
+    if (invoiceDraft.appendToInvoiceId && !appendTarget) {
+      setError(`Could not find unpaid invoice ${invoiceDraft.appendToInvoiceNumber || invoiceDraft.appendToInvoiceId}.`);
+      onDraftConsumed?.();
+      return;
+    }
+    if (appendTarget && isInvoicePaid(appendTarget)) {
+      setError(`${appendTarget.invoiceNumber} is already marked paid. Create a new invoice instead.`);
+      onDraftConsumed?.();
+      return;
+    }
+
+    if (appendTarget) {
+      setEditingId(appendTarget.id);
+      setSelectedClientId(
+        appendTarget.clientId && clients.some((client) => client.id === appendTarget.clientId)
+          ? appendTarget.clientId
+          : invoiceDraft.clientId
+      );
+      setCustomer({
+        name: appendTarget.customer?.name || invoiceDraft.clientName,
+        address: appendTarget.customer?.address || invoiceDraft.clientAddress,
+        email: appendTarget.customer?.email || invoiceDraft.clientEmail,
+        phone: appendTarget.customer?.phone || invoiceDraft.clientPhone,
+      });
+      const nextInvoiceDate = appendTarget.invoiceDate || todayIsoDate();
+      const nextDueDate = appendTarget.dueDate || nextInvoiceDate;
+      setInvoiceDate(nextInvoiceDate);
+      setDueDate(nextDueDate);
+      setPaymentTerms(paymentTermsFromDates(nextInvoiceDate, nextDueDate));
+      setPaymentMethod(normaliseInvoicePaymentMethod(appendTarget.paymentMethod));
+      const existingRefs = String(appendTarget.bookingNumber || "")
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const nextRefs = mergeUniqueStrings(existingRefs, invoiceDraft.bookingNumber.split(",").map((part) => part.trim()));
+      setBookingNumber(nextRefs.join(", "));
+      setTravelDate(appendTarget.travelDate || invoiceDraft.travelDate);
+      setPickup(appendTarget.pickup || invoiceDraft.pickup);
+      setDestination(appendTarget.destination || invoiceDraft.destination);
+      const existingLines = Array.isArray(appendTarget.lines) ? appendTarget.lines.map((line) => ({ ...line })) : [];
+      setLines([...existingLines, ...invoiceDraft.lines.map((line) => ({ ...line }))]);
+      const noteParts = [appendTarget.notes, invoiceDraft.notes].map((part) => String(part || "").trim()).filter(Boolean);
+      setNotes(noteParts.join(" "));
+      setPaid(false);
+      setBillingLineKeys(invoiceDraft.billingLineKeys);
+      setBillingBookingIds(invoiceDraft.bookingIds);
+      setBillingRevisions(invoiceDraft.bookingRevisions);
+      setError("");
+      setStatus(
+        `Added ${invoiceDraft.billingLineKeys.length} trip${invoiceDraft.billingLineKeys.length === 1 ? "" : "s"} to ${appendTarget.invoiceNumber}. Save, download, or email to update. Payment status stays unpaid.`
+      );
+    } else {
+      setEditingId(null);
+      setSelectedClientId(invoiceDraft.clientId);
+      setCustomer({
+        name: invoiceDraft.clientName,
+        address: invoiceDraft.clientAddress,
+        email: invoiceDraft.clientEmail,
+        phone: invoiceDraft.clientPhone,
+      });
+      setInvoiceDate(todayIsoDate());
+      setPaymentTerms("30_days");
+      setPaymentMethod("bank_transfer");
+      setDueDate(dueDateFor(todayIsoDate(), "30_days"));
+      setBookingNumber(invoiceDraft.bookingNumber);
+      setTravelDate(invoiceDraft.travelDate);
+      setPickup(invoiceDraft.pickup);
+      setDestination(invoiceDraft.destination);
+      setLines(invoiceDraft.lines.length ? invoiceDraft.lines.map((line) => ({ ...line })) : [emptyLine()]);
+      setNotes(invoiceDraft.notes || "");
+      setPaid(false);
+      setBillingLineKeys(invoiceDraft.billingLineKeys);
+      setBillingBookingIds(invoiceDraft.bookingIds);
+      setBillingRevisions(invoiceDraft.bookingRevisions);
+      setError("");
+      setStatus(
+        `Draft from Billing for ${invoiceDraft.clientName}: ${invoiceDraft.billingLineKeys.length} trip line${
+          invoiceDraft.billingLineKeys.length === 1 ? "" : "s"
+        }. Download or email to issue. Closing without issuing leaves the jobs unbilled.`
+      );
+    }
     onDraftConsumed?.();
     window.requestAnimationFrame(() => {
       document.getElementById("general-invoice-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-  }, [invoiceDraft, loading, history, onDraftConsumed]);
+  }, [invoiceDraft, loading, history, onDraftConsumed, clients]);
 
   const persist = async (next: GeneralInvoiceVault) => {
     const withClients = { ...next, clients: next.clients ?? clients };
@@ -373,6 +437,7 @@ const GeneralInvoices: React.FC<{
     setBillingLineKeys([]);
     setBillingBookingIds([]);
     setBillingRevisions({});
+    setAddTripKeys([]);
   };
 
   const stampLinkedBookings = async (issued: GeneratedGeneralInvoice) => {
@@ -385,6 +450,7 @@ const GeneralInvoices: React.FC<{
     setBillingLineKeys([]);
     setBillingBookingIds([]);
     setBillingRevisions({});
+    setAddTripKeys([]);
   };
 
   const startEdit = (row: GeneratedGeneralInvoice) => {
@@ -415,11 +481,63 @@ const GeneralInvoices: React.FC<{
     );
     setNotes(row.notes || "");
     setPaid(isInvoicePaid(row));
+    setBillingLineKeys([]);
+    setBillingBookingIds([]);
+    setBillingRevisions({});
+    setAddTripKeys([]);
     setError("");
-    setStatus(`Editing ${row.invoiceNumber}. The invoice number stays the same.`);
+    setStatus(
+      isInvoicePaid(row)
+        ? `Editing paid invoice ${row.invoiceNumber}. The invoice number stays the same.`
+        : `Editing unpaid invoice ${row.invoiceNumber}. You can add more trips below, then save or download.`
+    );
     window.requestAnimationFrame(() => {
       document.getElementById("general-invoice-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+  };
+
+  const readyTripsForEditingClient = useMemo(() => {
+    if (!editingInvoice || isInvoicePaid(editingInvoice)) return [];
+    const client =
+      clients.find((row) => row.id === selectedClientId) ||
+      clients.find((row) => row.id === editingInvoice.clientId) ||
+      null;
+    if (!client) return [];
+    const claimed = invoicedKeysFromHistory(history);
+    const existingKeys = new Set(mergeUniqueStrings(editingInvoice.billingLineKeys, billingLineKeys));
+    return filterUnitsNotAlreadyInvoiced(
+      listReadyBillableUnits(bookings, clients).filter((unit) => unit.clientId === client.id),
+      claimed
+    ).allowed.filter((unit) => !existingKeys.has(unit.key));
+  }, [editingInvoice, selectedClientId, clients, history, billingLineKeys, bookings]);
+
+  const appendReadyTripsToEdit = (keys: string[]) => {
+    if (!editingInvoice || isInvoicePaid(editingInvoice)) {
+      setError("Only unpaid invoices can take extra trips.");
+      return;
+    }
+    const units = readyTripsForEditingClient.filter((unit) => keys.includes(unit.key));
+    if (!units.length) {
+      setError("Choose one or more ready trips to add.");
+      return;
+    }
+    const nextLines = buildInvoiceLines(units);
+    setLines((current) => [...current, ...nextLines]);
+    setBillingLineKeys((prev) => mergeUniqueStrings(prev, units.map((unit) => unit.key)));
+    setBillingBookingIds((prev) => mergeUniqueStrings(prev, units.map((unit) => unit.bookingId)));
+    setBillingRevisions((prev) => {
+      const next = { ...prev };
+      for (const unit of units) next[unit.bookingId] = unit.bookingRevision;
+      return next;
+    });
+    const refs = mergeUniqueStrings(
+      bookingNumber.split(",").map((part) => part.trim()),
+      units.map((unit) => unit.bookingNumber)
+    );
+    setBookingNumber(refs.join(", "));
+    setAddTripKeys([]);
+    setStatus(`Added ${units.length} trip${units.length === 1 ? "" : "s"} to ${editingInvoice.invoiceNumber}. Save or download to keep them.`);
+    setError("");
   };
 
   const cancelEdit = () => {
@@ -448,8 +566,12 @@ const GeneralInvoices: React.FC<{
       },
       clientId: selectedClientId || undefined,
       bookingNumber: bookingNumber.trim(),
-      bookingIds: existing?.bookingIds || (billingBookingIds.length ? billingBookingIds : undefined),
-      billingLineKeys: existing?.billingLineKeys || (billingLineKeys.length ? billingLineKeys : undefined),
+      bookingIds: mergeUniqueStrings(existing?.bookingIds, billingBookingIds).length
+        ? mergeUniqueStrings(existing?.bookingIds, billingBookingIds)
+        : undefined,
+      billingLineKeys: mergeUniqueStrings(existing?.billingLineKeys, billingLineKeys).length
+        ? mergeUniqueStrings(existing?.billingLineKeys, billingLineKeys)
+        : undefined,
       travelDate,
       pickup: pickup.trim(),
       destination: destination.trim(),
@@ -488,9 +610,25 @@ const GeneralInvoices: React.FC<{
     }
     setBusy("save");
     try {
+      if (billingLineKeys.length) {
+        const claimed = invoicedKeysFromHistory(history.filter((row) => row.id !== editingInvoice.id));
+        const clash = billingLineKeys.filter((key) => claimed.has(key) || claimed.has(key.split(":")[0]));
+        if (clash.length) {
+          throw new Error(`These trips are already on an issued invoice: ${clash.join(", ")}.`);
+        }
+      }
       const record = buildDraftRecord(editingInvoice.invoiceNumber, editingInvoice);
-      await persistInvoiceRecord(record, vault);
-      setStatus(`Saved changes to ${record.invoiceNumber}.`);
+      const stored = await persistInvoiceRecord(record, vault);
+      const saved = stored.invoices.find((row) => row.id === record.id) || record;
+      const linkedExtras = billingLineKeys.length > 0;
+      if (linkedExtras) {
+        await stampLinkedBookings(saved);
+      }
+      setStatus(
+        linkedExtras
+          ? `Saved ${saved.invoiceNumber} and linked the new trips. Payment status was not changed.`
+          : `Saved changes to ${saved.invoiceNumber}.`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the invoice.");
     } finally {
@@ -526,8 +664,10 @@ const GeneralInvoices: React.FC<{
         record.numberPrefix = activePrefix;
         record.numberPeriod = invoiceDate.slice(0, 7);
       }
-      if (!editingInvoice && billingLineKeys.length) {
-        const claimed = invoicedKeysFromHistory(history);
+      if (billingLineKeys.length) {
+        const claimed = invoicedKeysFromHistory(
+          editingInvoice ? history.filter((row) => row.id !== editingInvoice.id) : history
+        );
         const clash = billingLineKeys.filter((key) => claimed.has(key) || claimed.has(key.split(":")[0]));
         if (clash.length) {
           throw new Error(`These trips are already on an issued invoice: ${clash.join(", ")}.`);
@@ -538,16 +678,16 @@ const GeneralInvoices: React.FC<{
       if (!editingInvoice && (issued.invoiceNumber === "PENDING" || issued.needsServerNumber)) {
         throw new Error("The server did not issue an invoice number. The PDF was not downloaded.");
       }
-      const linkedFromBilling = !editingInvoice && billingLineKeys.length > 0;
+      const linkedFromBilling = billingLineKeys.length > 0;
       if (linkedFromBilling) {
         await stampLinkedBookings(issued);
       }
       await downloadGeneralInvoicePdf(pdfInputFromRecord(issued, supplier));
       setStatus(
-        editingInvoice
-          ? `Updated PDF ${issued.invoiceNumber} downloaded.`
-          : linkedFromBilling
-            ? `PDF ${issued.invoiceNumber} downloaded. Linked trips marked invoiced. Payment status was not changed.`
+        linkedFromBilling
+          ? `PDF ${issued.invoiceNumber} downloaded. Linked trips marked invoiced. Payment status was not changed.`
+          : editingInvoice
+            ? `Updated PDF ${issued.invoiceNumber} downloaded.`
             : `PDF ${issued.invoiceNumber} downloaded.`
       );
     } catch (err) {
@@ -612,8 +752,10 @@ const GeneralInvoices: React.FC<{
         record.numberPeriod = invoiceDate.slice(0, 7);
       }
       record.customer = { ...record.customer, email: to };
-      if (!editingInvoice && billingLineKeys.length) {
-        const claimed = invoicedKeysFromHistory(history);
+      if (billingLineKeys.length) {
+        const claimed = invoicedKeysFromHistory(
+          editingInvoice ? history.filter((row) => row.id !== editingInvoice.id) : history
+        );
         const clash = billingLineKeys.filter((key) => claimed.has(key) || claimed.has(key.split(":")[0]));
         if (clash.length) {
           throw new Error(`These trips are already on an issued invoice: ${clash.join(", ")}.`);
@@ -624,7 +766,7 @@ const GeneralInvoices: React.FC<{
       if (!editingInvoice && (issued.invoiceNumber === "PENDING" || issued.needsServerNumber)) {
         throw new Error("The server did not issue an invoice number. The email was not sent.");
       }
-      const linkedFromBilling = !editingInvoice && billingLineKeys.length > 0;
+      const linkedFromBilling = billingLineKeys.length > 0;
       if (linkedFromBilling) {
         await stampLinkedBookings(issued);
       }
@@ -955,10 +1097,55 @@ const GeneralInvoices: React.FC<{
             Payment status is not changed when you issue.
           </p>
         ) : null}
+        {billingLineKeys.length && editingInvoice ? (
+          <p className="text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded p-3 mb-3">
+            {billingLineKeys.length} new trip{billingLineKeys.length === 1 ? "" : "s"} ready to link on {editingInvoice.invoiceNumber}.
+            Save, download, or email to update the invoice. Payment status stays unpaid until you mark it paid.
+          </p>
+        ) : null}
         {editingInvoice ? (
           <p className="text-sm text-gray-600" style={{ marginTop: "-0.5rem", marginBottom: "1rem" }}>
             Changes keep invoice number {editingInvoice.invoiceNumber}. Save, download, or email to update the stored invoice.
           </p>
+        ) : null}
+        {editingInvoice && !isInvoicePaid(editingInvoice) ? (
+          <div className="border border-gray-200 rounded p-3 mb-4 space-y-2">
+            <p className="text-sm font-medium text-gray-800">Add ready trips for this client</p>
+            {readyTripsForEditingClient.length === 0 ? (
+              <p className="text-xs text-gray-600">No other completed unbilled trips are ready for this client.</p>
+            ) : (
+              <>
+                <ul className="space-y-1 max-h-48 overflow-y-auto">
+                  {readyTripsForEditingClient.map((unit) => (
+                    <li key={unit.key} className="flex items-start gap-2 text-xs text-gray-700">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={addTripKeys.includes(unit.key)}
+                        onChange={() =>
+                          setAddTripKeys((prev) =>
+                            prev.includes(unit.key) ? prev.filter((key) => key !== unit.key) : [...prev, unit.key]
+                          )
+                        }
+                        aria-label={`Add ${unit.bookingNumber}`}
+                      />
+                      <span>
+                        {unit.bookingNumber} · {unit.passengerName} · {unit.route} · {formatGbp(unit.farePounds)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!addTripKeys.length || Boolean(busy)}
+                  onClick={() => appendReadyTripsToEdit(addTripKeys)}
+                >
+                  Add selected trips to this invoice
+                </button>
+              </>
+            )}
+          </div>
         ) : null}
         {bookings.length > 0 && !editingInvoice ? (
           <label className="block text-sm font-medium text-gray-700 mb-3">

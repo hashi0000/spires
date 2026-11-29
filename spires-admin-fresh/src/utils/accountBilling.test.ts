@@ -4,10 +4,12 @@ import {
   filterUnitsNotAlreadyInvoiced,
   invoicedKeysFromHistory,
   listReadyBillableUnits,
+  mergeUniqueStrings,
   selectionTotalPounds,
+  unpaidInvoicesForClient,
 } from "./accountBilling";
 import type { Booking } from "../types/types";
-import type { SavedInvoiceClient } from "./generalInvoiceTypes";
+import type { GeneratedGeneralInvoice, SavedInvoiceClient } from "./generalInvoiceTypes";
 
 const EDUGUARD: SavedInvoiceClient = {
   id: "client-eduguard",
@@ -183,6 +185,71 @@ describe("accountBilling", () => {
     expect(splitAssessment.units).toHaveLength(1);
     expect(splitAssessment.units[0].key).toBe("r2:outbound");
     expect(splitAssessment.units[0].farePounds).toBe(120);
+  });
+
+  it("builds an append draft for an unpaid invoice and lists only unpaid client invoices", () => {
+    const units = listReadyBillableUnits(
+      [
+        booking({
+          id: "b3",
+          bookingNumber: "SP-B3",
+          passengerName: "Benson",
+          billingAccountId: EDUGUARD.id,
+          billingAccountName: "EDUGUARD",
+          actualFare: 70,
+        }),
+      ],
+      [EDUGUARD]
+    );
+    const draft = buildAccountInvoiceDraft(EDUGUARD, units, {
+      id: "inv-open",
+      invoiceNumber: "ST-EDU-202611-001",
+    });
+    expect(draft.appendToInvoiceId).toBe("inv-open");
+    expect(draft.appendToInvoiceNumber).toBe("ST-EDU-202611-001");
+    expect(draft.lines).toHaveLength(1);
+
+    const unpaid = unpaidInvoicesForClient(
+      [
+        {
+          id: "inv-open",
+          invoiceNumber: "ST-EDU-202611-001",
+          clientId: EDUGUARD.id,
+          invoiceDate: "2026-11-01",
+          dueDate: "2026-12-01",
+          paymentTerms: "30_days",
+          customer: { name: "EDUGUARD", address: "", email: "", phone: "" },
+          bookingNumber: "SP-B1",
+          travelDate: "2026-11-01",
+          pickup: "Oxford",
+          destination: "Heathrow",
+          lines: [{ description: "Trip", quantity: 1, unitPrice: 100, vatRatePercent: 0 }],
+          notes: "",
+          createdAt: "2026-11-01T00:00:00.000Z",
+          paidAt: null,
+        },
+        {
+          id: "inv-paid",
+          invoiceNumber: "ST-EDU-202610-001",
+          clientId: EDUGUARD.id,
+          invoiceDate: "2026-10-01",
+          dueDate: "2026-10-31",
+          paymentTerms: "30_days",
+          customer: { name: "EDUGUARD", address: "", email: "", phone: "" },
+          bookingNumber: "SP-OLD",
+          travelDate: "2026-10-01",
+          pickup: "Oxford",
+          destination: "Gatwick",
+          lines: [{ description: "Trip", quantity: 1, unitPrice: 90, vatRatePercent: 0 }],
+          notes: "",
+          createdAt: "2026-10-01T00:00:00.000Z",
+          paidAt: "2026-10-15T00:00:00.000Z",
+        },
+      ] as GeneratedGeneralInvoice[],
+      EDUGUARD
+    );
+    expect(unpaid.map((row) => row.invoiceNumber)).toEqual(["ST-EDU-202611-001"]);
+    expect(mergeUniqueStrings(["a", "b"], ["b", "c"])).toEqual(["a", "b", "c"]);
   });
 
   it("keeps draft keys free until an invoice is issued, then blocks a second attempt", () => {

@@ -8,12 +8,14 @@ import {
   invoicedKeysFromHistory,
   isAccountJob,
   selectionTotalPounds,
+  unpaidInvoicesForClient,
   type AccountInvoiceDraftHandoff,
   type BillableUnit,
+  type UnpaidClientInvoice,
 } from '../utils/accountBilling';
 import { formatGbp } from '../utils/generalInvoiceTypes';
 import { loadGeneralInvoiceVault } from '../utils/generalInvoiceStorage';
-import type { SavedInvoiceClient } from '../utils/generalInvoiceTypes';
+import type { GeneratedGeneralInvoice, SavedInvoiceClient } from '../utils/generalInvoiceTypes';
 import { getBookingPickupDate } from '../utils/bookingSchedule';
 
 interface AccountTripsProps {
@@ -60,7 +62,9 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [invoiceClients, setInvoiceClients] = useState<SavedInvoiceClient[]>([]);
+  const [invoiceHistory, setInvoiceHistory] = useState<GeneratedGeneralInvoice[]>([]);
   const [claimedKeys, setClaimedKeys] = useState<Set<string>>(new Set());
+  const [appendInvoiceId, setAppendInvoiceId] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -68,11 +72,13 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
       .then((vault) => {
         if (cancelled) return;
         setInvoiceClients(vault.clients || []);
+        setInvoiceHistory(vault.invoices || []);
         setClaimedKeys(invoicedKeysFromHistory(vault.invoices || []));
       })
       .catch(() => {
         if (!cancelled) {
           setInvoiceClients([]);
+          setInvoiceHistory([]);
           setClaimedKeys(new Set());
         }
       });
@@ -140,6 +146,24 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
   const selectedClientId = selectedUnits[0]?.clientId || clientFilter || '';
   const selectedClient = invoiceClients.find((client) => client.id === selectedClientId) || null;
   const runningTotal = selectionTotalPounds(selectedUnits);
+  const unpaidForClient: UnpaidClientInvoice[] = useMemo(
+    () => (selectedClient ? unpaidInvoicesForClient(invoiceHistory, selectedClient) : []),
+    [invoiceHistory, selectedClient]
+  );
+  const appendTarget = unpaidForClient.find((row) => row.id === appendInvoiceId) || null;
+
+  useEffect(() => {
+    if (!appendInvoiceId) return;
+    if (!unpaidForClient.some((row) => row.id === appendInvoiceId)) {
+      setAppendInvoiceId(unpaidForClient[0]?.id || '');
+    }
+  }, [appendInvoiceId, unpaidForClient]);
+
+  useEffect(() => {
+    if (unpaidForClient.length === 1 && !appendInvoiceId) {
+      setAppendInvoiceId(unpaidForClient[0].id);
+    }
+  }, [unpaidForClient, appendInvoiceId]);
 
   const toggleSelected = (unit: BillableUnit) => {
     if (selectedKeys.length > 0 && selectedUnits[0] && selectedUnits[0].clientId !== unit.clientId) {
@@ -225,16 +249,25 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
     }
   };
 
-  const createInvoice = () => {
+  const createInvoice = (appendTo: UnpaidClientInvoice | null = null) => {
     if (!selectedClient) {
       setMessage('Select trips for one saved invoice client first.');
       return;
     }
     try {
-      const draft = buildAccountInvoiceDraft(selectedClient, selectedUnits);
+      const draft = buildAccountInvoiceDraft(
+        selectedClient,
+        selectedUnits,
+        appendTo ? { id: appendTo.id, invoiceNumber: appendTo.invoiceNumber } : null
+      );
       onCreateInvoiceDraft(draft);
-      setMessage('Opening Invoices with a draft. Save or download there to issue — trips stay unbilled until then.');
+      setMessage(
+        appendTo
+          ? `Opening ${appendTo.invoiceNumber} to add ${selectedUnits.length} trip${selectedUnits.length === 1 ? '' : 's'}. Save or download there to update the invoice.`
+          : 'Opening Invoices with a draft. Save or download there to issue — trips stay unbilled until then.'
+      );
       setSelectedKeys([]);
+      setAppendInvoiceId('');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not build the invoice draft.');
     }
@@ -247,7 +280,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
       <div>
         <h2 className="text-2xl font-bold text-gray-900">Billing</h2>
         <p className="text-sm text-gray-600 mt-1">
-          Select completed account trips for one saved invoice client, then create one draft invoice. Issuing an invoice does not mark trips paid.
+          Select completed account trips for one saved invoice client, then create a new invoice or add them to an unpaid invoice. Issuing or updating an invoice does not mark trips paid.
         </p>
       </div>
 
@@ -310,9 +343,38 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
             {' · '}
             Running total {formatGbp(runningTotal)}
           </p>
+          {unpaidForClient.length > 0 ? (
+            <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+              <label className="text-sm text-gray-700 flex-1">
+                Add to unpaid invoice
+                <select
+                  className="form-input mt-1 w-full"
+                  value={appendInvoiceId}
+                  onChange={(e) => setAppendInvoiceId(e.target.value)}
+                >
+                  <option value="">Choose unpaid invoice</option>
+                  {unpaidForClient.map((invoice) => (
+                    <option key={invoice.id} value={invoice.id}>
+                      {invoice.invoiceNumber} · {invoice.lineCount} line{invoice.lineCount === 1 ? '' : 's'} · {formatGbp(invoice.total)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy || !selectedClient || !appendTarget}
+                onClick={() => createInvoice(appendTarget)}
+              >
+                Add trips to unpaid invoice
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-600">No unpaid invoices for this client yet. Create a new invoice below.</p>
+          )}
           <div className="flex flex-col lg:flex-row lg:items-end gap-3">
-            <button type="button" className="btn-primary" disabled={busy || !selectedClient} onClick={createInvoice}>
-              Create invoice from selected trips
+            <button type="button" className="btn-primary" disabled={busy || !selectedClient} onClick={() => createInvoice(null)}>
+              Create new invoice from selected trips
             </button>
             <label className="text-sm text-gray-700 flex-1">
               External invoice reference (optional)
@@ -332,7 +394,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
             </button>
           </div>
           <p className="text-xs text-gray-600">
-            Use Mark invoiced elsewhere only when the invoice was raised outside this Invoices screen. Creating a draft does not mark trips invoiced until you issue it.
+            Adding trips to an unpaid invoice keeps the same invoice number. Save or download on Invoices to update it and link the new trips. Payment status is not changed.
           </p>
         </div>
       ) : null}

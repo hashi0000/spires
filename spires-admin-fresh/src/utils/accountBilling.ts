@@ -2,8 +2,8 @@ import type { Booking } from "../types/types";
 import { bookingMoney } from "./bookingMoney";
 import { hasPaymentSchedule, parseMoney } from "./bookingJourney";
 import { hasTimedReturn, journeyLegs } from "./journeyLegs";
-import type { GeneralInvoiceLine, SavedInvoiceClient } from "./generalInvoiceTypes";
-import { formatGbp, formatUkDate, todayIsoDate } from "./generalInvoiceTypes";
+import type { GeneratedGeneralInvoice, GeneralInvoiceLine, SavedInvoiceClient } from "./generalInvoiceTypes";
+import { formatGbp, formatUkDate, invoiceTotals, isInvoicePaid, todayIsoDate } from "./generalInvoiceTypes";
 
 export type BillingBlockReason =
   | "not_account"
@@ -56,6 +56,19 @@ export type AccountInvoiceDraftHandoff = {
   bookingIds: string[];
   billingLineKeys: string[];
   bookingRevisions: Record<string, number>;
+  /** When set, append these trips onto an existing unpaid invoice instead of creating a new one. */
+  appendToInvoiceId?: string;
+  appendToInvoiceNumber?: string;
+};
+
+export type UnpaidClientInvoice = {
+  id: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  dueDate: string;
+  lineCount: number;
+  total: number;
+  clientId: string;
 };
 
 function text(value: unknown): string {
@@ -376,7 +389,8 @@ export function selectionTotalPounds(units: BillableUnit[]): number {
 
 export function buildAccountInvoiceDraft(
   client: SavedInvoiceClient,
-  units: BillableUnit[]
+  units: BillableUnit[],
+  appendTo?: { id: string; invoiceNumber: string } | null
 ): AccountInvoiceDraftHandoff {
   if (!units.length) {
     throw new Error("Select at least one eligible trip.");
@@ -414,7 +428,56 @@ export function buildAccountInvoiceDraft(
     bookingIds,
     billingLineKeys,
     bookingRevisions,
+    appendToInvoiceId: appendTo?.id || undefined,
+    appendToInvoiceNumber: appendTo?.invoiceNumber || undefined,
   };
+}
+
+/** Issued invoices for a client that are still awaiting payment. */
+export function unpaidInvoicesForClient(
+  invoices: GeneratedGeneralInvoice[],
+  client: SavedInvoiceClient
+): UnpaidClientInvoice[] {
+  const clientId = text(client.id);
+  const clientName = text(client.name).toLowerCase();
+  const rows: UnpaidClientInvoice[] = [];
+  for (const invoice of invoices) {
+    const number = text(invoice.invoiceNumber);
+    if (!number || number === "PENDING" || invoice.needsServerNumber) continue;
+    if (isInvoicePaid(invoice)) continue;
+    const invoiceClientId = text(invoice.clientId);
+    const customerName = text(invoice.customer?.name).toLowerCase();
+    const matches =
+      (clientId && invoiceClientId === clientId) ||
+      (!invoiceClientId && clientName && customerName === clientName);
+    if (!matches) continue;
+    const total = invoiceTotals(invoice.lines || []).total;
+    rows.push({
+      id: invoice.id,
+      invoiceNumber: number,
+      invoiceDate: text(invoice.invoiceDate),
+      dueDate: text(invoice.dueDate),
+      lineCount: Array.isArray(invoice.lines) ? invoice.lines.length : 0,
+      total,
+      clientId: invoiceClientId || clientId,
+    });
+  }
+  return rows.sort((a, b) => String(b.invoiceDate).localeCompare(String(a.invoiceDate)));
+}
+
+export function mergeUniqueStrings(...lists: Array<string[] | undefined>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const value of list) {
+      const key = text(value);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(key);
+    }
+  }
+  return out;
 }
 
 /** Keys already claimed by issued invoices in the vault (excludes abandoned PENDING drafts). */
