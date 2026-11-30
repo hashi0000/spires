@@ -135,7 +135,7 @@ export async function syncGoogleAdsSpend(deps: SyncDeps = {}) {
       `SELECT segments.date, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}' ORDER BY segments.date`,
     );
     const campaignReport = await query(
-      `SELECT campaign.id, campaign.name, segments.date, metrics.cost_micros FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' ORDER BY segments.date, campaign.id`,
+      `SELECT campaign.id, campaign.name, segments.date, metrics.cost_micros, metrics.clicks, metrics.conversions FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' ORDER BY segments.date, campaign.id`,
     );
 
     const accountRows = normalizeAdsReport(metadata, accountReport, dates);

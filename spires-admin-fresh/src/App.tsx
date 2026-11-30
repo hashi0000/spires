@@ -31,6 +31,7 @@ import SchoolInvoices from './components/SchoolInvoices';
 import GeneralInvoices from './components/GeneralInvoices';
 import SpiresShareAdmin from './components/SpiresShareAdmin';
 import AdvertisingResults from './components/AdvertisingResults';
+import BusinessReports from './components/BusinessReports';
 import CustomerCommunications from './components/CustomerCommunications';
 import Loading from './components/Loading';
 import DriverModal from './components/DriverModal';
@@ -61,6 +62,7 @@ const PAGE_TITLES: Record<string, string> = {
   'spires-share': 'Spires Share',
   'link-bookings': 'Maintenance: link bookings',
   'company-places': 'Company places',
+  reports: 'Business reports',
   advertising: 'Advertising results',
   communications: 'Offers and Messages',
 };
@@ -581,6 +583,15 @@ const App: React.FC = () => {
         return <SpiresShareAdmin />;
       case 'link-bookings':
         return <LinkBookings />;
+      case 'reports':
+        return (
+          <BusinessReports
+            bookings={bookingsHook.bookings}
+            drivers={driversHook.drivers}
+            vehicles={vehiclesHook.vehicles}
+            onOpenBooking={(booking) => handleEditBooking(booking)}
+          />
+        );
       case 'advertising':
         return (
           <AdvertisingResults

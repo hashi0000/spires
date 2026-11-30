@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../utils/firebase";
+import type { Booking } from "../types/types";
 import { isAdminEmail } from "../utils/staffAccess";
 import { reconciliationItems } from "../utils/bookingOps";
 import {
@@ -41,6 +42,7 @@ import {
   type RoutePerformanceDateBasis,
 } from "../utils/routePerformance";
 import { ComparisonBars, growthComparisonItems, paceComparisonItems } from "./ComparisonBars";
+import CampaignInvestigationPanel from "./CampaignInvestigationPanel";
 import { BookingFrequencyChart } from "./BookingFrequencyChart";
 
 export type SpendSaveInput = {
@@ -1065,7 +1067,7 @@ const AdvertisingResults: React.FC<{
   const [adsRange, setAdsRange] = useState('');
   const [adsReload, setAdsReload] = useState(0);
   const [refreshingAds, setRefreshingAds] = useState(false);
-  const [importedCampaignSpend, setImportedCampaignSpend] = useState<Array<{ campaignId: string; campaignName: string; spendPence: number }>>([]);
+  const [importedCampaignSpend, setImportedCampaignSpend] = useState<Array<{ campaignId: string; campaignName: string; spendPence: number; clicks: number | null; conversions: number | null }>>([]);
   const [adsSync, setAdsSync] = useState<{
     status: string;
     lastSuccessAtMs: number | null;
@@ -1148,7 +1150,7 @@ const AdvertisingResults: React.FC<{
         available?: boolean;
         spendPence?: number;
         reason?: string;
-        campaigns?: Array<{ campaignId?: string; campaignName?: string; spendPence?: number }>;
+        campaigns?: Array<{ campaignId?: string; campaignName?: string; spendPence?: number; clicks?: number | null; conversions?: number | null }>;
         sync?: {
           status?: string;
           lastSuccessAtMs?: number | null;
@@ -1172,6 +1174,8 @@ const AdvertisingResults: React.FC<{
                 campaignId: String(row.campaignId),
                 campaignName: String(row.campaignName || row.campaignId),
                 spendPence: Number(row.spendPence),
+                clicks: Number.isFinite(Number((row as { clicks?: unknown }).clicks)) ? Number((row as { clicks?: unknown }).clicks) : null,
+                conversions: Number.isFinite(Number((row as { conversions?: unknown }).conversions)) ? Number((row as { conversions?: unknown }).conversions) : null,
               }))
           : [],
       );
@@ -1225,7 +1229,16 @@ const AdvertisingResults: React.FC<{
   };
 
   const queue = reconciliationItems(bookings);
+  const campaignRows = adsRange === `${from}|${to}` ? importedCampaignSpend : [];
   return (
+    <>
+    <CampaignInvestigationPanel
+      bookings={noted as Booking[]}
+      campaigns={campaignRows}
+      from={from}
+      to={to}
+      onOpenBooking={onOpenBooking}
+    />
     <AdvertisingResultsView
       report={report}
       deliveries={deliveries}
@@ -1359,6 +1372,7 @@ const AdvertisingResults: React.FC<{
         void saveNote(id, { [field]: amount });
       }}
     />
+    </>
   );
 };
 

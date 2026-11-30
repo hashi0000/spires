@@ -6,6 +6,9 @@ export type CampaignCost = {
   campaignId: string;
   campaignName: string;
   costMicros: number;
+  /** Present only when Google returned the metric. Missing is not zero. */
+  clicks?: number;
+  conversions?: number;
 };
 
 export type DailyAdsSpend = {
@@ -45,6 +48,13 @@ export function streamRows(body: unknown): Array<Record<string, any>> {
     }
     return batch.results || [];
   });
+}
+
+function optionalCount(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(value) || value < 0) throw new Error('Invalid Google Ads campaign metric');
+  return value;
 }
 
 function parseCostMicros(raw: unknown): number {
@@ -106,11 +116,15 @@ export function normalizeCampaignAdsReport(rows: Array<Record<string, any>>, dat
     const key = `${campaignId}_${date}`;
     if (seen.has(key)) throw new Error('Duplicate Google Ads campaign spend for the same date');
     seen.add(key);
+    const clicks = optionalCount(row.metrics?.clicks);
+    const conversions = optionalCount(row.metrics?.conversions);
     out.push({
       date,
       campaignId,
       campaignName,
       costMicros: parseCostMicros(row.metrics?.costMicros),
+      ...(clicks === undefined ? {} : { clicks }),
+      ...(conversions === undefined ? {} : { conversions }),
     });
   }
   return out;
@@ -128,6 +142,8 @@ export function attachCampaignsToDaily(
       campaignId: row.campaignId,
       campaignName: row.campaignName,
       costMicros: row.costMicros,
+      ...(row.clicks === undefined ? {} : { clicks: row.clicks }),
+      ...(row.conversions === undefined ? {} : { conversions: row.conversions }),
     });
     byDate.set(row.date, list);
   }
@@ -144,6 +160,9 @@ export type CampaignSpendTotal = {
   campaignName: string;
   costMicros: number;
   spendPence: number;
+  /** Null when any day in the total did not store the metric. */
+  clicks: number | null;
+  conversions: number | null;
 };
 
 /** Sum campaign costs across complete daily snapshots in [from, to]. */
@@ -160,16 +179,22 @@ export function aggregateCampaignSpend(
       if (!id || !Number.isSafeInteger(campaign.costMicros) || campaign.costMicros < 0) continue;
       const name = String(campaign.campaignName || '').trim() || id;
       const existing = totals.get(id);
+      const clicks = campaign.clicks;
+      const conversions = campaign.conversions;
       if (existing) {
         existing.costMicros += campaign.costMicros;
         existing.campaignName = name;
         existing.spendPence = Math.round(existing.costMicros / 10000);
+        existing.clicks = existing.clicks === null || clicks === undefined ? null : existing.clicks + clicks;
+        existing.conversions = existing.conversions === null || conversions === undefined ? null : existing.conversions + conversions;
       } else {
         totals.set(id, {
           campaignId: id,
           campaignName: name,
           costMicros: campaign.costMicros,
           spendPence: Math.round(campaign.costMicros / 10000),
+          clicks: clicks === undefined ? null : clicks,
+          conversions: conversions === undefined ? null : conversions,
         });
       }
     }

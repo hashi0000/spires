@@ -119,6 +119,7 @@ export interface Booking {
   paymentLinkEmailStatus?: string;
   quoteIssuedVersion?: number;
   paymentStatus?: 'pending' | 'paid' | 'partial' | 'refunded';
+  paymentEntries?: Array<{ clientRequestId?: string; mode?: string; kind?: string; amountPence?: number; paidOn?: string; at?: string; method?: string; note?: string }>;
   vehicleType?: 'standard' | '8_seater' | string;
   depositRequired?: boolean;
   depositAmount?: number;
