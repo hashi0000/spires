@@ -21,6 +21,12 @@ test("LHR matches the same Heathrow routes", () => {
   assert.ok(hrefs.includes("/heathrow-to-oxford-taxi"));
 });
 
+test("Estelle Manor opens its quote page", () => {
+  const row = searchApi.search("Estelle", 5)[0];
+  assert.equal(row.href, "/estelle-manor-taxi");
+  assert.equal(row.fare, "Quote on request");
+});
+
 test("Soho Farmhouse and Silverstone match their pages", () => {
   const soho = searchApi.search("soho farm house", 5)[0];
   assert.equal(soho.href, "/oxford-to-soho-farmhouse-taxi");

@@ -19,6 +19,7 @@
     { title: "Oxford to Bristol Airport", direction: "Oxford → Bristol Airport", href: "/oxford-to-bristol-airport-taxi", fare: "Standard Car £165 one way", aliases: ["bristol airport", "brs", "bristol"] },
     { title: "Oxfordshire to Heathrow", direction: "Oxfordshire → Heathrow", href: "/oxfordshire-to-heathrow-airport-transfers", fare: "Oxford fare from £92 one way", aliases: ["oxfordshire heathrow", "oxfordshire to heathrow"] },
     { title: "Soho Farmhouse", direction: "Oxford or Oxford Station → Soho Farmhouse", href: "/oxford-to-soho-farmhouse-taxi", fare: "Standard Car £55 each way", aliases: ["soho", "soho farmhouse", "soho farm house", "farmhouse", "soho house farm"] },
+    { title: "Estelle Manor", direction: "Estelle Manor → Heathrow or Oxford", href: "/estelle-manor-taxi", fare: "Quote on request", order: 9, aliases: ["estelle", "estelle manor", "estelle mannor", "eynsham hall", "eynsham park", "north leigh"] },
     { title: "Silverstone", direction: "Oxford → Silverstone", href: "/oxford-to-silverstone-taxi", fare: "", aliases: ["silverstone", "silverston", "silverstone circuit"] },
     { title: "British Grand Prix", direction: "Oxford → Silverstone", href: "/oxford-to-silverstone-grand-prix-taxi", fare: "Three day packages from £975", aliases: ["grand prix", "british grand prix", "f1 silverstone", "formula 1"] },
     { title: "Cotswolds trips", direction: "Oxford → Cotswolds", href: "/cotswolds-tours-from-oxford", fare: "From £180 for 4 hours", aliases: ["cotswolds", "cotswold", "burford", "bibury", "bourton"] },
