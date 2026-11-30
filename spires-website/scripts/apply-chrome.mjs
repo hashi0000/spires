@@ -12,6 +12,16 @@ const root = path.join(__dirname, '..');
 const header = fs.readFileSync(path.join(root, 'includes', 'header.html'), 'utf8').trim();
 const footer = fs.readFileSync(path.join(root, 'includes', 'footer.html'), 'utf8').trim();
 
+const aboutPanel = header.match(/data-nav-group="about"[\s\S]*?<\/details>/);
+if (!header.includes('NAV-CONTACT-TOP') || !/<li><a href="\/contact" data-nav="contact">/.test(header)) {
+  console.error('Refusing chrome sync: Contact must remain a top-level item in includes/header.html (NAV-CONTACT-TOP).');
+  process.exit(1);
+}
+if (aboutPanel && /data-nav="contact"/.test(aboutPanel[0])) {
+  console.error('Refusing chrome sync: Contact must not be nested under the About dropdown.');
+  process.exit(1);
+}
+
 const headerBlock = `<!-- SITE-HEADER -->\n${header}\n<!-- /SITE-HEADER -->`;
 const footerBlock = `<!-- SITE-FOOTER -->\n${footer}\n<!-- /SITE-FOOTER -->`;
 
