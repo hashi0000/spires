@@ -4087,3 +4087,215 @@ html[dir="rtl"] .booking-form label {
 .service-rate-note strong{display:block;color:#0c2340;margin-bottom:6px}
 .service-reading{max-width:900px}.service-reading h3{margin-top:32px;margin-bottom:12px}.service-reading p{line-height:1.85;margin-bottom:20px}
 @media(max-width:600px){.service-rate-table th,.service-rate-table td{padding:18px 14px}.service-rate-table td{font-size:1.15rem}}
+
+/* Cotswolds stop picker */
+.cotswolds-stops__group-title {
+  margin: 1.75rem 0 0.9rem;
+  font-size: 1.05rem;
+  color: var(--blue);
+}
+.cotswolds-stops__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+.cotswolds-stops__grid--alt {
+  grid-template-columns: 1fr;
+}
+.cotswolds-stop-card {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: #fff;
+  border: 1px solid #d8e0ea;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  min-height: 100%;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cotswolds-stop-card:hover {
+  border-color: #b8956a;
+}
+.cotswolds-stop-card:has(input:checked) {
+  border-color: #002147;
+  box-shadow: 0 0 0 2px rgba(0, 33, 71, 0.18);
+}
+.cotswolds-stop-card input {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 2;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: #002147;
+}
+.cotswolds-stop-card__media {
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: #e8eef5;
+  overflow: hidden;
+}
+.cotswolds-stop-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cotswolds-stop-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.95rem 1rem 1.1rem;
+}
+.cotswolds-stop-card__badge {
+  align-self: flex-start;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #002147;
+  background: #f4eee4;
+  border: 1px solid #e2d3bc;
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+}
+.cotswolds-stop-card__name {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #002147;
+}
+.cotswolds-stop-card__why {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.cotswolds-stops__actions {
+  margin-top: 1.5rem;
+  padding: 1.15rem 1.2rem;
+  background: #fff;
+  border: 1px solid #d8e0ea;
+  border-radius: 14px;
+}
+.cotswolds-stops__summary {
+  margin: 0 0 1rem;
+  line-height: 1.6;
+}
+.cotswolds-stops__actions .btn.is-disabled,
+a.btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.cotswolds-loop {
+  list-style: none;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+  counter-reset: loop;
+}
+.cotswolds-loop li {
+  position: relative;
+  padding: 0.85rem 1rem 0.85rem 3.1rem;
+  background: #fff;
+  border: 1px solid #d8e0ea;
+  border-radius: 12px;
+  line-height: 1.5;
+  counter-increment: loop;
+}
+.cotswolds-loop li::before {
+  content: counter(loop);
+  position: absolute;
+  left: 0.85rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: #002147;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.cotswolds-loop__note {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.cotswolds-loop__hint {
+  max-width: 46rem;
+  line-height: 1.7;
+  margin: 0 0 1.25rem;
+}
+.cotswolds-price-highlights {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+}
+.cotswolds-price-card {
+  background: #fff;
+  border: 1px solid #d8e0ea;
+  border-radius: 14px;
+  padding: 1.2rem 1.25rem 1.35rem;
+}
+.cotswolds-price-card--featured {
+  border-color: #b8956a;
+  box-shadow: inset 0 0 0 1px rgba(184, 149, 106, 0.35);
+}
+.cotswolds-price-card__eyebrow {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7a5d3a;
+}
+.cotswolds-price-card h3 {
+  margin: 0 0 0.45rem;
+}
+.cotswolds-price-card__price {
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: #002147;
+  margin: 0 0 0.65rem;
+}
+.cotswolds-price-card__price span {
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.cotswolds-price-card p:last-child {
+  margin: 0;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+.cotswolds-credits {
+  margin: 0;
+  padding-left: 1.1rem;
+  line-height: 1.7;
+}
+.cotswolds-credits li { margin-bottom: 0.55rem; }
+@media (min-width: 700px) {
+  .cotswolds-stops__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cotswolds-stops__grid--alt {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cotswolds-price-highlights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .cotswolds-stops__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cotswolds-stops__grid--alt {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 44rem;
+  }
+}

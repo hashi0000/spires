@@ -2,7 +2,23 @@
   const form = document.getElementById('booking-form');
   const purpose = document.getElementById('journey-purpose');
   if (!form || !purpose) return;
-  if (new URLSearchParams(location.search).get('journeyType') === 'cotswolds') purpose.value = 'cotswolds';
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('journeyType') === 'cotswolds') purpose.value = 'cotswolds';
+
+  const itinerary = document.getElementById('hire-itinerary');
+  if (itinerary && !String(itinerary.value || '').trim()) {
+    const stops = String(params.get('stops') || '')
+      .split(/[|,]/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+    if (params.get('suggestRoute') === '1') {
+      itinerary.value = 'Please suggest a realistic Cotswolds loop from Oxford for our group. Final drop off Oxford.';
+    } else if (stops.length) {
+      itinerary.value = 'Preferred stops: ' + stops.join(', ') + '. Final drop off Oxford. Happy to adjust if the duration needs it.';
+    }
+  }
+
   function update() {
     const active = purpose.value === 'cotswolds';
     const type = document.getElementById('journey');
