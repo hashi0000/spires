@@ -28,7 +28,31 @@
     { title: "Lord's", direction: "Oxford → Lord's", href: "/oxford-to-lords-cricket-ground", fare: "", aliases: ["lords", "lord's", "lords cricket"] },
     { title: "The Oval", direction: "Oxford → The Oval", href: "/oxford-to-the-oval", fare: "", aliases: ["oval", "the oval", "kennington"] },
     { title: "Wembley", direction: "Oxford → Wembley", href: "/oxford-to-wembley-stadium", fare: "", aliases: ["wembley"] },
-    { title: "The O2", direction: "Oxford → The O2", href: "/oxford-to-the-o2-arena", fare: "", aliases: ["o2", "the o2", "north greenwich"] }
+    { title: "The O2", direction: "Oxford → The O2", href: "/oxford-to-the-o2-arena", fare: "", aliases: ["o2", "the o2", "north greenwich"] },
+    { title: "Witney airport fares", direction: "Witney → Heathrow", href: "/witney-airport-transfers#airport-fares", fare: "Standard Car £108 one way", order: 10, aliases: ["witney", "witny", "whitney", "witney airport", "witney heathrow"] },
+    { title: "Witney taxis", direction: "Witney local journeys", href: "/witney-taxis", fare: "", order: 11, aliases: ["witney taxis", "witney local", "whitney taxis"] },
+    { title: "Bicester airport fares", direction: "Bicester → Heathrow", href: "/bicester-airport-transfers#airport-fares", fare: "Standard Car £110 one way", order: 12, aliases: ["bicester", "bicester village", "biceister", "bicester airport", "bicester heathrow"] },
+    { title: "Bicester taxis", direction: "Bicester local journeys", href: "/bicester-taxis", fare: "", order: 13, aliases: ["bicester taxis", "bicester local"] },
+    { title: "Abingdon airport fares", direction: "Abingdon → Heathrow", href: "/abingdon-airport-transfers#airport-fares", fare: "Standard Car £105 one way", order: 14, aliases: ["abingdon", "abington", "abingdon airport", "abingdon heathrow"] },
+    { title: "Abingdon taxis", direction: "Abingdon local journeys", href: "/abingdon-taxis", fare: "", order: 15, aliases: ["abingdon taxis", "abington taxis"] },
+    { title: "Didcot airport fares", direction: "Didcot → Heathrow", href: "/didcot-airport-transfers#airport-fares", fare: "Standard Car £110 one way", order: 16, aliases: ["didcot", "didcott", "didcot airport", "didcot heathrow"] },
+    { title: "Didcot taxis", direction: "Didcot local journeys", href: "/didcot-taxis", fare: "", order: 17, aliases: ["didcot taxis"] },
+    { title: "Banbury airport fares", direction: "Banbury airport prices", href: "/banbury-airport-transfers", fare: "", order: 18, aliases: ["banbury", "banbury airport", "banbury heathrow"] },
+    { title: "Banbury to Oxford", direction: "Banbury → Oxford", href: "/banbury-to-oxford-taxi", fare: "", order: 19, aliases: ["banbury to oxford", "banbury oxford"] },
+    { title: "Kidlington airport fares", direction: "Kidlington airport prices", href: "/kidlington-airport-transfers", fare: "", order: 20, aliases: ["kidlington", "kidlington airport"] },
+    { title: "Kidlington taxis", direction: "Kidlington local journeys", href: "/kidlington-taxis", fare: "", order: 21, aliases: ["kidlington taxis"] },
+    { title: "Wallingford airport fares", direction: "Wallingford airport prices", href: "/wallingford-airport-transfers", fare: "", order: 22, aliases: ["wallingford", "wallingford airport"] },
+    { title: "Wallingford taxis", direction: "Wallingford local journeys", href: "/wallingford-taxis", fare: "", order: 23, aliases: ["wallingford taxis"] },
+    { title: "Wantage airport fares", direction: "Wantage airport prices", href: "/wantage-airport-transfers", fare: "", order: 24, aliases: ["wantage", "wantage airport"] },
+    { title: "Wantage taxis", direction: "Wantage local journeys", href: "/wantage-taxis", fare: "", order: 25, aliases: ["wantage taxis"] },
+    { title: "Carterton airport fares", direction: "Carterton airport prices", href: "/carterton-airport-transfers", fare: "", order: 26, aliases: ["carterton", "carterton airport"] },
+    { title: "Carterton taxis", direction: "Carterton local journeys", href: "/carterton-taxis", fare: "", order: 27, aliases: ["carterton taxis"] },
+    { title: "Thame airport fares", direction: "Thame airport prices", href: "/thame-airport-transfers", fare: "", order: 28, aliases: ["thame", "thame airport"] },
+    { title: "Thame taxis", direction: "Thame local journeys", href: "/thame-taxis", fare: "", order: 29, aliases: ["thame taxis"] },
+    { title: "Henley on Thames taxis", direction: "Henley on Thames", href: "/henley-on-thames-taxis", fare: "", order: 30, aliases: ["henley", "henley on thames", "henley thames"] },
+    { title: "Grove taxis", direction: "Grove local journeys", href: "/grove-taxis", fare: "", order: 31, aliases: ["grove", "grove oxfordshire"] },
+    { title: "Woodstock taxis", direction: "Woodstock local journeys", href: "/woodstock-taxis", fare: "", order: 32, aliases: ["woodstock"] },
+    { title: "Chipping Norton taxis", direction: "Chipping Norton", href: "/chipping-norton-taxis", fare: "", order: 33, aliases: ["chipping norton", "chippy", "chippingnorton"] }
   ];
 
   function normalise(value) {

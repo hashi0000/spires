@@ -29,6 +29,20 @@ test("Soho Farmhouse and Silverstone match their pages", () => {
   assert.equal(silverstone.href, "/oxford-to-silverstone-taxi");
 });
 
+test("Witney and Bicester open their airport price pages", () => {
+  const witney = searchApi.search("Witney", 5);
+  assert.equal(witney[0].href, "/witney-airport-transfers#airport-fares");
+  assert.ok(witney[0].fare.includes("£108"));
+  assert.ok(witney.some((row) => row.href === "/witney-taxis"));
+  assert.equal(searchApi.search("whitney", 5)[0].href, "/witney-airport-transfers#airport-fares");
+  const bicester = searchApi.search("Bicester", 5)[0];
+  assert.equal(bicester.href, "/bicester-airport-transfers#airport-fares");
+  assert.ok(bicester.fare.includes("£110"));
+  const abingdon = searchApi.search("Abingdon", 5)[0];
+  assert.equal(abingdon.href, "/abingdon-airport-transfers#airport-fares");
+  assert.ok(abingdon.fare.includes("£105"));
+});
+
 test("an unknown place returns no matches and the quote keeps the text", () => {
   assert.deepEqual(searchApi.search("Zebedee Marina", 5), []);
   const href = searchApi.quoteHref("Zebedee Marina");
