@@ -4101,3 +4101,45 @@ html[dir="rtl"] .booking-form label {
 .service-rate-note strong{display:block;color:#0c2340;margin-bottom:6px}
 .service-reading{max-width:900px}.service-reading h3{margin-top:32px;margin-bottom:12px}.service-reading p{line-height:1.85;margin-bottom:20px}
 @media(max-width:600px){.service-rate-table th,.service-rate-table td{padding:18px 14px}.service-rate-table td{font-size:1.15rem}}
+
+.route-search { margin-top: 1.35rem; max-width: 34rem; text-align: left; }
+.route-search__label { display: block; margin-bottom: 0.4rem; font-weight: 700; color: var(--blue); }
+.route-search input[type="search"] {
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text);
+}
+.route-search input[type="search"]:focus { outline: 3px solid rgba(184, 149, 106, 0.45); border-color: var(--gold); }
+.route-search__results {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+.route-search__results a {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.75rem 0.95rem;
+  color: var(--blue);
+  text-decoration: none;
+  border-top: 1px solid var(--border);
+}
+.route-search__results li:first-child a { border-top: 0; }
+.route-search__results a:hover { background: var(--blue-soft); }
+.route-search__fare { color: var(--text-muted); font-size: 0.92rem; }
+.route-search__empty { margin-top: 0.85rem; }
+.route-search__empty p { margin-bottom: 0.65rem; font-weight: 700; color: var(--blue); }
+@media (max-width: 640px) {
+  .route-search { max-width: none; }
+  .route-search__results a { flex-direction: column; gap: 0.15rem; }
+}

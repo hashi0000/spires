@@ -1,0 +1,129 @@
+/**
+ * Homepage route search. Matches public route and destination pages.
+ * Fares are the published figures already on those pages.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  if (root) root.SpiresRouteSearch = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var ROUTES = [
+    { title: "Oxford to Heathrow", direction: "Oxford → Heathrow", href: "/oxford-to-heathrow-taxi", fare: "Standard Car £92 one way", order: 1, aliases: ["heathrow", "lhr", "london heathrow", "heathrow airport", "heathro"] },
+    { title: "Heathrow to Oxford", direction: "Heathrow → Oxford", href: "/heathrow-to-oxford-taxi", fare: "Standard Car £92 one way", order: 2, aliases: ["heathrow", "lhr", "london heathrow", "heathrow airport", "heathrow to oxford", "heathro"] },
+    { title: "Heathrow to Oxford 8 Seater", direction: "Heathrow → Oxford", href: "/heathrow-to-oxford-8-seater", fare: "8 Seater £120 one way", aliases: ["heathrow 8 seater", "lhr 8 seater", "8 seater heathrow"] },
+    { title: "Oxford to Gatwick", direction: "Oxford → Gatwick", href: "/oxford-to-gatwick-taxi", fare: "Standard Car £140 one way", aliases: ["gatwick", "lgw", "gatwick airport", "gatwik", "london gatwick"] },
+    { title: "Oxford to Stansted", direction: "Oxford → Stansted", href: "/oxford-to-stansted-taxi", fare: "Standard Car £150 one way", aliases: ["stansted", "stn", "stanstead", "stansted airport"] },
+    { title: "Oxford to Luton", direction: "Oxford → Luton", href: "/oxford-to-luton-taxi", fare: "Standard Car £105 one way", aliases: ["luton", "ltn", "luton airport"] },
+    { title: "Oxford to Birmingham Airport", direction: "Oxford → Birmingham Airport", href: "/oxford-to-birmingham-airport-taxi", fare: "Standard Car £110 one way", aliases: ["birmingham airport", "bhx", "birmingham"] },
+    { title: "Oxford to London City", direction: "Oxford → London City", href: "/oxford-to-london-city-airport-taxi", fare: "Standard Car £150 one way", aliases: ["london city", "lcy", "city airport", "london city airport"] },
+    { title: "Oxford to Bristol Airport", direction: "Oxford → Bristol Airport", href: "/oxford-to-bristol-airport-taxi", fare: "Standard Car £165 one way", aliases: ["bristol airport", "brs", "bristol"] },
+    { title: "Oxfordshire to Heathrow", direction: "Oxfordshire → Heathrow", href: "/oxfordshire-to-heathrow-airport-transfers", fare: "Oxford fare from £92 one way", aliases: ["oxfordshire heathrow", "oxfordshire to heathrow"] },
+    { title: "Soho Farmhouse", direction: "Oxford or Oxford Station → Soho Farmhouse", href: "/oxford-to-soho-farmhouse-taxi", fare: "Standard Car £55 each way", aliases: ["soho", "soho farmhouse", "soho farm house", "farmhouse", "soho house farm"] },
+    { title: "Silverstone", direction: "Oxford → Silverstone", href: "/oxford-to-silverstone-taxi", fare: "", aliases: ["silverstone", "silverston", "silverstone circuit"] },
+    { title: "British Grand Prix", direction: "Oxford → Silverstone", href: "/oxford-to-silverstone-grand-prix-taxi", fare: "Three day packages from £975", aliases: ["grand prix", "british grand prix", "f1 silverstone", "formula 1"] },
+    { title: "Cotswolds trips", direction: "Oxford → Cotswolds", href: "/cotswolds-tours-from-oxford", fare: "From £180 for 4 hours", aliases: ["cotswolds", "cotswold", "burford", "bibury", "bourton"] },
+    { title: "St Pancras", direction: "Oxford → St Pancras", href: "/oxford-to-st-pancras-taxi", fare: "", aliases: ["st pancras", "saint pancras", "eurostar", "kings cross international"] },
+    { title: "Twickenham", direction: "Oxford → Twickenham", href: "/oxford-to-twickenham-taxi", fare: "Standard Car £230 return", aliases: ["twickenham", "twickenham rugby", "allianz stadium"] },
+    { title: "Student taxis", direction: "Airport → Oxford accommodation", href: "/student-taxis", fare: "", aliases: ["student", "students", "university", "college arrival"] },
+    { title: "Lord's", direction: "Oxford → Lord's", href: "/oxford-to-lords-cricket-ground", fare: "", aliases: ["lords", "lord's", "lords cricket"] },
+    { title: "The Oval", direction: "Oxford → The Oval", href: "/oxford-to-the-oval", fare: "", aliases: ["oval", "the oval", "kennington"] },
+    { title: "Wembley", direction: "Oxford → Wembley", href: "/oxford-to-wembley-stadium", fare: "", aliases: ["wembley"] },
+    { title: "The O2", direction: "Oxford → The O2", href: "/oxford-to-the-o2-arena", fare: "", aliases: ["o2", "the o2", "north greenwich"] }
+  ];
+
+  function normalise(value) {
+    return String(value || "")
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/&/g, " and ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+      .replace(/\s+/g, " ");
+  }
+
+  function scoreRoute(route, query) {
+    var best = 0;
+    var fields = [normalise(route.title), normalise(route.direction)].concat(route.aliases.map(normalise));
+    for (var i = 0; i < fields.length; i++) {
+      var field = fields[i];
+      if (!field) continue;
+      if (field === query) best = Math.max(best, i < 2 ? 90 : 100);
+      else if (field.indexOf(query) === 0) best = Math.max(best, 70);
+      else if (field.indexOf(query) !== -1) best = Math.max(best, 50);
+    }
+    return best;
+  }
+
+  function search(raw, limit) {
+    var query = normalise(raw);
+    var max = limit || 5;
+    if (query.length < 2) return [];
+    return ROUTES
+      .map(function (route) { return { route: route, score: scoreRoute(route, query) }; })
+      .filter(function (row) { return row.score > 0; })
+      .sort(function (a, b) {
+        return b.score - a.score || (a.route.order || 50) - (b.route.order || 50) || a.route.title.localeCompare(b.route.title);
+      })
+      .slice(0, max)
+      .map(function (row) { return row.route; });
+  }
+
+  function quoteHref(text) {
+    var note = String(text || "").trim().slice(0, 180);
+    if (!note) return "/contact#booking";
+    return "/contact?message=" + encodeURIComponent("Journey search: " + note) + "#booking";
+  }
+
+  function whatsappHref(text) {
+    var note = String(text || "").trim();
+    var message = "Hi Spires Taxis, I could not find this journey on the website: " + (note || "please quote my journey") + ".\n\nTravel date:\nPickup:\nDestination:\nPassengers:\nLuggage:\n\nCould you please confirm availability?";
+    return "https://wa.me/447776897772?text=" + encodeURIComponent(message);
+  }
+
+  function boot() {
+    var root = document.querySelector("[data-route-search]");
+    if (!root) return;
+    var input = root.querySelector("input");
+    var results = root.querySelector("[data-route-results]");
+    var empty = root.querySelector("[data-route-empty]");
+    var quote = root.querySelector("[data-route-quote]");
+    var whatsapp = root.querySelector("[data-route-whatsapp]");
+    if (!input || !results || !empty) return;
+
+    function paint() {
+      var value = input.value;
+      var query = normalise(value);
+      if (!query) {
+        results.hidden = true;
+        results.innerHTML = "";
+        empty.hidden = true;
+        return;
+      }
+      var matches = search(value, 5);
+      if (!matches.length) {
+        results.hidden = true;
+        results.innerHTML = "";
+        empty.hidden = false;
+        if (quote) quote.setAttribute("href", quoteHref(value));
+        if (whatsapp) whatsapp.setAttribute("href", whatsappHref(value));
+        return;
+      }
+      empty.hidden = true;
+      results.hidden = false;
+      results.innerHTML = matches.map(function (route) {
+        var fare = route.fare ? "<span class=\"route-search__fare\">" + route.fare + "</span>" : "";
+        return "<li><a href=\"" + route.href + "\"><span class=\"route-search__direction\">" + route.direction + "</span>" + fare + "</a></li>";
+      }).join("");
+    }
+
+    input.addEventListener("input", paint);
+    paint();
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+  }
+
+  return { search: search, quoteHref: quoteHref, whatsappHref: whatsappHref, normalise: normalise, ROUTES: ROUTES };
+});

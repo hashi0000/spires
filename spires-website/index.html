@@ -400,6 +400,18 @@
         <a href="https://wa.me/447776897772?text=Hi%2C%20I%27d%20like%20a%20quote%20for%20a%20taxi%20please" class="btn btn--whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp for a quote</a>
         <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage my booking</a>
       </div>
+      <form class="route-search" data-route-search role="search" action="/guides" onsubmit="return false;">
+        <label class="route-search__label" for="route-search">Find your route</label>
+        <input id="route-search" type="search" name="route" placeholder="Try Heathrow, Soho Farmhouse or Silverstone." autocomplete="off" enterkeyhint="search">
+        <ul class="route-search__results" data-route-results hidden></ul>
+        <div class="route-search__empty" data-route-empty hidden>
+          <p>Can't find your journey?</p>
+          <div class="btn-group">
+            <a class="btn btn--primary" data-route-quote href="/contact#booking">Request a quote</a>
+            <a class="btn btn--whatsapp" data-route-whatsapp href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%20could%20not%20find%20this%20journey%20on%20the%20website." target="_blank" rel="noopener noreferrer">WhatsApp us</a>
+          </div>
+        </div>
+      </form>
       <ul class="trust-points">
         <li>Fare agreed before you travel</li>
         <li>Flight monitored airport pickups include 50 minutes from landing</li>
@@ -820,6 +832,7 @@
 <script src="/js/review-cards.js" defer></script>
 <script src="/js/share-teaser.js" defer></script>
 <script src="/js/main.js" defer></script>
+<script src="/js/route-search.js" defer></script>
 <script src="/js/lang-switcher.js" defer></script>
 <!-- /SITE-FOOTER -->
 

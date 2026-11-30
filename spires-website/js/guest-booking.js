@@ -188,6 +188,9 @@
     if ((params.get("returnAirportCollection") === "1" || params.get("returnAirportCollection") === "yes") && returnAirport && !returnAirport.checked) {
       returnAirport.checked = true;
     }
+    var note = params.get("message") || "";
+    var messageField = document.getElementById("message");
+    if (messageField && note && !messageField.value) messageField.value = note;
   }
   function applyRequestedVehicle() {
     var allowed = { executive: true, "8_seater": true, standard: true };
