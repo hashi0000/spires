@@ -183,6 +183,11 @@
     if (params.get("terminal") && form.elements.terminal && !form.elements.terminal.value) {
       form.elements.terminal.value = params.get("terminal");
     }
+    var bookingType = params.get("bookingType") || "";
+    if (bookingType === "return" && journey && journey.value !== "return") journey.value = "return";
+    if ((params.get("returnAirportCollection") === "1" || params.get("returnAirportCollection") === "yes") && returnAirport && !returnAirport.checked) {
+      returnAirport.checked = true;
+    }
   }
   function applyRequestedVehicle() {
     var allowed = { executive: true, "8_seater": true, standard: true };

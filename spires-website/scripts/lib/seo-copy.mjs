@@ -173,6 +173,11 @@ export const SEO_BY_FILE = {
     description:
       "Private Cotswolds tours from Oxford, with a flexible itinerary and time to stop. Standard Car or 8 Seater. Guide price from £200, confirmed when you book.",
   },
+  "oxford-to-soho-farmhouse-taxi.html": {
+    title: "Oxford to Soho Farmhouse Taxi from £55 | Spires Taxis",
+    description:
+      "Pre booked private transfers between Oxford or Oxford Station and Soho Farmhouse. Standard Car £55 each way. 8 Seater £75 each way. Airport trips are quoted in either direction.",
+  },
   "oxford-taxis.html": {
     title: "Oxford Taxis with a Fixed Price | Spires Taxis",
     description:

@@ -89,6 +89,19 @@ Public HTML terms (versioned): `spires-website/terms/`. Live pointer: `spires-we
 | **Decision** | Oxford published fares apply to Oxford. Abingdon, Didcot, Bicester and Witney each have their own published airport fares. Elsewhere: individual quote. Local town guide ranges on the homepage/rates are not airport fares. |
 | **Implements** | Homepage / contact “Areas we cover”; rates regional notes; guest and portal quote flow |
 
+### P19 — Soho Farmhouse transfers
+
+| Field | Value |
+| --- | --- |
+| **Status** | Local each way fares approved for this page (30 Nov 2026). Airport pound amounts and airport charge treatment **need Hashim’s approval** before they are published as confirmed fares. |
+| **Applies to** | Pre booked private transfers between Oxford or Oxford Station and Soho Farmhouse, and airport trips to or from Soho Farmhouse |
+| **Approved decision** | Standard Car **£55** each way. 8 Seater **£75** each way. The same local fare applies in either direction, including Oxford Station. There is no packaged return fare on this local route. |
+| **Airport routes** | Same one way price in either direction once a fare is approved. A return fare is offered only when the route includes an airport and both journeys are booked together. Do not copy Oxford or Witney airport fares onto Soho Farmhouse. |
+| **Airport charges** | Not confirmed. Do not state that an airport pickup or drop off charge is included or extra until that treatment is approved. |
+| **Implements** | `spires-website/oxford-to-soho-farmhouse-taxi.html`; guest quote prefill on `contact.html` (`pickup`, `destination`, `vehicle`, `bookingType=return`, `airportCollection`, `returnAirportCollection`) |
+| **Existing bookings** | Keep the fare already agreed. This page does not rewrite historic bookings. |
+| **Open** | The numeric airport table was not supplied with the page request, so the live table asks for a quote instead of showing invented airport prices. |
+
 ---
 
 ## 2. Airport pickups and waiting
@@ -296,6 +309,7 @@ Do **not** silently pick a side except where Hashim has already confirmed (P3 = 
 | Pre-dated / `previous-public`, `2026-10-25` | Flight waiting **50** minutes; overage **£10 per 30 minutes** | Keep those agreements |
 | **2026-11-15** | Flight waiting **60** minutes; fixed **15**; overage **£5 per started 15**; Cotswolds prices and **£10 / 20** overtime published | Keep `waitingPolicyVersion` / terms `2026-11-15` and Cotswolds snapshots |
 | **2026-11-19** | Flight-monitored allowance set to **50** minutes from actual landing (Hashim confirmed). Fixed-time **15** and overage **£5 / 15** remain as published on this stamp unless later approved otherwise. Terms version bumped to `2026-11-19`. | `2026-11-15` and earlier stamps unchanged |
+| **2026-11-30** | Oxford or Oxford Station to Soho Farmhouse: Standard Car **£55** each way, 8 Seater **£75** each way. No packaged return on that local route. Airport fares and airport charge treatment remain unapproved. | Existing bookings keep the fare already agreed |
 
 Add a row here whenever an approved policy change ships.
 
