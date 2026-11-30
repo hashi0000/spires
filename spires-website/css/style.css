@@ -166,12 +166,12 @@ summary:focus-visible {
 .share-top-banner p {
   margin: 0;
   color: inherit;
+  overflow-wrap: anywhere;
 }
 
 .share-top-banner a {
   color: #fff;
   font-weight: 700;
-  white-space: nowrap;
 }
 
 body {
@@ -479,11 +479,13 @@ form.event-quote:has(select[name="bookingType"] option[value="return"]:checked) 
 }
 
 @media (min-width: 1280px) and (max-width: 1480px) {
-  .site-header__inner { column-gap: 0.85rem; }
+  .site-header__inner { column-gap: 0.65rem; }
+  .site-nav__list { gap: 0.45rem; }
   .site-nav__list > li > a,
-  .site-nav__trigger { font-size: 0.9rem; }
-  .site-header__actions .btn { padding-inline: 0.95rem; }
-  .site-header__phone { font-size: 0.88rem; }
+  .site-nav__trigger { font-size: 0.88rem; }
+  .site-header__actions { gap: 0.4rem; }
+  .site-header__actions .btn { padding-inline: 0.7rem; font-size: 0.86rem; }
+  .site-header__phone { font-size: 0.84rem; }
 }
 
 .site-header__actions .btn {
@@ -637,6 +639,7 @@ form.event-quote:has(select[name="bookingType"] option[value="return"]:checked) 
 }
 
 .site-menu__cta .btn {
+  width: 100%;
   min-height: var(--touch);
   padding-top: 0.55rem;
   padding-bottom: 0.55rem;
@@ -1211,7 +1214,7 @@ h2,
 
 .callout p { margin-bottom: 0.65rem; color: var(--text); }
 .callout p:last-child { margin-bottom: 0; }
-.callout strong { color: var(--blue); }
+.callout strong { display: block; margin-bottom: 0.35rem; color: var(--blue); }
 
 .price-notice h2 {
   font-size: 1.2rem;
@@ -1591,7 +1594,33 @@ h2,
 }
 
 .price-block__quote {
-  padding-bottom: 0.25rem;
+  padding-bottom: 1.15rem;
+}
+
+.policy-disclosure {
+  margin: 0;
+  padding: 0.15rem 1.5rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.policy-disclosure summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.policy-disclosure summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.policy-disclosure p {
+  margin: 0 0 0.35rem;
+  max-width: 42rem;
+  font-size: 0.92rem;
 }
 
 .airport-included {
@@ -1675,7 +1704,9 @@ h2,
     table-layout: auto;
   }
 
-  .airport-fare-table thead {
+  .airport-fare-table thead,
+  .airport-fare-table thead tr,
+  .airport-fare-table thead th {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1684,6 +1715,7 @@ h2,
     overflow: hidden;
     clip: rect(0 0 0 0);
     border: 0;
+    white-space: nowrap;
   }
 
   .airport-fare-table,
@@ -2192,18 +2224,86 @@ h3 + .included-list {
 .breadcrumbs a { color: var(--blue-mid); text-decoration: none; }
 .breadcrumbs a:hover { text-decoration: underline; }
 
-.executive-feature:not([hidden]) {
+.executive-feature:not([hidden]),
+.executive-panel {
   display: block;
-  margin-top: 1.5rem;
-  padding: 1.25rem 1.35rem;
+  margin: 1.75rem 0 2rem;
+  padding: 1.35rem 1.5rem 1.45rem;
   border: 1px solid var(--gold);
   border-radius: 12px;
   background: linear-gradient(180deg, var(--gold-soft), #fff);
 }
 
+.executive-panel h2,
+.executive-panel h3,
+.executive-feature h2,
+.executive-feature h3 {
+  margin: 0 0 0.35rem;
+}
+
+.executive-panel__vehicle {
+  margin: 0 0 1rem;
+  color: var(--text-muted);
+}
+
+.executive-fares {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+@media (min-width: 560px) {
+  .executive-fares { grid-template-columns: 1fr 1fr; }
+}
+
+.executive-fares div {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.executive-fares dt {
+  margin: 0 0 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.executive-fares dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--blue);
+}
+
+.executive-panel__meta,
+.executive-panel__more {
+  margin: 0 0 0.85rem;
+  color: var(--text-muted);
+}
+
+.executive-panel__action {
+  margin: 0;
+}
+
+.executive-panel__more {
+  margin: 0.85rem 0 0;
+}
+
 .executive-card {
   border-color: var(--gold);
   background: linear-gradient(180deg, #fff, var(--gold-soft));
+}
+
+.price-option .btn {
+  margin-top: 0.35rem;
 }
 
 @media (min-width: 960px) {
