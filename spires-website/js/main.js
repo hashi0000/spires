@@ -18,7 +18,7 @@ function initNavActive() {
     services: ['oxford', 'rates', 'business', 'share', 'vehicles', 'student', 'corporate', 'long-distance', 'local'],
     airport: ['airport', 'heathrow', 'heathrow-in', 'heathrow-oxon', 'pickup', 'gatwick', 'stansted', 'luton', 'birmingham', 'london-city', 'bristol'],
     events: ['events', 'twickenham', 'silverstone', 'silverstone-gp', 'lords', 'oval', 'edgbaston', 'trent-bridge', 'utilita-bowl', 'wembley', 'cheltenham-races', 'ascot', 'alexandra-palace', 'o2'],
-    about: ['about', 'reviews', 'contact']
+    about: ['about', 'reviews']
   };
   document.querySelectorAll('[data-nav-group]').forEach((el) => {
     const names = groups[el.getAttribute('data-nav-group')] || [];

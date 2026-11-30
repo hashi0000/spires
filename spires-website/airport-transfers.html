@@ -249,12 +249,13 @@
                 <ul class="site-nav__links">
                   <li><a href="/about" data-nav="about"><span class="site-nav__name">About us</span><span class="site-nav__hint">The company</span></a></li>
                   <li><a href="/reviews" data-nav="reviews"><span class="site-nav__name">Reviews</span><span class="site-nav__hint">What customers have written</span></a></li>
-                  <li><a href="/contact" data-nav="contact"><span class="site-nav__name">Contact</span><span class="site-nav__hint">Request a quote</span></a></li>
                 </ul>
               </div>
             </div>
           </details>
         </li>
+        <!-- NAV-CONTACT-TOP: keep Contact as a top-level nav item; never nest under About -->
+        <li><a href="/contact" data-nav="contact"><span class="site-nav__label">Contact</span></a></li>
       </ul>
     </nav>
     <div class="site-header__actions">
@@ -345,10 +346,11 @@
         <ul>
           <li><a href="/about" data-nav="about">About us</a></li>
           <li><a href="/reviews" data-nav="reviews">Reviews</a></li>
-          <li><a href="/contact" data-nav="contact">Contact</a></li>
         </ul>
       </details>
     </li>
+    <!-- NAV-CONTACT-TOP: keep Contact as a top-level mobile item; never nest under About -->
+    <li><a href="/contact" data-nav="contact">Contact</a></li>
   </ul>
   <div class="lang-menu lang-menu--mobile" data-lang-menu>
     <p class="lang-menu__heading">Language</p>

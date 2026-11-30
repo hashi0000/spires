@@ -307,6 +307,13 @@
       setStatus("Please choose a Standard Car or an 8 Seater.");
       return;
     }
+    var paymentMethod = String(data.get("paymentMethod") || "").trim();
+    if (!paymentMethod) {
+      setStatus("Please choose how you would like to pay.");
+      var paymentField = document.getElementById("payment");
+      if (paymentField) paymentField.focus();
+      return;
+    }
     if (selectedVehicle() === "executive") {
       var executiveCheck = window.SPIRES_classifyExecutive ? window.SPIRES_classifyExecutive({
         pickup: data.get("pickup"),
