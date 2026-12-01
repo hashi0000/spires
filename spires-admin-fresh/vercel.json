@@ -1,6 +1,10 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "build",
-  "framework": "create-react-app",
-  "installCommand": "npm install"
+  "framework": null,
+  "installCommand": "node -e \"process.exit(0)\"",
+  "buildCommand": "node -e \"require('fs').mkdirSync('proxy-out',{recursive:true})\"",
+  "outputDirectory": "proxy-out",
+  "rewrites": [
+    { "source": "/", "destination": "https://spires-taxis.web.app/" },
+    { "source": "/(.*)", "destination": "https://spires-taxis.web.app/$1" }
+  ]
 }
