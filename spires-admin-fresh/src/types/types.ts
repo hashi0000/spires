@@ -37,6 +37,8 @@ export interface Driver {
   documents?: DriverDocuments;
   /** When absent in Firestore, treat as false in UI. */
   isSchoolApproved?: boolean;
+  /** Usual fleet vehicle. Bookings copy this at assignment time and keep their own vehicle afterwards. */
+  defaultVehicleId?: string;
 }
 
 export interface VehicleCompliance {

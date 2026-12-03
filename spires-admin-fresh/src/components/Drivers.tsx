@@ -2,11 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../utils/firebase';
 import { Plus, Edit3, Trash2, Users, Eye, EyeOff } from 'lucide-react';
-import { Driver } from '../types/types';
+import { Driver, Vehicle } from '../types/types';
+import { vehicleOptionLabel } from '../utils/allocation';
 import { getExpiryStatus, getDbsExpiryStatus, expiryStatusLabel, dbsExpiryStatusLabel } from '../utils/driverExpiry';
 
 interface DriversProps {
   drivers: Driver[];
+  vehicles?: Vehicle[];
   onAddDriver: () => void;
   onEditDriver: (driver: Driver) => void;
   onDeleteDriver: (id: string, name: string) => void;
@@ -65,6 +67,7 @@ function DocLink({ url }: { url?: string }) {
 
 const Drivers: React.FC<DriversProps> = ({
   drivers,
+  vehicles = [],
   onAddDriver,
   onEditDriver,
   onDeleteDriver,
@@ -181,6 +184,14 @@ const Drivers: React.FC<DriversProps> = ({
                           <p className="driver-field__label">Email</p>
                           <p className="driver-field__value driver-field__value--muted">
                             {driver.email || '—'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="driver-field__label">Default vehicle</p>
+                          <p className="driver-field__value">
+                            {driver.defaultVehicleId
+                              ? vehicleOptionLabel(vehicles.find((vehicle) => vehicle.id === driver.defaultVehicleId) || { registration: "Vehicle not in the fleet" })
+                              : "Not set"}
                           </p>
                         </div>
                         <div>

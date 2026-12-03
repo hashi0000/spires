@@ -39,7 +39,11 @@
     note.className = "loc-suggest__note";
     note.hidden = true;
     note.textContent = "This postcode covers more than one property. Add the building, flat or entrance to the address.";
+    var credit = document.createElement("p");
+    credit.className = "loc-suggest__note";
+    credit.textContent = "Address search uses OpenStreetMap. Add a house number or house name if it is not listed. You can type the address in full.";
     wrap.appendChild(note);
+    wrap.appendChild(credit);
     var items = [];
     var active = 0;
     var token = 0;
@@ -80,6 +84,12 @@
 
     function search(query) {
       var current = ++token;
+      if (String(query || "").trim().length < 3) {
+        items = [];
+        active = 0;
+        render();
+        return;
+      }
       fetch(ENDPOINT + "?q=" + encodeURIComponent(query || ""))
         .then(function (response) { return response.json(); })
         .then(function (body) {
@@ -101,7 +111,7 @@
       delete input.dataset.place;
       note.hidden = true;
       window.clearTimeout(timer);
-      timer = window.setTimeout(function () { search(input.value); }, 280);
+      timer = window.setTimeout(function () { search(input.value); }, 450);
     });
     input.addEventListener("keydown", function (event) {
       if (list.hidden || !items.length) return;

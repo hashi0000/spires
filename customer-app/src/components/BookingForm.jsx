@@ -152,7 +152,7 @@ function describeStops(stops) {
     .join("; ");
 }
 
-function ExtraStops({ stops, onChange }) {
+function ExtraStops({ stops, onChange, localSuggestions = [] }) {
   const rows = stops || [];
   const update = (index, patch) => onChange(rows.map((stop, i) => (i === index ? { ...stop, ...patch } : stop)));
   const move = (index, direction) => {
@@ -176,7 +176,7 @@ function ExtraStops({ stops, onChange }) {
             <button type="button" onClick={() => move(index, 1)} disabled={index === rows.length - 1}>Move down</button>
             <button type="button" onClick={() => onChange(rows.filter((_, i) => i !== index))}>Remove</button>
           </div>
-          <LocationField placeholder="Stop address" value={stop.address} onChange={(value, place) => update(index, { address: value, place })} />
+          <LocationField placeholder="Stop address" value={stop.address} localSuggestions={localSuggestions} onChange={(value, place) => update(index, { address: value, place })} />
           <input placeholder="Note, optional" value={stop.notes || ""} onChange={(event) => update(index, { notes: event.target.value })} />
         </div>
       ))}
@@ -672,6 +672,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
               placeholder="Pickup location"
               value={formData.pickup}
               required
+              localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
               onChange={(value, place) => setFormData((prev) => ({ ...prev, pickup: value, pickupPlace: place }))}
             />
             {savedAddresses.length > 0 && (
@@ -707,11 +708,12 @@ export default function BookingForm({ onClose, onBookingCreated }) {
             )}
             <LocationField
               placeholder="Destination"
+              localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
               value={formData.destination}
               required
               onChange={(value, place) => setFormData((prev) => ({ ...prev, destination: value, destinationPlace: place }))}
             />
-            <ExtraStops stops={formData.middleStops} onChange={(middleStops) => setFormData({ ...formData, middleStops })} />
+            <ExtraStops stops={formData.middleStops} localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)} onChange={(middleStops) => setFormData({ ...formData, middleStops })} />
             <p style={{ margin: 0, fontSize: "0.85rem", color: "#0b1c3d" }}>{describeStops(buildStops(formData.pickup, formData.destination, formData.pickupPlace, formData.destinationPlace, formData.middleStops))}</p>
             {formData.middleStops.length > 0 ? <p style={{ margin: 0, fontSize: "0.85rem", color: "#9a3412", fontWeight: 700 }}>Extra stops. Agree the fare.</p> : null}
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', fontWeight: 500, color: '#0b1c3d', cursor: 'pointer' }}>
@@ -794,15 +796,17 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 placeholder="Return pickup address"
                 value={formData.returnPickupLocation || ''}
                 required
+                localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
                 onChange={(value) => setFormData({ ...formData, returnPickupLocation: value })}
               />
               <LocationField
                 placeholder="Return destination"
                 value={formData.returnDestination || ''}
                 required
+                localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
                 onChange={(value) => setFormData({ ...formData, returnDestination: value })}
               />
-              <ExtraStops stops={formData.returnMiddleStops} onChange={(returnMiddleStops) => setFormData({ ...formData, returnMiddleStops })} />
+              <ExtraStops stops={formData.returnMiddleStops} localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)} onChange={(returnMiddleStops) => setFormData({ ...formData, returnMiddleStops })} />
               <p style={{ margin: 0, fontSize: "0.85rem" }}>{describeStops(buildStops(formData.returnPickupLocation, formData.returnDestination, null, null, formData.returnMiddleStops))}</p>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', fontWeight: 500, color: '#0b1c3d', cursor: 'pointer' }}>
                 <input

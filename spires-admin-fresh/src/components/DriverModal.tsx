@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Driver } from '../types/types';
+import { Driver, Vehicle } from '../types/types';
+import { vehicleOptionLabel } from '../utils/allocation';
 import { getExpiryStatus, getDbsExpiryStatus, expiryStatusLabel, expiryStatusClass, dbsExpiryStatusLabel } from '../utils/driverExpiry';
 import {
   uploadDriverComplianceDocument,
@@ -13,6 +14,7 @@ interface DriverModalProps {
   onClose: () => void;
   onSubmit: (driver: Omit<Driver, 'id' | 'createdAt'>) => void;
   editingDriver?: Driver | null;
+  vehicles?: Vehicle[];
 }
 
 const emptyForm = (): Partial<Driver> => ({
@@ -54,7 +56,7 @@ function DbsExpiryStatusBadge({
   );
 }
 
-const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, editingDriver }) => {
+const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, editingDriver, vehicles = [] }) => {
   const [formData, setFormData] = useState<Partial<Driver>>(emptyForm);
   const [uploading, setUploading] = useState<DriverDocumentSlot | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -128,6 +130,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
       address: formData.address ?? '',
       notes: formData.notes ?? '',
       isSchoolApproved: formData.isSchoolApproved === true,
+      defaultVehicleId: formData.defaultVehicleId || '',
       licensing: {
         badgeNumber: formData.licensing?.badgeNumber ?? '',
         badgeExpiry: formData.licensing?.badgeExpiry ?? '',
@@ -240,6 +243,21 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                     required
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Default vehicle</label>
+                <select
+                  value={formData.defaultVehicleId || ''}
+                  onChange={(e) => setFormData({ ...formData, defaultVehicleId: e.target.value })}
+                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="">No default vehicle</option>
+                  {vehicles.filter((vehicle) => vehicle.id).map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">More than one driver can use the same vehicle. Changing this does not change vehicles already allocated to bookings.</p>
               </div>
 
               <div>

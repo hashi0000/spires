@@ -10,10 +10,10 @@ export function allocationFields(leg: "outbound" | "return" | "booking", driverI
   const fields: Record<string, string> = {};
   if (leg === "return") {
     fields.returnDriverId = driverId;
-    if (vehicleId) fields.returnVehicleId = vehicleId;
+    fields.returnVehicleId = vehicleId;
   } else {
     fields.driverId = driverId;
-    if (vehicleId) fields.vehicleId = vehicleId;
+    fields.vehicleId = vehicleId;
   }
   return fields;
 }

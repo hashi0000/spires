@@ -3,8 +3,10 @@
  *
  * Popular places use postcodes checked against postcodes.io on 7 November 2026.
  * Coordinates are read from that service at request time. They are not typed in by hand.
- * A Google Places API (New) key, GOOGLE_PLACES_API_KEY or GOOGLE_MAPS_API_KEY, adds street
- * and business results. Without a key, postcodes and the curated list still work.
+ * Street, hotel and station text comes from the public Photon API (OpenStreetMap).
+ * Photon permits project use within a fair request limit. Google Places is not called.
+ * OpenStreetMap does not contain every UK house. A street or postcode can be chosen,
+ * and the house number or house name is typed by the user. Nothing here invents one.
  */
 
 export type LocationSuggestion = {
@@ -40,7 +42,8 @@ export const CURATED_PLACES: CuratedPlace[] = [
   { id: "bristol", label: "Bristol Airport", postcode: "BS48 3DY", kind: "place", group: "Airports" },
   { id: "london-city", label: "London City Airport", postcode: "E16 2PX", kind: "place", group: "Airports" },
   { id: "london-oxford", label: "London Oxford Airport, Kidlington", postcode: "OX5 1RA", kind: "place", group: "Airports" },
-  { id: "oxford-station", label: "Oxford Station", postcode: "OX1 1HS", kind: "place", group: "Stations" },
+  { id: "oxford-station", label: "Oxford Railway Station", postcode: "OX1 1HS", kind: "place", group: "Stations" },
+  { id: "estelle-manor", label: "Estelle Manor, Eynsham Park, North Leigh, Witney", postcode: "OX29 6PN", kind: "place", group: "Venues" },
   { id: "twickenham", label: "Allianz Stadium, Twickenham", postcode: "TW2 7BA", kind: "place", group: "Venues" },
   { id: "silverstone", label: "Silverstone Circuit", postcode: "NN12 8TN", kind: "place", group: "Venues" },
 ];
@@ -66,7 +69,9 @@ export function curatedMatches(query: string): CuratedPlace[] {
     const haystack = `${place.label} ${place.group} ${place.postcode}`.toLowerCase();
     if (q === "heathrow" || q === "lhr") return place.group === "Heathrow Airport";
     if (q === "gatwick" || q === "lgw") return place.group === "Gatwick Airport";
-    return haystack.includes(q);
+    if (haystack.includes(q)) return true;
+    const words = q.split(/\s+/).filter((word) => word.length >= 3 && word !== "the" && word !== "and");
+    return words.length > 0 && words.every((word) => haystack.includes(word));
   }).slice(0, 8);
 }
 
@@ -191,46 +196,145 @@ export async function googlePlaceDetails(
   };
 }
 
+const PHOTON_URL = "https://photon.komoot.io/api/";
+const OSM_ATTRIBUTION = "© OpenStreetMap contributors";
+const photonCache = new Map<string, { at: number; rows: LocationSuggestion[] }>();
+const PHOTON_CACHE_MS = 6 * 60 * 60 * 1000;
+
+type PhotonProps = {
+  name?: string;
+  housenumber?: string;
+  street?: string;
+  postcode?: string;
+  city?: string;
+  county?: string;
+  countrycode?: string;
+};
+
+/** Build a label from fields Photon actually returned. The typed query is not copied onto the result. */
+export function photonFeatureToSuggestion(feature: {
+  geometry?: { coordinates?: number[] };
+  properties?: PhotonProps;
+}, index: number): LocationSuggestion | null {
+  const props = feature.properties || {};
+  const country = String(props.countrycode || "").toUpperCase();
+  if (country && country !== "GB") return null;
+  const house = String(props.housenumber || "").trim();
+  const street = String(props.street || "").trim();
+  const name = String(props.name || "").trim();
+  const city = String(props.city || props.county || "").trim();
+  const postcode = String(props.postcode || "").trim().toUpperCase();
+  const parts: string[] = [];
+  if (name && name.toLowerCase() !== street.toLowerCase()) parts.push(name);
+  if (house && street) parts.push(`${house} ${street}`);
+  else if (street) parts.push(street);
+  if (city) parts.push(city);
+  if (postcode) parts.push(postcode);
+  const label = parts.join(", ");
+  if (!label) return null;
+  const coords = feature.geometry?.coordinates || [];
+  const longitude = Number(coords[0]);
+  const latitude = Number(coords[1]);
+  const namedPlace = Boolean(name);
+  return {
+    id: `photon-${index}-${label}`,
+    label,
+    kind: "place",
+    placeId: "",
+    postcode,
+    latitude: Number.isFinite(latitude) ? latitude : null,
+    longitude: Number.isFinite(longitude) ? longitude : null,
+    needsProperty: !house && !namedPlace,
+  };
+}
+
+async function photonSuggestions(query: string, fetchImpl: typeof fetch): Promise<LocationSuggestion[]> {
+  const key = query.trim().toLowerCase();
+  const cached = photonCache.get(key);
+  if (cached && Date.now() - cached.at < PHOTON_CACHE_MS) return cached.rows;
+  const url = `${PHOTON_URL}?q=${encodeURIComponent(query.trim())}&limit=5&lang=en&lat=51.752&lon=-1.258`;
+  const response = await fetchImpl(url);
+  if (!response.ok) return [];
+  const body = (await response.json()) as { features?: Array<{ geometry?: { coordinates?: number[] }; properties?: PhotonProps }> };
+  const rows = (body.features || [])
+    .map((feature, index) => photonFeatureToSuggestion(feature, index))
+    .filter((row): row is LocationSuggestion => Boolean(row))
+    .slice(0, 5);
+  if (photonCache.size > 200) photonCache.clear();
+  photonCache.set(key, { at: Date.now(), rows });
+  return rows;
+}
+
+async function partialPostcodes(query: string, fetchImpl: typeof fetch): Promise<LocationSuggestion[]> {
+  const compact = query.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!/^[A-Z]{1,2}\d/.test(compact) || isUkPostcode(query)) return [];
+  const response = await fetchImpl(`https://api.postcodes.io/postcodes/${encodeURIComponent(compact)}/autocomplete?limit=5`);
+  if (!response.ok) return [];
+  const body = (await response.json()) as { result?: string[] | null };
+  return (body.result || []).slice(0, 5).map((postcode) => ({
+    id: `postcode-${postcode.replace(/\s/g, "")}`,
+    label: postcode,
+    kind: "postcode" as const,
+    placeId: "",
+    postcode,
+    latitude: null,
+    longitude: null,
+    needsProperty: true,
+  }));
+}
+
 export async function searchLocationSuggestions(input: {
   query: string;
   apiKey?: string;
   fetchImpl?: typeof fetch;
-}): Promise<{ provider: "google" | "curated"; suggestions: LocationSuggestion[] }> {
+}): Promise<{ provider: "photon" | "curated"; attribution: string; suggestions: LocationSuggestion[] }> {
   const fetchImpl = input.fetchImpl || fetch;
   const query = input.query.trim();
-  const curated = curatedMatches(query);
-  const points = await Promise.all(
-    curated.map(async (place) => {
-      try {
-        return await lookupPostcode(place.postcode, fetchImpl);
-      } catch {
-        return null;
-      }
-    })
-  );
+  const curated = curatedMatches(query.length < 3 ? "" : query);
+  const points = query.length < 3
+    ? curated.map(() => null)
+    : await Promise.all(
+      curated.map(async (place) => {
+        try {
+          return await lookupPostcode(place.postcode, fetchImpl);
+        } catch {
+          return null;
+        }
+      })
+    );
   const curatedSuggestions = curated.map((place, index) => toSuggestion(place, points[index]));
-  let google: LocationSuggestion[] = [];
-  if (input.apiKey && query.length >= 3) {
-    try {
-      google = await googlePredictions(query, input.apiKey, fetchImpl);
-    } catch {
-      google = [];
+  const external: LocationSuggestion[] = [];
+  if (query.length >= 3) {
+    if (isUkPostcode(query)) {
+      try {
+        const found = await lookupPostcode(query, fetchImpl);
+        if (found) external.push(postcodeSuggestion(found));
+      } catch {
+        /* manual entry remains available */
+      }
+    } else {
+      try {
+        external.push(...await partialPostcodes(query, fetchImpl));
+      } catch {
+        /* manual entry remains available */
+      }
     }
-  }
-  if (isUkPostcode(query)) {
     try {
-      const found = await lookupPostcode(query, fetchImpl);
-      if (found) curatedSuggestions.unshift(postcodeSuggestion(found));
+      external.push(...await photonSuggestions(query, fetchImpl));
     } catch {
-      /* manual entry remains available */
+      /* curated and postcode results still stand */
     }
   }
   const seen = new Set<string>();
-  const suggestions = [...curatedSuggestions, ...google].filter((row) => {
+  const suggestions = [...curatedSuggestions, ...external].filter((row) => {
     const key = row.label.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   }).slice(0, 8);
-  return { provider: google.length ? "google" : "curated", suggestions };
+  return {
+    provider: external.some((row) => row.id.startsWith("photon-")) ? "photon" : "curated",
+    attribution: OSM_ATTRIBUTION,
+    suggestions,
+  };
 }

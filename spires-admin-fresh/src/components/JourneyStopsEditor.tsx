@@ -4,13 +4,14 @@ import { describeStops, hasExtraStops, JourneyStop, newStopId } from "../utils/j
 
 type Props = {
   stops: JourneyStop[];
+  addresses?: string[];
   onChange: (stops: JourneyStop[]) => void;
   extraStopsIncluded?: boolean;
   onExtraStopsIncluded?: (included: boolean) => void;
   addressesRequired?: boolean;
 };
 
-const JourneyStopsEditor: React.FC<Props> = ({ stops, onChange, extraStopsIncluded = false, onExtraStopsIncluded, addressesRequired = true }) => {
+const JourneyStopsEditor: React.FC<Props> = ({ stops, addresses = [], onChange, extraStopsIncluded = false, onExtraStopsIncluded, addressesRequired = true }) => {
   const update = (index: number, patch: Partial<JourneyStop>) => {
     onChange(stops.map((stop, i) => (i === index ? { ...stop, ...patch } : stop)));
   };
@@ -66,6 +67,7 @@ const JourneyStopsEditor: React.FC<Props> = ({ stops, onChange, extraStopsInclud
             label="Address"
             value={stop.address}
             required={addressesRequired}
+            privateSuggestions={addresses}
             onChange={(value, place) => update(index, { address: value, place: place || null })}
           />
           <label className="stop-note">

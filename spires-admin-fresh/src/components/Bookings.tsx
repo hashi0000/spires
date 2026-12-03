@@ -23,6 +23,7 @@ import { blobToRawBase64 } from '../utils/blobToBase64';
 import { getCallableErrorMessage } from '../utils/callableErrorMessage';
 import JourneyStatsCard from './JourneyStatsCard';
 import { QuickBookingActions } from './QuickBookingActions';
+import { vehicleOptionLabel } from '../utils/allocation';
 import { JobCardStatusControls } from './JobCardStatusControls';
 import { JobsSelectionBar, selectedRowsFromKeys } from './JobsSelectionBar';
 import { jobSelectionKey, resolveJobCardLeg } from '../utils/jobCardActions';
@@ -879,7 +880,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                 </thead>
                 <tbody>
                   {shownRows.map(({ booking, leg }, rowIndex) => {
-                    const vehicle = vehicles.find(v => v.id === booking.vehicleId);
+                    const vehicle = vehicles.find(v => v.id === (leg ? leg.vehicleId : booking.vehicleId));
                     const ext = booking as ExtendedBooking;
                     const receivedPence = Number(booking.amountReceivedPence || 0);
                     const balancePence = bookingMoney(booking).outstandingPence;
@@ -953,14 +954,19 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                             paymentPaid={booking.paymentStatus === 'paid'}
                           />
                           {unreconciled ? <p className="booking-failed">Paid flag, amount not recorded.</p> : null}
-                          <details className="booking-more-actions">
-                            <summary className="btn btn-secondary btn-sm">Allocate or record payment</summary>
-                            <QuickBookingActions booking={booking} leg={leg?.leg || 'booking'} drivers={drivers} vehicles={vehicles} bookings={bookings} />
-                          </details>
                           {receivedPence > 0 && balancePence > 0 ? <div className="booking-balance">Received £{(receivedPence / 100).toFixed(2)} · Remaining £{(balancePence / 100).toFixed(2)}</div> : null}
                           {booking.quoteEmailStatus === 'failed' ? <p role="status" className="booking-failed">Quote email failed. Open booking to retry.</p> : null}
                         </td>
-                        <td className={unassigned ? 'booking-unassigned' : undefined}>{driverLabel}{vehicle?.registration ? ` · ${vehicle.registration}` : ''}</td>
+                        <td className={unassigned ? 'booking-unassigned' : undefined}>
+                          <div>{driverLabel}</div>
+                          {vehicle ? <div className="booking-ref">{vehicleOptionLabel(vehicle)}</div> : null}
+                          {shownStatus !== 'cancelled' && shownStatus !== 'completed' ? (
+                            <details className="booking-more-actions">
+                              <summary className="btn btn-secondary btn-sm">Allocate</summary>
+                              <QuickBookingActions booking={booking} leg={leg?.leg || 'booking'} drivers={drivers} vehicles={vehicles} bookings={bookings} />
+                            </details>
+                          ) : null}
+                        </td>
                         <td>
                           <div className="booking-card-actions">
                             <button type="button" onClick={() => openBooking(booking)} className="btn btn-primary btn-sm"><Edit3 className="h-4 w-4" />{nextAction}</button>
@@ -1002,6 +1008,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                 const badgeLabel = shownStatus === 'needs_review' ? 'Needs review' : workflowStatusLabel(shownStatus);
                 const badgeClass = shownStatus === 'needs_review' ? 'badge-awaiting' : workflowBadgeClass(shownStatus);
                 const driverLabel = driver?.name || (leg?.leg === 'return' ? 'Driver not confirmed' : 'Unassigned');
+                const vehicle = vehicles.find(v => v.id === (leg ? leg.vehicleId : booking.vehicleId));
                 const selectionKey = booking.id ? jobSelectionKey(booking.id, resolveJobCardLeg(leg)) : '';
                 const cardLeg = resolveJobCardLeg(leg);
                 return (
@@ -1023,7 +1030,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                         paymentLabel={paymentLabel(booking)}
                         paymentPaid={booking.paymentStatus === 'paid'}
                       />
-                      <span>{driverLabel}</span>
+                      <span>{driverLabel}{vehicle?.registration ? ` · ${vehicle.registration}` : ''}</span>
                     </div>
                     <details>
                     <summary>Job details</summary>
@@ -1034,10 +1041,13 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                       {leg?.leg === 'return' || (!leg && returnJourney) ? <p>{leg?.leg === 'return' ? `${routeFrom} → ${routeTo}.` : ext.openReturn ? openReturnSummary(ext) : `Return ${londonWhen(ext.returnPickupTime)}. ${ext.returnPickupLocation} → ${ext.returnDestination}.`} Included in the booking total.</p> : null}
                       <p>{shownRows.slice(0, rowIndex).some((row) => (row.booking.id || row.booking.bookingNumber) === (booking.id || booking.bookingNumber)) ? 'Included in the booking total' : bookingTotalLabel(booking.actualFare)}</p>
                       {legacyPaidWithoutAmount(booking.paymentStatus, booking.amountReceivedPence) ? <p>Paid flag, amount not recorded.</p> : null}
-                      <details className="booking-more-actions">
-                        <summary className="btn btn-secondary btn-sm">Allocate or record payment</summary>
-                        <QuickBookingActions booking={booking} leg={leg?.leg || 'booking'} drivers={drivers} vehicles={vehicles} bookings={bookings} />
-                      </details>
+                      {vehicle ? <p>{vehicleOptionLabel(vehicle)}</p> : null}
+                      {shownStatus !== 'cancelled' && shownStatus !== 'completed' ? (
+                        <details className="booking-more-actions">
+                          <summary className="btn btn-secondary btn-sm">Allocate</summary>
+                          <QuickBookingActions booking={booking} leg={leg?.leg || 'booking'} drivers={drivers} vehicles={vehicles} bookings={bookings} />
+                        </details>
+                      ) : null}
                       <button type="button" onClick={() => openBooking(booking)} className="btn btn-primary btn-sm">{nextAction}</button>
                       <details className="booking-more-actions">
                         <summary className="btn btn-secondary btn-sm">More actions</summary>

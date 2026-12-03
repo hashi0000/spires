@@ -36,6 +36,9 @@ export function buildDriverComplianceUpdate(partial: Partial<Driver>): Record<st
   if (partial.address !== undefined) u.address = partial.address;
   if (partial.notes !== undefined) u.notes = partial.notes;
   if (partial.isSchoolApproved !== undefined) u.isSchoolApproved = partial.isSchoolApproved;
+  if (partial.defaultVehicleId !== undefined) {
+    u.defaultVehicleId = partial.defaultVehicleId ? partial.defaultVehicleId : deleteField();
+  }
 
   const lic = partial.licensing;
   if (lic) {
@@ -108,6 +111,7 @@ export function newDriverFirestorePayload(driver: Omit<Driver, 'id' | 'createdAt
     address: driver.address ?? '',
     notes: driver.notes ?? '',
     isSchoolApproved: driver.isSchoolApproved ?? false,
+    ...(driver.defaultVehicleId ? { defaultVehicleId: driver.defaultVehicleId } : {}),
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
   };

@@ -1,7 +1,9 @@
 // components/BookingModal.tsx - FIXED CLEAN VERSION
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Minus, Clock } from 'lucide-react';
-import { ExtendedBooking, TripExpense, Driver, Vehicle } from '../types/types';
+import { ExtendedBooking, TripExpense, Driver, Vehicle, Booking } from '../types/types';
+import { allocationConflict } from '../utils/quickBookingWrite';
+import { suggestVehicleForDriver, vehicleOptionLabel, vehicleSuitability } from '../utils/allocation';
 import CotswoldsFields from './CotswoldsFields';
 import JourneyAssistance from './JourneyAssistance';
 import CollectionChoices from './CollectionChoices';
@@ -55,6 +57,7 @@ interface BookingModalProps {
   availableVehicles: Vehicle[];
   /** Unique pickup/destination strings from existing bookings (datalist autocomplete) */
   locationSuggestions?: string[];
+  bookings?: Booking[];
   /** Past customers from bookings — name autocomplete + phone/address fill */
   customerSuggestions?: CustomerProfile[];
   /** Pre-fill a new booking (e.g. return trip); ignored when editing */
@@ -132,6 +135,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   activeDrivers,
   availableVehicles,
   locationSuggestions = [],
+  bookings = [],
   customerSuggestions = [],
   initialDraft = null
 }) => {
@@ -170,6 +174,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
     destination: '',
     driverId: '',
     returnDriverId: '',
+    returnVehicleId: '',
     vehicleId: '',
     subContract: '',
     status: 'pending',
@@ -705,7 +710,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
         // Drop empty optional assignment fields
         if (!cleanedUpdateData.driverId) delete cleanedUpdateData.driverId;
-        if (!cleanedUpdateData.vehicleId) delete cleanedUpdateData.vehicleId;
+        if (!cleanedUpdateData.vehicleId) {
+          if (editingBooking.vehicleId && String(formData.driverId || '') !== String(editingBooking.driverId || '')) cleanedUpdateData.vehicleId = deleteField();
+          else delete cleanedUpdateData.vehicleId;
+        }
+        if (!cleanedUpdateData.returnVehicleId) {
+          if (editingBooking.returnVehicleId && String(formData.returnDriverId || '') !== String(editingBooking.returnDriverId || '')) cleanedUpdateData.returnVehicleId = deleteField();
+          else delete cleanedUpdateData.returnVehicleId;
+        }
         if (cleanedUpdateData.allocatedTime === undefined) delete cleanedUpdateData.allocatedTime;
         
         // Ensure required fields are preserved from original booking
@@ -976,6 +988,26 @@ const BookingModal: React.FC<BookingModalProps> = ({
     hasReturn: formData.bookingType === 'return',
   });
   const selectedVehicle = availableVehicles.find((vehicle) => vehicle.id === formData.vehicleId);
+  const selectedReturnVehicle = availableVehicles.find((vehicle) => vehicle.id === formData.returnVehicleId);
+  const outboundFit = vehicleSuitability(selectedVehicle, formData.vehicleType, formData.passengers);
+  const returnFit = vehicleSuitability(selectedReturnVehicle, formData.vehicleType, formData.passengers);
+  const outboundOverlap = allocationConflict(formData as Booking, "booking", formData.driverId || "", formData.vehicleId || "", bookings);
+  const returnOverlap = allocationConflict(formData as Booking, "return", formData.returnDriverId || "", formData.returnVehicleId || "", bookings);
+  const assignDriver = (driverId: string, leg: "outbound" | "return") => {
+    const previousDriverId = leg === "return" ? (formData.returnDriverId || "") : (formData.driverId || "");
+    const driver = activeDrivers.find((row) => row.id === driverId);
+    const suggestion = suggestVehicleForDriver({
+      previousDriverId,
+      nextDriverId: driverId,
+      currentVehicleId: leg === "return" ? (formData.returnVehicleId || "") : (formData.vehicleId || ""),
+      defaultVehicleId: driver?.defaultVehicleId || "",
+      bookedType: formData.vehicleType,
+      vehicles: availableVehicles,
+    });
+    setFormData(leg === "return"
+      ? { ...formData, returnDriverId: driverId, returnVehicleId: suggestion.vehicleId }
+      : { ...formData, driverId, vehicleId: suggestion.vehicleId });
+  };
   const vehicleDateNotes = selectedVehicle
     ? ([['MOT', selectedVehicle.compliance?.motExpiry], ['insurance', selectedVehicle.compliance?.insuranceExpiry], ['PH licence', selectedVehicle.compliance?.phLicenceExpiry], ['road tax', selectedVehicle.compliance?.taxExpiry]] as const)
       .filter(([, value]) => getExpiryStatus(value) === 'expired')
@@ -1173,6 +1205,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       </div>
                     </div>
                     <JourneyStopsEditor
+                      addresses={locationSuggestions}
                       addressesRequired={formData.status !== 'cancelled'}
                       extraStopsIncluded={Boolean((formData as { extraStopsIncludedInFare?: boolean }).extraStopsIncludedInFare)}
                       onExtraStopsIncluded={(included) => setFormData((prev) => ({ ...prev, extraStopsIncludedInFare: included }))}
@@ -1313,6 +1346,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                         </>
                       ) : null}
                       <JourneyStopsEditor
+                        addresses={locationSuggestions}
                         addressesRequired={formData.status !== 'cancelled' && formData.returnStatus !== 'cancelled'}
                         extraStopsIncluded={Boolean((formData as { returnExtraStopsIncludedInFare?: boolean }).returnExtraStopsIncludedInFare)}
                         onExtraStopsIncluded={(included) => setFormData((prev) => ({ ...prev, returnExtraStopsIncludedInFare: included }))}
@@ -1423,7 +1457,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 <label className="block text-sm font-medium text-gray-700 mb-1">Driver</label>
                 <select
                   value={formData.driverId || ''}
-                  onChange={(e) => setFormData({ ...formData, driverId: e.target.value })}
+                  onChange={(e) => assignDriver(e.target.value, "outbound")}
                   className="form-input"
                 >
                   <option value="">Not assigned</option>
@@ -1441,9 +1475,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 >
                   <option value="">Not assigned</option>
                   {availableVehicles.map(vehicle => (
-                    <option key={vehicle.id} value={vehicle.id}>{vehicle.registration}</option>
+                    <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
                   ))}
                 </select>
+                {selectedVehicle ? <p className="text-xs text-gray-600 mt-1">{vehicleOptionLabel(selectedVehicle)}</p> : null}
+                {outboundFit.warning ? <p className="text-xs text-amber-800 mt-1">{outboundFit.warning}</p> : null}
+                {outboundOverlap ? <p className="text-xs text-amber-800 mt-1">{outboundOverlap}</p> : null}
                 {vehicleDateNotes.map((note) => <p key={note} className="text-xs text-amber-800 mt-1">{note}</p>)}
               </div>
               {hasTimedReturn({ ...formData, returnPickupTime: formData.openReturn ? '' : formData.returnPickupTime }) ? (
@@ -1451,7 +1488,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   <label className="block text-sm font-medium text-gray-700 mb-1">Return driver</label>
                   <select
                     value={formData.returnDriverId || ''}
-                    onChange={(e) => setFormData({ ...formData, returnDriverId: e.target.value })}
+                    onChange={(e) => assignDriver(e.target.value, "return")}
                     className="form-input"
                   >
                     <option value="">Driver not confirmed</option>
@@ -1459,6 +1496,19 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       <option key={`return-${driver.id}`} value={driver.id}>{driver.name}</option>
                     ))}
                   </select>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">Return vehicle</label>
+                  <select
+                    value={formData.returnVehicleId || ''}
+                    onChange={(e) => setFormData({ ...formData, returnVehicleId: e.target.value })}
+                    className="form-input"
+                  >
+                    <option value="">Choose a vehicle</option>
+                    {availableVehicles.map(vehicle => (
+                      <option key={`return-vehicle-${vehicle.id}`} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
+                    ))}
+                  </select>
+                  {returnFit.warning ? <p className="text-xs text-amber-800 mt-1">{returnFit.warning}</p> : null}
+                  {returnOverlap ? <p className="text-xs text-amber-800 mt-1">{returnOverlap}</p> : null}
                   <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">Return status</label>
                   <select
                     value={formData.returnStatus || ''}
@@ -1590,6 +1640,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                     {formData.vehicleType === 'executive' ? (
                       <p>Executive Heathrow fares are per vehicle, either direction. Oxford £150 one way or £290 return. Abingdon £165 or £320. Didcot, Bicester and Witney £170 or £330. Other areas are an individual fixed quote. Other airports are not available. The fare stays a proposal until availability is accepted. Do not change a fare that has already been agreed.</p>
                     ) : (
+                      <>
                       <p>Published airport prices are for Oxford only. Quote Abingdon, Kidlington, Witney, Bicester, Didcot and other towns separately. Do not change a fare that has already been agreed.</p>
                       {(() => {
                         const suggested = sohoFarmhouseFare({
@@ -1600,6 +1651,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                         });
                         return suggested == null ? null : <p>Soho Farmhouse published fare £{suggested}. This suggestion does not replace an agreed fare.</p>;
                       })()}
+                      </>
                     )}
                   </details>
                 </div>

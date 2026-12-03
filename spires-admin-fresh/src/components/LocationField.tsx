@@ -18,10 +18,27 @@ type Props = {
   label: string;
   value: string;
   required?: boolean;
+  /** Staff-only addresses already on bookings. Never sent to the public lookup. */
+  privateSuggestions?: string[];
   onChange: (value: string, place: SelectedPlace | null) => void;
 };
 
-export default function LocationField({ label, value, required, onChange }: Props) {
+function remembered(query: string, addresses: string[]): Suggestion[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 3) return [];
+  return addresses.filter((address) => address.toLowerCase().includes(q)).slice(0, 5).map((label) => ({
+    id: `saved-${label}`,
+    label,
+    placeId: "",
+    postcode: "",
+    latitude: null,
+    longitude: null,
+    premise: "",
+    needsProperty: false,
+  }));
+}
+
+export default function LocationField({ label, value, required, privateSuggestions = [], onChange }: Props) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -41,17 +58,25 @@ export default function LocationField({ label, value, required, onChange }: Prop
 
   async function load(query: string) {
     const token = ++request.current;
+    const local = remembered(query, privateSuggestions);
+    if (query.trim().length < 3) {
+      setSuggestions(local);
+      setOpen(local.length > 0);
+      return;
+    }
     try {
       const response = await fetch(`${ENDPOINT}?q=${encodeURIComponent(query)}`);
       const body = await response.json();
       if (token !== request.current) return;
-      setSuggestions(Array.isArray(body.suggestions) ? body.suggestions : []);
+      const remote = Array.isArray(body.suggestions) ? body.suggestions : [];
+      const seen = new Set(local.map((item) => item.label.toLowerCase()));
+      setSuggestions([...local, ...remote.filter((item: Suggestion) => !seen.has(String(item.label || "").toLowerCase()))].slice(0, 8));
       setActive(0);
       setOpen(true);
     } catch {
       if (token === request.current) {
-        setSuggestions([]);
-        setOpen(false);
+        setSuggestions(local);
+        setOpen(local.length > 0);
       }
     }
   }
@@ -106,7 +131,7 @@ export default function LocationField({ label, value, required, onChange }: Prop
           onChange(event.target.value, null);
           setNeedsProperty(false);
           if (timer.current) window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => load(event.target.value), 280);
+          timer.current = window.setTimeout(() => load(event.target.value), 450);
         }}
         onKeyDown={(event) => {
           if (!open || suggestions.length === 0) return;
@@ -127,6 +152,7 @@ export default function LocationField({ label, value, required, onChange }: Prop
       {needsProperty ? (
         <p className="text-xs text-gray-600 mt-1">This postcode covers more than one property. Add the building, flat or entrance to the address.</p>
       ) : null}
+      <p className="text-xs text-gray-500 mt-1">Address search uses OpenStreetMap. Add a house number or house name if it is not listed. You can also type the address in full.</p>
       {open && suggestions.length > 0 ? (
         <ul id={`${listId}-list`} role="listbox" className="bg-white border rounded shadow" style={{ position: "absolute", zIndex: 30, left: 0, right: 0, marginTop: 4, maxHeight: 240, overflow: "auto" }}>
           {suggestions.map((item, index) => (

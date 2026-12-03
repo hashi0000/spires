@@ -552,6 +552,8 @@
     const named = lookup(lists.drivers, driverId, "name");
     const driverName = driverId ? (named || "Driver not listed") : "Unassigned";
     const registration = lookup(lists.vehicles, vehicleId, "registration");
+    const vehicleName = [lookup(lists.vehicles, vehicleId, "make"), lookup(lists.vehicles, vehicleId, "model")].filter(Boolean).join(" ");
+    const registrationLine = registration ? (vehicleName ? vehicleName + " · " + registration : registration) : "";
     const counts = party(booking);
     const flight = flightForLeg(booking, job.leg);
     const notes = notePieces(booking);
@@ -563,7 +565,7 @@
     const overdue = !done && lateMinutes > 1 && lateMinutes <= 360 && job.pickup >= startOfDay(now);
     const badges = [];
     if (!driverId) badges.push({ code: "info", text: "Unassigned" });
-    if (!registration) badges.push({ code: "attention", text: "No vehicle recorded" });
+    if (!registrationLine) badges.push({ code: "attention", text: "No vehicle recorded" });
     if (unresolved) badges.push({ code: "attention", text: "Pickup details missing" });
     let warning = "";
     if (overdue) warning = "Overdue. This job is not completed.";
@@ -592,7 +594,7 @@
       pickup: job.pickupRecorded ? job.pickupLocation : "Pickup not recorded",
       destination: job.destinationRecorded ? job.destination : (job.destination || "Destination not recorded"),
       driverName: driverName,
-      registration: registration || "No vehicle recorded",
+      registration: registrationLine || "No vehicle recorded",
       category: category(booking.vehicleType),
       passengers: counts.passengers,
       luggage: counts.luggage,

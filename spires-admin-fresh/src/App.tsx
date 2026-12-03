@@ -446,6 +446,7 @@ const App: React.FC = () => {
         return (
           <Drivers
             drivers={driversHook.drivers}
+            vehicles={vehiclesHook.vehicles}
             onAddDriver={openDriverModal}
             onEditDriver={handleEditDriver}
             onDeleteDriver={handleDeleteDriver}
@@ -544,7 +545,7 @@ const App: React.FC = () => {
         Licensed private hire operator, Oxford City Council. Private hire operator number 55.
       </footer>
       </div>
-      {showDriverModal && (<DriverModal isOpen={showDriverModal} onClose={closeDriverModal} onSubmit={editingItem ? handleUpdateDriver : handleAddDriver} editingDriver={editingItem} />)}
+      {showDriverModal && (<DriverModal isOpen={showDriverModal} onClose={closeDriverModal} onSubmit={editingItem ? handleUpdateDriver : handleAddDriver} editingDriver={editingItem} vehicles={vehiclesHook.vehicles} />)}
       {showVehicleModal && (<VehicleModal isOpen={showVehicleModal} onClose={closeVehicleModal} onSubmit={editingItem ? handleUpdateVehicle : handleAddVehicle} editingVehicle={editingItem} />)}
       {showBookingModal && (
         <BookingModal
@@ -555,6 +556,7 @@ const App: React.FC = () => {
           activeDrivers={activeDrivers}
           availableVehicles={availableVehicles}
           locationSuggestions={bookingLocationSuggestions}
+          bookings={bookingsHook.bookings}
           customerSuggestions={customerSuggestions}
           initialDraft={bookingModalInitialDraft}
         />
