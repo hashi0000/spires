@@ -186,7 +186,7 @@ export function checkAllocation(input: {
   if (fit.block) return { block: fit.warning, warnings: [] };
   const warnings: string[] = [];
   if (fit.warning) warnings.push(fit.warning);
-  if (conflict) return { block: conflict, warnings };
+  if (conflict) warnings.push(`${conflict} You can still allocate this journey if the driver can make the pickup.`);
   warnings.push(`No availability diary is recorded for ${input.driver?.name || "this driver"}. A clear diary is not the same as being free.`);
   const luggage = Number(details.luggage || 0);
   if (luggage > 0) warnings.push(`${luggage} luggage item${luggage === 1 ? "" : "s"} recorded. Luggage space is not stored on the vehicle.`);

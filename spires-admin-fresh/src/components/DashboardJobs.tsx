@@ -108,7 +108,7 @@ function JobRow({
     setBusy(true);
     setMessage("");
     try {
-      await commitQuickAllocation(db, job.booking, job.leg, driverId, vehicleId, bookings);
+      await commitQuickAllocation(db, job.booking, job.leg, driverId, vehicleId, bookings, { acknowledgeOverlap: true });
       setEditing(!driverId);
       setMessage(driverId ? "Driver allocated. This is the office allocation. Driver acceptance is not recorded on the booking." : "Driver removed from this journey.");
       if (driverWa && driverId) setNotice("Journey details can be sent to the driver on WhatsApp.");
@@ -141,7 +141,20 @@ function JobRow({
     }
     setBusy(true);
     try {
-      await commitPairedAllocation(db, job.booking, outboundDriver, vehicleForBoth, overwrite, bookings);
+      const outboundClash = checkAllocation({ booking: job.booking, leg: "outbound", driver: person, vehicle: vehicles.find((item) => item.id === vehicleForBoth), bookings });
+      const returnClash = checkAllocation({ booking: job.booking, leg: "return", driver: person, vehicle: vehicles.find((item) => item.id === vehicleForBoth), bookings });
+      const clashes = [outboundClash.block, returnClash.block].filter(Boolean);
+      if (clashes.length) {
+        setMessage(clashes.join(" "));
+        setBusy(false);
+        return;
+      }
+      const notes = [...outboundClash.warnings, ...returnClash.warnings];
+      if (notes.length && !window.confirm(`${notes.slice(0, 4).join("\n")}\n\nAllocate both journeys anyway?`)) {
+        setBusy(false);
+        return;
+      }
+      await commitPairedAllocation(db, job.booking, outboundDriver, vehicleForBoth, overwrite, bookings, { acknowledgeOverlap: true });
       setMessage("The same driver is allocated to both journeys.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Both journeys were not allocated.");
@@ -213,7 +226,7 @@ function JobRow({
         )}
         {notice ? <p className="ops-muted">{notice}</p> : null}
         {check.block ? <p className="ops-urgent">{check.block}</p> : null}
-        {check.warnings.slice(0, 2).map((warning) => <p key={warning} className="ops-muted">{warning}</p>)}
+        {check.warnings.slice(0, 2).map((warning) => <p key={warning} className={warning.includes("90 minutes") ? "ops-urgent" : "ops-muted"}>{warning}</p>)}
         {job.leg === "return" && !storedDriver ? <p className="ops-urgent">Driver not confirmed</p> : null}
         {job.leg === "return" && job.booking.driverId ? (
           <button type="button" className="ops-link" onClick={() => void assignBoth()}>Assign same driver to both journeys</button>
@@ -326,7 +339,7 @@ export default function DashboardJobs({
       const driverId = mode === "clear" ? "" : mode === "vehicle" ? job.driverId : bulkDriver;
       const vehicleId = mode === "clear" ? "" : bulkVehicle;
       try {
-        await commitQuickAllocation(db, job.booking, job.leg, driverId, vehicleId, bookings);
+        await commitQuickAllocation(db, job.booking, job.leg, driverId, vehicleId, bookings, { acknowledgeOverlap: true });
         saved += 1;
       } catch (error) {
         setBulkMessage(error instanceof Error ? error.message : "One journey was not saved.");

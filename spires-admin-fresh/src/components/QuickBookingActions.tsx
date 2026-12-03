@@ -70,8 +70,12 @@ export function QuickBookingActions({
       setBusy("");
       return;
     }
+    if (overlap && !window.confirm(`${overlap}\n\nAllocate anyway if the driver can make this pickup?`)) {
+      setBusy("");
+      return;
+    }
     try {
-      await commitQuickAllocation(db, booking, leg, driverId, vehicleId, bookings);
+      await commitQuickAllocation(db, booking, leg, driverId, vehicleId, bookings, { acknowledgeOverlap: Boolean(overlap) });
       setMessage(leg === "return" ? "Return driver and vehicle saved." : "Allocation saved.");
     } catch (err) {
       setMessage(getCallableErrorMessage(err));

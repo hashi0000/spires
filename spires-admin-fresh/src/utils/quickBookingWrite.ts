@@ -14,11 +14,12 @@ export async function commitQuickAllocation(
   leg: "outbound" | "return" | "booking",
   driverId: string,
   vehicleId: string,
-  others: Booking[] = []
+  others: Booking[] = [],
+  options: { acknowledgeOverlap?: boolean } = {}
 ): Promise<void> {
   if (!booking.id) throw new Error("This booking has no id.");
   const conflict = allocationConflict(booking, leg, driverId, vehicleId, others);
-  if (conflict) throw new Error(conflict);
+  if (conflict && !options.acknowledgeOverlap) throw new Error(conflict);
   const expected = Number(booking.revision || 0);
   await runTransaction(db, async (tx) => {
     const ref = doc(db, "bookings", booking.id as string);
@@ -37,12 +38,13 @@ export async function commitPairedAllocation(
   driverId: string,
   vehicleId: string,
   overwriteReturn: boolean,
-  others: Booking[] = []
+  others: Booking[] = [],
+  options: { acknowledgeOverlap?: boolean } = {}
 ): Promise<void> {
   if (!booking.id) throw new Error("This booking has no id.");
   const outboundConflict = allocationConflict(booking, "outbound", driverId, vehicleId, others);
   const returnConflict = allocationConflict(booking, "return", driverId, vehicleId, others);
-  if (outboundConflict || returnConflict) throw new Error(outboundConflict || returnConflict);
+  if ((outboundConflict || returnConflict) && !options.acknowledgeOverlap) throw new Error(outboundConflict || returnConflict);
   const expected = Number(booking.revision || 0);
   await runTransaction(db, async (tx) => {
     const ref = doc(db, "bookings", booking.id as string);

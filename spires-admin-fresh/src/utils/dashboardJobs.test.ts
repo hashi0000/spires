@@ -83,7 +83,9 @@ test("a driver clash blocks allocation and missing availability stays a warning"
     vehicle: { id: "car", registration: "AB12 CDE", make: "Toyota", model: "Corolla", year: "2022", color: "black", available: true, seats: 4 },
     bookings: [current, other],
   });
-  expect(clash.block).toMatch(/90 minutes/);
+  expect(clash.block).toBe("");
+  expect(clash.warnings.join(" ")).toMatch(/90 minutes/);
+  expect(clash.warnings.join(" ")).toMatch(/can make the pickup/);
   const clear = checkAllocation({
     booking: current,
     leg: "outbound",
