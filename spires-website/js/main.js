@@ -291,18 +291,81 @@ function initMobileBookBar() {
   document.body.appendChild(bar);
 }
 
+function enquiryCopy() {
+  var lang = String((document.documentElement && document.documentElement.lang) || "en").toLowerCase();
+  var packs = {
+    "zh-hans": ["上车时间", "我同意", "提交前请同意条款和条件。", "我们未能发送您的请求。请致电或通过 WhatsApp 联系我们。"],
+    ar: ["وقت الانطلاق", "أوافق على", "يُرجى الموافقة على الشروط والأحكام قبل الإرسال.", "تعذر إرسال طلبك. يُرجى الاتصال بنا أو مراسلتنا على WhatsApp."],
+    es: ["Hora de recogida", "Acepto los", "Acepte los términos y condiciones antes de enviar.", "No pudimos enviar su solicitud. Llame o escríbanos por WhatsApp."],
+    fr: ["Heure de prise en charge", "J'accepte les", "Veuillez accepter les conditions générales avant d'envoyer.", "Nous n'avons pas pu envoyer votre demande. Appelez-nous ou écrivez-nous sur WhatsApp."],
+    hi: ["पिकअप समय", "मैं सहमत हूँ", "भेजने से पहले नियम और शर्तों से सहमत हों।", "हम आपका अनुरोध नहीं भेज सके। कृपया कॉल करें या WhatsApp करें।"],
+    pl: ["Godzina odbioru", "Akceptuję", "Przed wysłaniem zaakceptuj regulamin.", "Nie udało się wysłać zapytania. Zadzwoń lub napisz na WhatsApp."],
+    pt: ["Hora de recolha", "Aceito os", "Aceite os termos e condições antes de enviar.", "Não foi possível enviar o pedido. Ligue ou escreva no WhatsApp."],
+    de: ["Abholzeit", "Ich akzeptiere die", "Bitte akzeptieren Sie die Geschäftsbedingungen vor dem Senden.", "Ihre Anfrage konnte nicht gesendet werden. Bitte rufen Sie an oder schreiben Sie per WhatsApp."],
+    it: ["Orario di ritiro", "Accetto i", "Accetta i termini e le condizioni prima di inviare.", "Non siamo riusciti a inviare la richiesta. Chiama o scrivi su WhatsApp."],
+    ur: ["پک اپ کا وقت", "میں متفق ہوں", "جمع کرانے سے پہلے شرائط و ضوابط سے اتفاق کریں۔", "آپ کی درخواست نہیں بھیجی جا سکی۔ براہ کرم کال کریں یا WhatsApp کریں۔"]
+  };
+  var row = packs[lang] || ["Pickup time", "I agree to the", "Please agree to the Terms and Conditions before submitting.", "We could not send your enquiry. Please call or WhatsApp us."];
+  return { time: row[0], termsLead: row[1], termsError: row[2], fail: row[3] };
+}
+
+function quoteEndpoint() {
+  var host = window.location.hostname;
+  if (host === "127.0.0.1" || host === "localhost") {
+    return "http://127.0.0.1:5001/demo-spires/us-central1/submitWebsiteQuote";
+  }
+  return "https://us-central1-spires-taxis.cloudfunctions.net/submitWebsiteQuote";
+}
+
+function fieldValue(form, name) {
+  var node = form.querySelector("[name='" + name + "']");
+  return node ? String(node.value || "").trim() : "";
+}
+
+function ensurePickupTime(form) {
+  if (form.querySelector("[name='time']") || !form.querySelector("[name='date']")) return;
+  var copy = enquiryCopy();
+  var wrap = document.createElement("div");
+  wrap.className = "form-field";
+  var label = document.createElement("label");
+  label.textContent = copy.time;
+  var input = document.createElement("input");
+  input.type = "time";
+  input.name = "time";
+  input.required = true;
+  input.value = "";
+  wrap.appendChild(label);
+  wrap.appendChild(input);
+  var date = form.querySelector("[name='date']");
+  var holder = date.closest ? date.closest(".form-field") : date.parentNode;
+  var parent = holder && holder.parentNode ? holder.parentNode : form;
+  if (parent.insertBefore) parent.insertBefore(wrap, (holder || date).nextSibling);
+  else form.appendChild(wrap);
+}
+
+function localeSubmissionId() {
+  var key = "spires-guest-submission";
+  var existing = "";
+  try { existing = window.sessionStorage.getItem(key) || ""; } catch (err) { existing = ""; }
+  if (existing.length >= 16) return existing;
+  var id = ("web" + Date.now().toString(36) + Math.random().toString(36).slice(2) + "localerequest").slice(0, 40);
+  try { window.sessionStorage.setItem(key, id); } catch (err) { /* the request can still be sent */ }
+  return id;
+}
+
 function initBookingTerms() {
   document.querySelectorAll("form.booking-form").forEach(function (form) {
-    if (form.id === "business-account-form") return;
+    if (form.id === "business-account-form" || form.getAttribute("data-enquiry") === "business") return;
     if (!form.querySelector("[name='termsAccepted']")) {
+      var copy = enquiryCopy();
       var wrap = document.createElement("div");
       wrap.className = "terms-agreement";
       wrap.innerHTML =
         '<label class="terms-agreement__line">' +
         '<input type="checkbox" name="termsAccepted" value="yes" required aria-describedby="terms-agreement-error">' +
-        '<span>I agree to the <a href="/terms/2026-11-19" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>' +
+        '<span>' + copy.termsLead + ' <a href="/terms/2026-11-19" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>' +
         "</label>" +
-        '<p class="terms-agreement__error" role="alert" hidden>Please agree to the Terms and Conditions before submitting.</p>';
+        '<p class="terms-agreement__error" role="alert" hidden>' + copy.termsError + '</p>';
       var button = form.querySelector("[type='submit']");
       if (button && button.parentNode) button.parentNode.insertBefore(wrap, button);
       else form.appendChild(wrap);
@@ -337,30 +400,63 @@ function formspreeLeadType(form) {
 
 function bindFormspreeLead(form) {
   if (!form || form.getAttribute("data-lead-bound") === "yes") return;
+  if (form.id === "business-account-form" || form.getAttribute("data-enquiry") === "business") return;
   const action = form.getAttribute("action") || "";
-  if (action.indexOf("https://formspree.io/") !== 0) return;
+  const locale = form.getAttribute("data-enquiry") === "locale";
+  const taxi = Boolean(form.querySelector("[name='pickup']") && form.querySelector("[name='destination']") && form.querySelector("[name='date']"));
+  if (!locale && action.indexOf("https://formspree.io/") !== 0) return;
+  if (!taxi) return;
+  ensurePickupTime(form);
   form.setAttribute("data-lead-bound", "yes");
   let sending = false;
-  let attempt = "";
   form.addEventListener("submit", (event) => {
     if (event.defaultPrevented) return;
     if (typeof form.checkValidity === "function" && !form.checkValidity()) return;
     const trap = form.querySelector("[name='_gotcha']");
     if (trap && String(trap.value || "").trim()) return;
+    const box = form.querySelector("[name='termsAccepted']");
+    if (box && !box.checked) return;
+    if (!fieldValue(form, "time")) return;
     event.preventDefault();
     if (sending) return;
     sending = true;
-    if (!attempt) attempt = "web" + Date.now().toString(36) + Math.random().toString(36).slice(2);
     const button = form.querySelector("[type='submit']");
     if (button) button.disabled = true;
     const nextField = form.querySelector("[name='_next']");
     const next = nextField ? String(nextField.value || "") : "";
-    fetch(action, { method: "POST", headers: { Accept: "application/json" }, body: new FormData(form) })
-      .then((res) => res.json().then((body) => ({ ok: res.ok, body: body || {} }), () => ({ ok: false, body: {} })))
+    const copy = enquiryCopy();
+    const landing = fieldValue(form, "landing_page");
+    const language = fieldValue(form, "language");
+    const note = [language ? "Language: " + language : "", fieldValue(form, "message")].filter(Boolean).join("\n");
+    const pageUrl = String(window.location.href || "");
+    const payload = {
+      name: fieldValue(form, "name"),
+      email: fieldValue(form, "email"),
+      phone: fieldValue(form, "phone"),
+      pickup: fieldValue(form, "pickup"),
+      destination: fieldValue(form, "destination"),
+      date: fieldValue(form, "date"),
+      time: fieldValue(form, "time"),
+      message: note,
+      termsAccepted: true,
+      termsVersion: "2026-11-19",
+      submissionId: localeSubmissionId(),
+      websiteLandingPath: landing.indexOf("/") === 0 ? landing : String(window.location.pathname || ""),
+      websitePageUrl: pageUrl.indexOf("https://www.spires-taxis.com/") === 0 ? pageUrl : "",
+      _gotcha: fieldValue(form, "_gotcha"),
+    };
+    const send = (attribution) => {
+      payload.marketingAttribution = attribution;
+      return fetch(quoteEndpoint(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+        .then((res) => res.json().then((body) => ({ ok: res.ok, body: body || {} }), () => ({ ok: false, body: {} })));
+    };
+    Promise.resolve(window.SpiresMeasurement && payload ? window.SpiresMeasurement.attribution().catch(() => null) : null)
+      .then(send)
       .then((result) => {
-        if (!result.ok || !result.body || result.body.ok !== true) throw new Error("not saved");
-        if (window.SpiresMeasurement) {
-          try { window.SpiresMeasurement.lead(attempt, "website", formspreeLeadType(form)); } catch (err) { /* A saved enquiry must still show success. */ }
+        if (!result.ok || !result.body || result.body.ok !== true) throw new Error((result.body && result.body.error) || copy.fail);
+        if (!result.body.bookingNumber) throw new Error(copy.fail);
+        if (window.SpiresMeasurement && !result.body.duplicate) {
+          try { window.SpiresMeasurement.lead(result.body.bookingNumber, "website", formspreeLeadType(form)); } catch (err) { /* A saved enquiry must still show success. */ }
         }
         if (/^https:\/\/(www\.)?spires-taxis\.com\/thank-you\/?$/.test(next)) {
           window.location.assign(next);
@@ -368,16 +464,16 @@ function bindFormspreeLead(form) {
         }
         form.hidden = true;
       })
-      .catch(() => {
+      .catch((err) => {
         sending = false;
         if (button) button.disabled = false;
-        window.alert("We could not send your enquiry. Please call or WhatsApp us.");
+        window.alert((err && err.message) || copy.fail);
       });
   });
 }
 
 function initFormspreeLeads() {
-  document.querySelectorAll("form[action^='https://formspree.io/']").forEach(bindFormspreeLead);
+  document.querySelectorAll("form[data-enquiry='locale'], form[action^='https://formspree.io/']").forEach(bindFormspreeLead);
 }
 
 window.SpiresEnquiryLead = { type: formspreeLeadType, bind: bindFormspreeLead };

@@ -308,7 +308,7 @@ Add a row here whenever an approved policy change ships.
 | [`../offers-and-messages.md`](../offers-and-messages.md) | Email/offer release checks only |
 | [`../archive/NOVEMBER_SERVICE_UPDATE-2026-11-15.md`](../archive/NOVEMBER_SERVICE_UPDATE-2026-11-15.md) | Historical 15 Nov 2026 brief (60-minute flight allowance conflict noted) |
 | [`../share/SPEC.md`](../share/SPEC.md) | Share development specification |
-| [`../admin/BOOKINGS_SYSTEM.md`](../admin/BOOKINGS_SYSTEM.md) | How bookings are created and stamped |
+| [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Hosts and booking record. Checked against production on 3 Dec 2026. |
 
 ## Agent checklist (short)
 

@@ -3,7 +3,7 @@
 | Part | Role |
 |------|------|
 | **`spires-website/`** | Public marketing site (static HTML on Vercel) |
-| **`customer-app/`** | Customer React app (Firebase Auth, Firestore, payments) |
+| **`customer-app/`** | Customer React app (Firebase Auth, Firestore). Office card collection is a Shift4 link, not a charge from this app. |
 | **`spires-admin-fresh/`** | Internal admin React app (TypeScript) |
 | **`functions/`** | Firebase Cloud Functions (emails, PDFs, quotes, Share) |
 | **`spires-international/`** | Separate International preview site |

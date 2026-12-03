@@ -1,0 +1,14 @@
+---
+description: Keep agent work targeted and short
+alwaysApply: true
+---
+
+# Work efficiently
+
+- Search for the specific file or symbol. Do not scan the whole repository.
+- Keep tool calls and token use small. Stop when the requested check is done.
+- Do not start a refactor, audit, or cleanup that was not asked for.
+- Reuse the existing component, helper, or generated module.
+- Answer in a short summary.
+- Run the test that covers the change. Do not start with the full suite.
+- Do not re-investigate a fact already recorded in `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, or `docs/policies/README.md`.

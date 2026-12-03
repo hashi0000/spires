@@ -17,6 +17,16 @@ describe("booking terms display", () => {
     });
     expect(text).toContain("Terms version 2026-10-25");
     expect(text).toContain("Website");
+    expect(text).toContain("https://www.spires-taxis.com/terms/2026-10-25");
+  });
+
+  it("keeps a link for the current published version", () => {
+    const text = confirmationTermsParagraph({
+      termsAccepted: true,
+      termsVersion: CURRENT_BOOKING_TERMS.version,
+      acceptanceMethod: "website",
+    });
+    expect(text).toContain(CURRENT_BOOKING_TERMS.version);
     expect(text).toContain(CURRENT_BOOKING_TERMS.url);
   });
 });

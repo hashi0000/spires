@@ -71,7 +71,7 @@ Do:
 
 There is **no** live Firestore listener. Every action reloads the entire Share state. There is **no** search, sort, or “needs action” inbox.
 
-The older file [`SPIRES_SHARE_CODEBASE_AUDIT-2026-09-28.md`](../archive/SPIRES_SHARE_CODEBASE_AUDIT-2026-09-28.md) is **outdated**. It describes a hidden prototype with no public customer product. Do not use it as the current product truth. This admin audit is the current admin truth. Customer policy: [`../policies/README.md`](../policies/README.md) §8.
+The September 2026 Share prototype audit has been removed from the working tree. Use this file and [`SPEC.md`](SPEC.md). Customer policy: [`../policies/README.md`](../policies/README.md) §8.
 
 ---
 

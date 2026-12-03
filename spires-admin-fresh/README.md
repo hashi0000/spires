@@ -5,7 +5,7 @@ Internal office app for Spires Taxis (React / TypeScript). Hosted with Firebase 
 ## Docs
 
 - Monorepo index: [`../docs/README.md`](../docs/README.md)
-- Bookings architecture: [`../docs/admin/BOOKINGS_SYSTEM.md`](../docs/admin/BOOKINGS_SYSTEM.md)
+- Architecture: [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md)
 - Customer-facing policy: [`../docs/policies/README.md`](../docs/policies/README.md)
 - Share admin brief: [`../docs/share/ADMIN_AUDIT.md`](../docs/share/ADMIN_AUDIT.md)
 

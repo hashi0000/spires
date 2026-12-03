@@ -1,0 +1,10 @@
+﻿node_modules/
+build/
+dist/
+.next/
+out/
+.firebase/
+coverage/
+functions/lib/
+*.log
+package-lock.json

@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, "..");
 const steps = [
   "check-waiting-policy.cjs",
   "check-shared-policy-drift.cjs",
+  "check-terms-version.cjs",
 ];
 
 let failed = false;
