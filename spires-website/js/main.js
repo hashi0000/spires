@@ -31,7 +31,7 @@ function initDesktopNav() {
   if (!items.length) return;
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const desktop = () => fine.matches && window.innerWidth >= 1280;
+  const desktop = () => fine.matches && window.innerWidth >= 1440;
 
   const finishClose = (item) => {
     window.clearTimeout(item._navTimer);
@@ -172,7 +172,7 @@ function initMobileMenu() {
       first.focus();
     }
   });
-  window.addEventListener('resize', () => { if (window.innerWidth >= 1280) shut(); });
+  window.addEventListener('resize', () => { if (window.innerWidth >= 1440) shut(); });
 }
 
 function initHeaderScroll() {
@@ -479,7 +479,7 @@ function initFormspreeLeads() {
 window.SpiresEnquiryLead = { type: formspreeLeadType, bind: bindFormspreeLead };
 window.SpiresTaxis = { showNotification: () => {} };
 
-["/js/location-suggest.js", "/js/journey-stats.js?v=3", "/js/journey-map.js?v=2", "/js/journey-form.js?v=2"].forEach(function (src) {
+["/js/location-suggest.js?v=4", "/js/journey-stats.js?v=3", "/js/journey-map.js?v=2", "/js/journey-form.js?v=4"].forEach(function (src) {
   var script = document.createElement("script");
   script.src = src;
   document.body.appendChild(script);

@@ -39,11 +39,17 @@
     note.className = "loc-suggest__note";
     note.hidden = true;
     note.textContent = "This postcode covers more than one property. Add the building, flat or entrance to the address.";
-    var credit = document.createElement("p");
-    credit.className = "loc-suggest__note";
-    credit.textContent = "Address search uses OpenStreetMap. Add a house number or house name if it is not listed. You can type the address in full.";
     wrap.appendChild(note);
-    wrap.appendChild(credit);
+    var form = input.form || input.closest("form");
+    if (form && !form.querySelector("[data-address-help]")) {
+      var help = document.createElement("p");
+      help.className = "form-help";
+      help.setAttribute("data-address-help", "1");
+      help.textContent = "Address search uses OpenStreetMap. Add a house number or name if it is not listed, or type the full address.";
+      var first = form.querySelector("[name='pickup'], [name='returnPickupLocation']");
+      var anchor = first && first.closest(".form-field");
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(help, anchor);
+    }
     var items = [];
     var active = 0;
     var token = 0;
@@ -79,6 +85,7 @@
       if (item.latitude == null && item.longitude == null && !item.placeId) delete input.dataset.place;
       else input.dataset.place = JSON.stringify(item);
       note.hidden = item.needsProperty !== true;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
       close();
     }
 

@@ -56,20 +56,10 @@
     var list = document.createElement("div");
     var add = document.createElement("button");
     add.type = "button";
-    add.className = "btn btn--outline";
+    add.className = "btn btn--outline btn--compact";
     add.textContent = "Add a stop";
-    var summary = document.createElement("p");
-    summary.className = "form-help";
     var reveal = false;
     form[key] = form[key] || [];
-    function writeSummary() {
-      var start = field(form, anchorName === "destination" ? "pickup" : "returnPickupLocation");
-      var end = field(form, anchorName);
-      var all = [{ type: "pickup", address: start ? start.value : "" }].concat(form[key]).concat([{ type: "dropoff", address: end ? end.value : "" }]);
-      summary.textContent = all.filter(function (stop) { return String(stop.address || "").trim(); }).map(function (stop, index) {
-        return (index + 1) + ". " + (stop.type === "pickup" ? "Pickup" : "Drop off") + ": " + stop.address + (stop.notes ? " (" + stop.notes + ")" : "");
-      }).join("; ");
-    }
     function paint() {
       list.innerHTML = "";
       form[key].forEach(function (stop, index) {
@@ -78,7 +68,6 @@
           if (action === "edit") {
             rows[index] = value;
             form[key] = rows;
-            writeSummary();
             return;
           }
           if (action === "remove") rows.splice(index, 1);
@@ -88,7 +77,6 @@
           paint();
         }));
       });
-      writeSummary();
       if (reveal) {
         var added = list.lastElementChild;
         if (added) {
@@ -104,13 +92,8 @@
       reveal = true;
       paint();
     });
-    ["pickup", "destination", "returnPickupLocation", "returnDestination"].forEach(function (name) {
-      var input = field(form, name);
-      if (input) input.addEventListener("input", writeSummary);
-    });
     box.appendChild(list);
     box.appendChild(add);
-    box.appendChild(summary);
     anchor.parentNode.parentNode.insertBefore(box, anchor.parentNode.nextSibling);
     paint();
   }
@@ -119,8 +102,8 @@
     var time = field(form, "returnTime");
     if (!time || !time.parentNode || !time.parentNode.parentNode) return;
     var choice = document.createElement("div");
-    choice.className = "form-field";
-    choice.innerHTML = "<label><input type='radio' name='returnTimeChoice' value='set' checked> Set return pickup time</label> <label><input type='radio' name='returnTimeChoice' value='open'> Return time to be confirmed</label>";
+    choice.className = "return-choice";
+    choice.innerHTML = "<label><input type='radio' name='returnTimeChoice' value='set' checked><span>Set return pickup time</span></label><label><input type='radio' name='returnTimeChoice' value='open'><span>Confirm return time later</span></label>";
     var notice = document.createElement("p");
     notice.className = "form-help";
     notice.hidden = true;
@@ -133,11 +116,12 @@
     time.parentNode.parentNode.parentNode.insertBefore(choice, time.parentNode.parentNode);
     time.parentNode.parentNode.parentNode.insertBefore(notice, time.parentNode.parentNode.nextSibling);
     time.parentNode.parentNode.parentNode.insertBefore(note, notice.nextSibling);
+    var timeField = time.closest(".form-field");
     choice.addEventListener("change", function () {
       var open = choice.querySelector("input[value='open']").checked;
       form._openReturn = open;
-      time.disabled = open;
       if (open) time.value = "";
+      if (timeField) timeField.hidden = open;
       notice.hidden = !open;
       note.hidden = !open;
     });

@@ -80,17 +80,37 @@
     if (note) note.hidden = type !== "executive";
   }
 
+  function looksLikeAirport(value) {
+    return /\b(heathrow|gatwick|stansted|luton|birmingham airport|bristol airport|london city|city airport|airport|terminal\s*[0-9])/i.test(String(value || ""));
+  }
+
+  function mirrorReturn() {
+    var pickup = document.getElementById("pickup");
+    var destination = document.getElementById("destination");
+    var returnPickup = document.getElementById("return-pickup");
+    var returnDestination = document.getElementById("return-destination");
+    if (returnPickup && returnPickup.dataset.edited !== "1" && destination) returnPickup.value = destination.value;
+    if (returnDestination && returnDestination.dataset.edited !== "1" && pickup) returnDestination.value = pickup.value;
+    if (returnAirport && returnPickup && returnAirport.dataset.manual !== "1") {
+      var match = looksLikeAirport(returnPickup.value);
+      if (returnAirport.checked !== match) returnAirport.checked = match;
+    }
+  }
+
   function toggleJourney() {
     var isReturn = journey && journey.value === "return";
     show(returnFields, isReturn);
-    if (isReturn) {
-      var pickup = document.getElementById("pickup");
-      var destination = document.getElementById("destination");
-      var returnPickup = document.getElementById("return-pickup");
-      var returnDestination = document.getElementById("return-destination");
-      if (returnPickup && !returnPickup.value && destination) returnPickup.value = destination.value;
-      if (returnDestination && !returnDestination.value && pickup) returnDestination.value = pickup.value;
-    }
+    if (isReturn) mirrorReturn();
+  }
+
+  function syncAssistance() {
+    var names = ["assistanceRequested", "walkingAid", "wheelchairCarriage"];
+    var note = document.getElementById("assistance-note");
+    var detail = document.getElementById("assistance-detail");
+    var section = document.getElementById("passenger-assistance");
+    var chosen = names.some(function (name) { return form.elements[name] && form.elements[name].checked; }) || Boolean(note && String(note.value || "").trim());
+    show(detail, chosen);
+    if (section && chosen) section.open = true;
   }
 
   function collectionCheck(prefix) {
@@ -128,6 +148,11 @@
     show(fixed, outbound && ((kind && kind.value === "hotel") || (arrangement && arrangement.value === "fixed_time")));
     var flightDate = document.getElementById("arrival-date-field");
     show(flightDate, outbound && !(kind && kind.value === "hotel") && !(arrangement && arrangement.value === "fixed_time"));
+    var returnKind = form.elements.returnCollectionLocationKind;
+    var returnArrangement = form.elements.returnCollectionArrangement;
+    var returnFixedOn = inbound && ((returnKind && returnKind.value === "hotel") || (returnArrangement && returnArrangement.value === "fixed_time"));
+    show(document.getElementById("return-fixed-time-note"), returnFixedOn);
+    show(document.getElementById("return-arrival-date-field"), inbound && !returnFixedOn);
   }
 
   var dateField = document.getElementById("date");
@@ -137,10 +162,41 @@
   if (journey) journey.addEventListener("change", function () { toggleJourney(); toggleAirport(); showSohoFare(); });
   ["pickup", "destination"].forEach(function (id) {
     var field = document.getElementById(id);
-    if (field) field.addEventListener("change", showSohoFare);
+    if (!field) return;
+    field.addEventListener("change", showSohoFare);
+    function followOutbound() {
+      if (journey && journey.value === "return") {
+        mirrorReturn();
+        toggleAirport();
+      }
+    }
+    field.addEventListener("input", followOutbound);
+    field.addEventListener("change", followOutbound);
+  });
+  ["return-pickup", "return-destination"].forEach(function (id) {
+    var field = document.getElementById(id);
+    if (!field) return;
+    function markEdited() {
+      field.dataset.edited = "1";
+      if (id === "return-pickup") {
+        mirrorReturn();
+        toggleAirport();
+      }
+    }
+    field.addEventListener("input", markEdited);
+    field.addEventListener("change", markEdited);
   });
   if (airport) airport.addEventListener("change", toggleAirport);
-  if (returnAirport) returnAirport.addEventListener("change", toggleAirport);
+  if (returnAirport) returnAirport.addEventListener("change", function () {
+    returnAirport.dataset.manual = returnAirport.checked ? "" : "1";
+    toggleAirport();
+  });
+  ["assistanceRequested", "walkingAid", "wheelchairCarriage"].forEach(function (name) {
+    if (form.elements[name]) form.elements[name].addEventListener("change", syncAssistance);
+  });
+  var assistanceNote = document.getElementById("assistance-note");
+  if (assistanceNote) assistanceNote.addEventListener("input", syncAssistance);
+  syncAssistance();
   ["collectionLocationKind", "collectionArrangement", "returnCollectionLocationKind", "returnCollectionArrangement"].forEach(function (name) {
     if (form.elements[name]) form.elements[name].addEventListener("change", toggleAirport);
   });
