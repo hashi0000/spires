@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
-import { db } from "../utils/firebase";
+import { addDoc, collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { db, functions } from "../utils/firebase";
+import { jobPosition, rowsForLeg, type StaffEarningInput } from "../utils/staffEarnings";
+import { bookingMoney } from "../utils/bookingMoney";
+import { advertisingJobs, summariseAdvertising } from "../utils/advertisingProfit";
+import { settlementStatementHtml } from "../utils/settlementStatement";
 import {
   EXPENSE_CATEGORIES,
   KNOWN_COMPANY_RECORDS,
@@ -14,21 +19,22 @@ import {
   maskNationalInsurance,
   periodRange,
   poundsToPence,
+  receiptForBooking,
   settlementLocked,
-  settlementStatusAfterPayment,
+  summariseReceipts,
   sumExpenses,
 } from "../utils/companyFinance";
 
 type Section = "overview" | "transactions" | "expenses" | "drivers" | "commission" | "settlements" | "reports";
 
 const SECTIONS: [Section, string][] = [
-  ["overview", "Overview"],
-  ["transactions", "Transactions"],
-  ["expenses", "Expenses"],
-  ["drivers", "Driver accounts"],
-  ["commission", "Commission planner"],
+  ["overview", "Financial overview"],
+  ["transactions", "Customer payments"],
+  ["drivers", "Staff earnings"],
+  ["commission", "Month-end review"],
   ["settlements", "Monthly settlements"],
-  ["reports", "Accountant reports"],
+  ["expenses", "Business expenses"],
+  ["reports", "Accountant exports"],
 ];
 
 function todayLondon(): string {
@@ -69,6 +75,7 @@ export default function Finance({ bookings, drivers, email }: { bookings: any[];
   const [settlements, setSettlements] = useState<any[]>([]);
   const [profiles, setProfiles] = useState<Record<string, any>>({});
   const [reveal, setReveal] = useState<Record<string, boolean>>({});
+  const [staffRole, setStaffRole] = useState("all");
   const [message, setMessage] = useState("");
   const today = todayLondon();
   const range = periodRange(period, today, yearStart, customFrom, customTo);
@@ -91,21 +98,24 @@ export default function Finance({ bookings, drivers, email }: { bookings: any[];
   const allLines = useMemo(() => journeyLines(bookings), [bookings]);
   const driverName = (id: string) => drivers.find((driver) => driver.id === id)?.name || id || "Unassigned";
 
+  const receipts = useMemo(() => bookings.map((booking) => receiptForBooking(booking)).filter((row) => period === "all" || inRange(row.journeyDate, range.from, range.to)), [bookings, period, range.from, range.to]);
+  const money = summariseReceipts(receipts);
   const fare = lines.reduce((sum, line) => sum + (line.farePence || 0), 0);
   const unallocated = lines.filter((line) => line.farePence === null).length;
-  const cashByDriver = lines.reduce((sum, line) => sum + line.cashCollectedPence, 0);
-  const cashBySpires = lines.reduce((sum, line) => sum + line.spiresCollectedPence, 0);
-  const customerReceived = bookings.filter((booking) => inRange(String(booking.pickupTime || booking.dateTime || "").slice(0, 10) || "", range.from, range.to)).reduce((sum, booking) => sum + Math.max(0, Math.round(Number(booking.amountReceivedPence) || 0)), 0);
+  const agreedFareLines = lines.filter((line) => line.farePence != null);
   const operating = sumExpenses(expenses, range.from, range.to);
   const advertising = sumExpenses(expenses, range.from, range.to, "advertising");
-  const agreedCommission = lines.reduce((sum, line) => {
-    if (line.farePence == null) return sum;
+  const agreedCommission = agreedFareLines.reduce((sum, line) => {
     const profile = profiles[line.driverId] || {};
-    const amount = commissionOnFare(line.farePence, profile.commissionMode || "unset", Number(profile.commissionPercent) || 0, Number(profile.commissionFixedPence) || 0);
+    const amount = commissionOnFare(line.farePence || 0, profile.commissionMode || "unset", Number(profile.commissionPercent) || 0, Number(profile.commissionFixedPence) || 0);
     return sum + (amount || 0);
   }, 0);
-  const driverEarnings = fare - agreedCommission;
-  const profit = agreedCommission - operating;
+  const commissionKnown = agreedFareLines.length > 0 && agreedFareLines.every((line) => {
+    const mode = profiles[line.driverId]?.commissionMode;
+    return mode && mode !== "unset";
+  });
+  const driverEarnings = commissionKnown ? fare - agreedCommission : null;
+  const profit = commissionKnown ? agreedCommission - operating : null;
   const driverPaid = expenses.filter((row) => row.kind === "driver_payment" && row.amountConfirmed !== false && inRange(String(row.date || ""), range.from, range.to)).reduce((sum, row) => sum + Math.round(Number(row.amountPence) || 0), 0);
 
   async function audit(action: string, detail: string) {
@@ -125,46 +135,86 @@ export default function Finance({ bookings, drivers, email }: { bookings: any[];
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
+    <div className="finance">
+      <div className="finance-tabs" role="tablist">
         {SECTIONS.map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setSection(id)} className={`px-3 py-1.5 rounded text-sm ${section === id ? "bg-slate-900 text-white" : "bg-white border"}`}>{label}</button>
+          <button key={id} type="button" role="tab" aria-selected={section === id} onClick={() => setSection(id)}>{label}</button>
         ))}
       </div>
-      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">Provisional management figures. Principal or agent presentation is awaiting the accountant. These are not tax calculations and this is not an HMRC or Making Tax Digital submission.</p>
-      {message && <p className="text-sm text-slate-700">{message}</p>}
+      <p className="finance-note">Provisional management figures. Principal or agent presentation, employment status and what counts as company turnover are awaiting the accountant. These are not tax calculations and this is not an HMRC or Making Tax Digital submission.</p>
+      {message && <p className="finance-message">{message}</p>}
 
       {section === "overview" && (
-        <div className="space-y-4">
+        <div className="finance-stack">
           <PeriodControls period={period} setPeriod={setPeriod} customFrom={customFrom} setCustomFrom={setCustomFrom} customTo={customTo} setCustomTo={setCustomTo} yearStart={yearStart} setYearStart={setYearStart} />
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Metric label="Completed booking value" value={formatPence(fare)} note={unallocated ? `${unallocated} multi-driver lines have no fare until a split is entered` : "Earned on completed jobs"} />
-            <Metric label="Customer payments received" value={formatPence(customerReceived)} note="Cash received. This is not company profit." />
-            <Metric label="Cash collected by drivers" value={formatPence(cashByDriver)} note="Payment method cash" />
-            <Metric label="Collected by Spires" value={formatPence(cashBySpires)} note="Customer receipts held by the company" />
-            <Metric label="Commission retained" value={formatPence(agreedCommission)} note="Only drivers with an agreed arrangement" />
-            <Metric label="Driver earnings" value={formatPence(driverEarnings)} note="Fare minus agreed commission" />
-            <Metric label="Operating expenses" value={formatPence(operating)} note="Confirmed amounts only" />
-            <Metric label="Advertising" value={formatPence(advertising)} note="Included in operating expenses" />
-            <Metric label="Estimated profit" value={formatPence(profit)} note="Commission minus operating expenses" />
-            <Metric label="Driver payments made" value={formatPence(driverPaid)} note="Not deducted again from profit" />
-          </div>
-          <DriverTable lines={lines} driverName={driverName} profiles={profiles} />
+          <section className="finance-group">
+            <h2>Business activity</h2>
+            <div className="finance-grid">
+              <Metric label="Completed journey value" value={formatPence(fare)} note={unallocated ? `${unallocated} journeys need a fare split before they count` : "Agreed fare on completed jobs"} />
+              <Metric label="Outstanding customer balance" value={formatPence(money.outstandingPence)} note="Still owed by customers. Not a bank receipt." />
+              <Metric label="Recorded refunds" value={formatPence(money.refundPence)} note={money.refundPence === 0 ? "None recorded in this period" : "Shown separately from payments received"} />
+            </div>
+          </section>
+          <section className="finance-group">
+            <h2>Money received and reconciliation</h2>
+            <div className="finance-grid">
+              <Metric label="Customer payments" value={formatPence(money.receivedPence)} note="Recorded payments. This is not company turnover." tone={money.unclassifiedPence > 0 ? "warn" : "plain"} />
+              <Metric label="Held by Spires" value={formatPence(money.spiresPence)} note="Only where the record names Spires as the holder" />
+              <Metric label="Held by drivers" value={formatPence(money.driverPence)} note="Only where the record names the driver as the holder" />
+              <Metric label="Needs reconciliation" value={formatPence(money.unclassifiedPence)} note={money.unclassifiedPence > 0 ? "Holder is not recorded. Payment method is not used." : "Every recorded payment names a holder"} tone={money.unclassifiedPence > 0 ? "warn" : "plain"} />
+              <Metric label="Unmatched bank settlements" value={formatPence(money.unmatchedSettlementPence)} note="Not added to customer payments" tone={money.unmatchedSettlementPence > 0 ? "warn" : "plain"} />
+              <Metric label="Processing fees recorded" value={formatPence(money.feePence)} note="Not deducted from customer payments" />
+            </div>
+          </section>
+          <section className="finance-group">
+            <h2>Company financial performance</h2>
+            <div className="finance-grid">
+              <Metric label="Agreed commission" value={commissionKnown ? formatPence(agreedCommission) : "Not agreed"} note="Approved driver arrangements only. Not statutory turnover." />
+              <Metric label="Operating expenses" value={formatPence(operating)} note="Confirmed amounts. Advertising is included." />
+              <Metric label="Advertising" value={formatPence(advertising)} note="Already inside operating expenses" />
+              <Metric label="Management result" value={profit == null ? "Not agreed" : formatPence(profit)} note="Agreed commission minus operating expenses. Provisional." />
+              <Metric label="Driver payments made" value={formatPence(driverPaid)} note="Not deducted again from the management result" />
+            </div>
+          </section>
+          <section className="finance-group">
+            <h2>Driver settlements</h2>
+            <p className="finance-message">Driver earnings are shown only where commission is already agreed. Draft commission plans are not included. Period earnings {driverEarnings == null ? "are not agreed" : formatPence(driverEarnings)}.</p>
+            <DriverTable lines={lines} receipts={receipts} driverName={driverName} profiles={profiles} expenses={expenses} range={range} drivers={drivers} bookings={bookings} staffRole="all" />
+          </section>
+          <section className="finance-group">
+            <h2>Agreed job earnings</h2>
+            <StoredEarnings bookings={bookings} />
+          </section>
         </div>
       )}
 
-      {section === "transactions" && <Transactions bookings={bookings} lines={allLines} driverName={driverName} />}
+      {section === "transactions" && <Transactions receipts={receipts} driverName={driverName} />}
       {section === "expenses" && <Expenses rows={expenses} drivers={drivers} email={email} onKnown={addKnown} audit={audit} />}
-      {section === "drivers" && <DriverAccounts drivers={drivers} profiles={profiles} reveal={reveal} setReveal={setReveal} email={email} audit={audit} />}
+      {section === "drivers" && (
+        <div className="finance-stack">
+          <PeriodControls period={period} setPeriod={setPeriod} customFrom={customFrom} setCustomFrom={setCustomFrom} customTo={customTo} setCustomTo={setCustomTo} yearStart={yearStart} setYearStart={setYearStart} />
+          <select className="border rounded px-2 py-1" value={staffRole} onChange={(event) => setStaffRole(event.target.value)}>
+            <option value="all">Drivers and passenger assistants</option>
+            <option value="driver">Drivers</option>
+            <option value="pa">Passenger assistants</option>
+          </select>
+          <DriverTable lines={lines} receipts={receipts} driverName={driverName} profiles={profiles} expenses={expenses} range={range} drivers={drivers} bookings={bookings} staffRole={staffRole} />
+          <button type="button" className="border rounded px-3 py-1" onClick={() => exportStaffCsv(lines, drivers, driverName, staffRole)}>Export staff earnings CSV</button>
+          <details>
+            <summary>Restricted accounting records</summary>
+            <DriverAccounts drivers={drivers} profiles={profiles} reveal={reveal} setReveal={setReveal} email={email} audit={audit} />
+          </details>
+        </div>
+      )}
       {section === "commission" && <Planner lines={allLines} expenses={expenses} profiles={profiles} plans={plans} driverName={driverName} email={email} />}
-      {section === "settlements" && <Settlements lines={allLines} settlements={settlements} drivers={drivers} profiles={profiles} expenses={expenses} driverName={driverName} email={email} audit={audit} />}
-      {section === "reports" && <Reports lines={allLines} expenses={expenses} settlements={settlements} driverName={driverName} />}
+      {section === "settlements" && <Settlements lines={allLines} settlements={settlements} drivers={drivers} profiles={profiles} expenses={expenses} bookings={bookings} driverName={driverName} email={email} audit={audit} />}
+      {section === "reports" && <Reports lines={allLines} expenses={expenses} settlements={settlements} bookings={bookings} driverName={driverName} />}
     </div>
   );
 }
 
-function Metric({ label, value, note }: { label: string; value: string; note: string }) {
-  return <div className="bg-white border rounded p-3"><div className="text-xs text-slate-500">{label}</div><div className="text-lg font-semibold">{value}</div><div className="text-xs text-slate-500 mt-1">{note}</div></div>;
+function Metric({ label, value, note, tone = "plain" }: { label: string; value: string; note: string; tone?: "plain" | "warn" }) {
+  return <article className={`finance-metric${tone === "warn" ? " finance-metric--warn" : ""}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>;
 }
 
 function PeriodControls(props: any) {
@@ -194,48 +244,113 @@ function PeriodControls(props: any) {
   );
 }
 
-function DriverTable({ lines, driverName, profiles }: { lines: JourneyLine[]; driverName: (id: string) => string; profiles: Record<string, any> }) {
-  const ids = Array.from(new Set(lines.map((line) => line.driverId)));
+function exportStaffCsv(lines: JourneyLine[], drivers: any[], driverName: (id: string) => string, staffRole: string) {
+  const allowed = new Set(drivers.filter((driver) => staffRole === "all" || (driver.staffRole === "pa" ? "pa" : "driver") === staffRole).map((driver) => driver.id));
+  const header = ["date", "staff", "role", "booking", "leg", "fare_pence", "driver_held_pence", "spires_held_pence", "outstanding_pence"];
+  const body = lines.filter((line) => allowed.has(line.driverId)).map((line) => [line.date, driverName(line.driverId), drivers.find((driver) => driver.id === line.driverId)?.staffRole === "pa" ? "pa" : "driver", line.bookingNumber, line.leg, line.farePence ?? "", line.cashCollectedPence, line.spiresCollectedPence, line.outstandingPence].map(csvEscape).join(","));
+  download("spires-staff-earnings.csv", [header.join(","), ...body].join("\n"), "text/csv");
+}
+
+function StoredEarnings({ bookings }: { bookings: any[] }) {
+  const positions = bookings
+    .filter((booking) => Array.isArray(booking.staffEarnings) && booking.staffEarnings.length)
+    .map((booking) => jobPosition({ farePence: bookingMoney(booking).totalPence, staff: booking.staffEarnings }));
+  const pending = positions.filter((row) => row.pending).length;
+  const decided = positions.filter((row) => !row.pending);
+  const sum = (pick: (row: ReturnType<typeof jobPosition>) => number | null) => decided.reduce((total, row) => total + (pick(row) || 0), 0);
   return (
-    <table className="w-full text-sm bg-white border">
-      <thead className="bg-slate-50"><tr><th className="text-left p-2">Driver</th><th className="p-2">Journeys</th><th className="p-2">Fares</th><th className="p-2">Commission</th><th className="p-2">Earnings</th></tr></thead>
-      <tbody>
-        {ids.map((id) => {
-          const rows = lines.filter((line) => line.driverId === id);
-          const fares = rows.reduce((sum, line) => sum + (line.farePence || 0), 0);
-          const profile = profiles[id] || {};
-          const commission = rows.reduce((sum, line) => sum + (line.farePence == null ? 0 : commissionOnFare(line.farePence, profile.commissionMode || "unset", Number(profile.commissionPercent) || 0, Number(profile.commissionFixedPence) || 0) || 0), 0);
-          return <tr key={id} className="border-t"><td className="p-2">{driverName(id)}</td><td className="p-2 text-right">{rows.length}</td><td className="p-2 text-right">{formatPence(fares)}</td><td className="p-2 text-right">{profile.commissionMode && profile.commissionMode !== "unset" ? formatPence(commission) : "Not agreed"}</td><td className="p-2 text-right">{formatPence(fares - commission)}</td></tr>;
-        })}
-      </tbody>
-    </table>
+    <div className="finance-grid">
+      <Metric label="Jobs with agreed earnings" value={String(decided.length)} note="Only jobs where earnings have been saved" />
+      <Metric label="Jobs pending review" value={String(pending)} note="Undecided earnings are not treated as zero" tone={pending ? "warn" : "plain"} />
+      <Metric label="Staff earnings" value={formatPence(sum((row) => row.staffEarningsPence))} note="Driver and passenger assistant amounts on decided jobs" />
+      <Metric label="Company retained income" value={formatPence(sum((row) => row.retainedPence))} note="Fare minus agreed staff earnings. Not final accounting profit." />
+      <Metric label="Outstanding staff payments" value={formatPence(sum((row) => row.outstandingStaffPence))} note="Still to pay after money already collected" />
+      <Metric label="Owed back to Spires" value={formatPence(sum((row) => row.owedBackPence))} note="Collected by staff above their agreed earnings" />
+    </div>
   );
 }
 
-function Transactions({ bookings, lines, driverName }: { bookings: any[]; lines: JourneyLine[]; driverName: (id: string) => string }) {
-  const [query, setQuery] = useState("");
-  const shown = lines.filter((line) => `${line.bookingNumber} ${driverName(line.driverId)} ${line.customerName}`.toLowerCase().includes(query.toLowerCase()));
+function DriverTable({ lines, receipts, driverName, profiles, expenses, range, drivers = [], bookings = [], staffRole = "all" }: { lines: JourneyLine[]; receipts: ReturnType<typeof receiptForBooking>[]; driverName: (id: string) => string; profiles: Record<string, any>; expenses: any[]; range: { from: string; to: string }; drivers?: any[]; bookings?: any[]; staffRole?: string }) {
+  const allowed = (id: string) => staffRole === "all" || ((drivers.find((driver) => driver.id === id)?.staffRole === "pa") ? "pa" : "driver") === staffRole;
+  const recordedIds = bookings.flatMap((booking) => (Array.isArray(booking.staffEarnings) ? booking.staffEarnings : []).map((row: StaffEarningInput) => row.staffId));
+  const ids = Array.from(new Set([...lines.map((line) => line.driverId), ...receipts.map((row) => row.driverId), ...recordedIds].filter((id) => id && allowed(id))));
   return (
-    <div className="space-y-2">
-      <input className="border rounded px-2 py-1 w-full" placeholder="Search booking, driver or customer" value={query} onChange={(event) => setQuery(event.target.value)} />
-      <div className="overflow-auto">
-        <table className="w-full text-sm bg-white border">
-          <thead className="bg-slate-50"><tr><th className="text-left p-2">Date</th><th className="text-left p-2">Booking</th><th className="text-left p-2">Driver</th><th className="p-2">Fare</th><th className="p-2">Cash with driver</th><th className="p-2">Held by Spires</th></tr></thead>
+    <div className="finance-table-wrap">
+      <table>
+        <thead><tr><th>Driver</th><th>Journeys</th><th>Gross fares</th><th>Held by driver</th><th>Held by Spires</th><th>Outstanding</th><th>Agreed commission</th><th>Earnings</th><th>Previous payments</th><th>Balance</th></tr></thead>
+        <tbody>
+          {ids.map((id) => {
+            const rows = lines.filter((line) => line.driverId === id);
+            const held = receipts.filter((row) => row.driverId === id);
+            const fares = rows.reduce((sum, line) => sum + (line.farePence || 0), 0);
+            const missingFare = rows.some((line) => line.farePence == null);
+            const profile = profiles[id] || {};
+            const agreed = profile.commissionMode && profile.commissionMode !== "unset";
+            const commission = rows.reduce((sum, line) => sum + (line.farePence == null ? 0 : commissionOnFare(line.farePence, profile.commissionMode || "unset", Number(profile.commissionPercent) || 0, Number(profile.commissionFixedPence) || 0) || 0), 0);
+            const driverHeld = held.reduce((sum, row) => sum + row.driverPence, 0);
+            const spiresHeld = held.reduce((sum, row) => sum + row.spiresPence, 0);
+            const outstanding = held.reduce((sum, row) => sum + row.outstandingPence, 0);
+            const prior = expenses.filter((row) => row.kind === "driver_payment" && row.driverId === id && row.amountConfirmed !== false && inRange(String(row.date || ""), range.from, range.to)).reduce((sum, row) => sum + Math.round(Number(row.amountPence) || 0), 0);
+            const jobRows = bookings.flatMap((booking) => {
+              const saved = (Array.isArray(booking.staffEarnings) ? booking.staffEarnings : []).filter((row: StaffEarningInput) => row.staffId === id);
+              const when = String(booking.pickupTime || booking.dateTime || "").slice(0, 10);
+              if (!saved.length || (range.from && !inRange(when, range.from, range.to))) return [];
+              return [jobPosition({ farePence: bookingMoney(booking).totalPence, staff: saved })];
+            });
+            const jobPending = jobRows.some((row) => row.pending);
+            const jobEarnings = jobRows.length ? (jobPending ? null : jobRows.reduce((sum, row) => sum + (row.staffEarningsPence || 0), 0)) : null;
+            const earnings = jobRows.length ? jobEarnings : (agreed && !missingFare ? fares - commission : null);
+            const balance = earnings == null ? null : earnings - driverHeld - prior;
+            return (
+              <tr key={id}>
+                <td>{driverName(id)}</td>
+                <td className="num">{rows.length}</td>
+                <td className="num">{missingFare ? "Not recorded" : formatPence(fares)}</td>
+                <td className="num">{formatPence(driverHeld)}</td>
+                <td className="num">{formatPence(spiresHeld)}</td>
+                <td className="num">{formatPence(outstanding)}</td>
+                <td className="num">{agreed ? formatPence(commission) : "Not agreed"}</td>
+                <td className="num">{earnings == null ? (jobPending ? "Pending review" : "Not agreed") : formatPence(earnings)}</td>
+                <td className="num">{formatPence(prior)}</td>
+                <td className="num">{balance == null ? "Not agreed" : formatPence(balance)}</td>
+              </tr>
+            );
+          })}
+          {ids.length === 0 && <tr><td colSpan={10}>No completed journeys in this period.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Transactions({ receipts, driverName }: { receipts: ReturnType<typeof receiptForBooking>[]; driverName: (id: string) => string }) {
+  const [query, setQuery] = useState("");
+  const shown = receipts.filter((row) => `${row.bookingNumber} ${driverName(row.driverId)} ${row.customerName} ${row.method}`.toLowerCase().includes(query.toLowerCase()));
+  return (
+    <div className="finance-stack">
+      <input placeholder="Search booking, driver, customer or method" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <div className="finance-table-wrap">
+        <table>
+          <thead><tr><th>Journey date</th><th>Booking</th><th>Driver</th><th>Method</th><th>Agreed fare</th><th>Received</th><th>Held by driver</th><th>Held by Spires</th><th>Reconciliation</th><th>Outstanding</th></tr></thead>
           <tbody>
-            {shown.slice(0, 200).map((line) => (
-              <tr key={line.bookingId + line.leg} className="border-t">
-                <td className="p-2">{line.date || "—"}</td>
-                <td className="p-2">{line.bookingNumber} {line.leg === "return" ? "return" : ""}</td>
-                <td className="p-2">{driverName(line.driverId)}</td>
-                <td className="p-2 text-right">{line.farePence == null ? "Split needed" : formatPence(line.farePence)}</td>
-                <td className="p-2 text-right">{formatPence(line.cashCollectedPence)}</td>
-                <td className="p-2 text-right">{formatPence(line.spiresCollectedPence)}</td>
+            {shown.slice(0, 200).map((row) => (
+              <tr key={row.bookingId}>
+                <td>{row.journeyDate || "Not recorded"}</td>
+                <td>{row.bookingNumber}{row.completed ? "" : " · not completed"}</td>
+                <td>{row.driverId ? driverName(row.driverId) : "Unassigned"}</td>
+                <td>{row.method || "Not recorded"}</td>
+                <td className="num">{formatPence(row.agreedFarePence)}</td>
+                <td className="num">{formatPence(row.receivedPence)}</td>
+                <td className="num">{formatPence(row.driverPence)}</td>
+                <td className="num">{formatPence(row.spiresPence)}</td>
+                <td>{row.unclassifiedPence > 0 ? `${formatPence(row.unclassifiedPence)} needs reconciliation` : row.unmatchedSettlementPence > 0 ? `${formatPence(row.unmatchedSettlementPence)} bank settlement unmatched` : "Classified"}</td>
+                <td className="num">{formatPence(row.outstandingPence)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500">{bookings.length} bookings loaded. Pending and cancelled jobs are excluded. Customer payment status is separate from these driver lines.</p>
+      <p className="finance-message">{shown.length} bookings in this period. A payment method is shown for reference and does not decide who holds the money.</p>
     </div>
   );
 }
@@ -337,14 +452,17 @@ function DriverAccounts({ drivers, profiles, reveal, setReveal, email, audit }: 
         <input className="block border rounded px-2 py-1 w-full" value={reveal[driverId] ? form.niNumber || "" : maskNationalInsurance(form.niNumber || "")} onFocus={() => setReveal({ ...reveal, [driverId]: true })} onChange={(event) => setForm({ ...form, niNumber: event.target.value })} />
       </label>
       <select className="border rounded px-2 py-1" value={form.employmentStatus || "pending"} onChange={(event) => setForm({ ...form, employmentStatus: event.target.value })}>
-        <option value="pending">Employment status pending</option>
+        <option value="pending">Not confirmed with the accountant</option>
         <option value="employee">Employee</option>
         <option value="contractor">Self-employed contractor</option>
+        <option value="director">Director</option>
       </select>
+      <label className="text-sm"><input type="checkbox" checked={form.selfBillingAuthorised === true} onChange={(event) => setForm({ ...form, selfBillingAuthorised: event.target.checked })} /> Self-billing agreed</label>
       <input className="border rounded px-2 py-1" type="date" value={form.startDate || ""} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
       <input className="border rounded px-2 py-1" placeholder="Account name" value={form.accountName || ""} onChange={(event) => setForm({ ...form, accountName: event.target.value })} />
       <input className="border rounded px-2 py-1" placeholder="Sort code" value={reveal[driverId] ? form.sortCode || "" : form.sortCode ? "••••••" : ""} onFocus={() => setReveal({ ...reveal, [driverId]: true })} onChange={(event) => setForm({ ...form, sortCode: event.target.value })} />
       <input className="border rounded px-2 py-1" placeholder="Account number" value={reveal[driverId] ? form.accountNumber || "" : form.accountNumber ? "••••" + String(form.accountNumber).slice(-2) : ""} onFocus={() => setReveal({ ...reveal, [driverId]: true })} onChange={(event) => setForm({ ...form, accountNumber: event.target.value })} />
+      <p className="text-xs text-slate-600 md:col-span-2">An optional default does not change earnings already saved on a job.</p>
       <select className="border rounded px-2 py-1" value={form.commissionMode || "unset"} onChange={(event) => setForm({ ...form, commissionMode: event.target.value })}>
         <option value="unset">Agreed commission not set</option>
         <option value="percent">Agreed percentage</option>
@@ -412,56 +530,139 @@ function Planner({ lines, expenses, profiles, plans, driverName, email }: any) {
   );
 }
 
-function Settlements({ lines, settlements, drivers, profiles, expenses, driverName, email, audit }: any) {
+function previewChoice(chosen: JourneyLine[], bookings: any[], driverId: string) {
+  const seenFare = new Set<string>();
+  let fare = 0;
+  let earnings = 0;
+  let collected = 0;
+  let owedBack = 0;
+  let outstanding = 0;
+  let pending = false;
+  for (const line of chosen) {
+    const booking = bookings.find((row) => row.id === line.bookingId) || {};
+    const selectedLegs = chosen.filter((item) => item.bookingId === line.bookingId).map((item) => item.leg);
+    const saved = Array.isArray(booking.staffEarnings) ? booking.staffEarnings as StaffEarningInput[] : [];
+    const rows = rowsForLeg(saved, driverId, line.leg, selectedLegs);
+    const farePence = line.farePence == null ? bookingMoney(booking).totalPence : line.farePence;
+    if (!seenFare.has(line.bookingId)) {
+      seenFare.add(line.bookingId);
+      fare += farePence;
+    }
+    if (!rows.length) {
+      if (!saved.some((row) => row.staffId === driverId)) pending = true;
+      continue;
+    }
+    const position = jobPosition({ farePence, staff: rows });
+    if (position.pending) pending = true;
+    else {
+      earnings += position.staffEarningsPence || 0;
+      collected += position.lines.reduce((sum, row) => sum + Math.round(row.collectedPence || 0), 0);
+      owedBack += position.owedBackPence || 0;
+      outstanding += position.outstandingStaffPence || 0;
+    }
+  }
+  return { fare, earnings: pending ? null : earnings, collected, owedBack: pending ? null : owedBack, outstanding: pending ? null : outstanding, pending };
+}
+
+function Settlements({ lines, settlements, drivers, bookings, driverName }: any) {
   const [month, setMonth] = useState(todayLondon().slice(0, 7));
   const [driverId, setDriverId] = useState(drivers[0]?.id || "");
   const [selected, setSelected] = useState<string[]>([]);
-  const monthLines: JourneyLine[] = lines.filter((line: JourneyLine) => line.driverId === driverId && (line.date || "").slice(0, 7) === month);
+  const [bulkAmount, setBulkAmount] = useState("");
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustNote, setAdjustNote] = useState("");
+  const [reopenReason, setReopenReason] = useState("");
+  const paOnly: JourneyLine[] = (bookings || []).flatMap((booking: any) => (
+    (Array.isArray(booking.staffEarnings) ? booking.staffEarnings : [])
+      .filter((row: StaffEarningInput) => row.staffId === driverId && row.role === "pa" && !lines.some((line: JourneyLine) => line.bookingId === booking.id && line.driverId === driverId))
+      .map((row: StaffEarningInput): JourneyLine => ({
+        bookingId: booking.id,
+        bookingNumber: booking.bookingNumber || booking.id,
+        driverId,
+        leg: row.leg === "return" ? "return" : "outbound",
+        date: String((row.leg === "return" ? booking.returnPickupTime : booking.pickupTime) || booking.dateTime || "").slice(0, 10),
+        farePence: bookingMoney(booking).totalPence,
+        cashCollectedPence: Math.round(row.collectedPence || 0),
+        spiresCollectedPence: 0,
+        unclassifiedPence: 0,
+        outstandingPence: 0,
+        customerName: booking.hirerName || "",
+        category: "pa",
+      }))
+  ));
+  const monthLines: JourneyLine[] = lines.filter((line: JourneyLine) => line.driverId === driverId && (line.date || "").slice(0, 7) === month).concat(paOnly.filter((line) => (line.date || "").slice(0, 7) === month));
   const [note, setNote] = useState("");
-  const existing = settlements.find((row: any) => row.driverId === driverId && row.month === month);
+  const existing = settlements.find((row: any) => (row.staffId || row.driverId) === driverId && row.month === month);
   const chosen = monthLines.filter((line) => selected.includes(line.bookingId + line.leg));
-  const fare = chosen.reduce((sum, line) => sum + (line.farePence || 0), 0);
-  const profile = profiles[driverId] || {};
-  const commission = chosen.reduce((sum, line) => sum + (line.farePence == null ? 0 : commissionOnFare(line.farePence, profile.commissionMode || "unset", Number(profile.commissionPercent) || 0, Number(profile.commissionFixedPence) || 0) || 0), 0);
-  const cash = chosen.reduce((sum, line) => sum + line.cashCollectedPence, 0);
-  const prior = expenses.filter((row: any) => row.kind === "driver_payment" && row.driverId === driverId).reduce((sum: number, row: any) => sum + (Number(row.amountPence) || 0), 0);
-  const due = fare - commission - cash;
-  async function save(status: string) {
-    if (existing && settlementLocked(existing.status)) return;
-    if (status === "approved" && chosen.some((line) => line.farePence == null)) {
-      setNote("A selected journey still needs a fare split. It was not approved.");
+  const preview = previewChoice(chosen, bookings, driverId);
+  const locked = Boolean(existing && settlementLocked(existing.status));
+  async function applyBulk() {
+    const amountPence = poundsToPence(bulkAmount);
+    if (amountPence == null || !chosen.length) {
+      setNote("Enter an amount and select the jobs.");
       return;
     }
-    if (status === "approved" && (!profile.commissionMode || profile.commissionMode === "unset")) {
-      setNote("Commission is not agreed for this driver. The settlement stays unapproved.");
-      return;
+    const person = drivers.find((driver: any) => driver.id === driverId);
+    for (const line of chosen) {
+      const ref = doc(db, "bookings", line.bookingId);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const data = snap.data() || {};
+        if (data.earningsLocks && Object.keys(data.earningsLocks).length) throw new Error("locked");
+        const rows = (Array.isArray(data.staffEarnings) ? data.staffEarnings : []).filter((row: StaffEarningInput) => !(row.staffId === driverId && (row.leg || line.leg) === line.leg));
+        rows.push({ staffId: driverId, role: person?.staffRole === "pa" ? "pa" : "driver", leg: line.leg, mode: "fixed", amountPence, collectedPence: line.cashCollectedPence || 0 });
+        tx.update(ref, { staffEarnings: rows, staffIds: Array.from(new Set(rows.map((row: StaffEarningInput) => row.staffId).filter(Boolean))), revision: Number(data.revision || 0) + 1 });
+      });
     }
-    const id = existing?.id || `set-${month}-${driverId}`;
-    const payments = existing?.payments || [];
-    await setDoc(doc(db, "financeSettlements", id), {
-      driverId, month, status, farePence: fare, commissionPence: commission, cashCollectedPence: cash, duePence: due,
-      lines: chosen.map((line) => ({ bookingId: line.bookingId, bookingNumber: line.bookingNumber, leg: line.leg, date: line.date, farePence: line.farePence })),
-      reference: `STL-SET-${month.replace("-", "")}-${driverId.slice(0, 6)}`,
-      statementOnly: true,
-      invoiceIssued: false,
-      payments,
-      updatedBy: email || "",
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-    await audit("settlement_" + status, id);
+    setNote("Agreed earnings saved on the selected jobs.");
   }
-  async function pay(amount: string) {
+  async function approve() {
+    if (!chosen.length || preview.pending) {
+      setNote("Every selected job needs agreed earnings before it can be finalised.");
+      return;
+    }
+    try {
+      await httpsCallable(functions, "finaliseStaffSettlement")({
+        staffId: driverId,
+        month,
+        jobs: chosen.map((line) => ({ bookingId: line.bookingId, leg: line.leg === "return" ? "return" : "outbound" })),
+        adjustments: existing?.adjustments || [],
+      });
+      setNote("Settlement finalised. No payment has been sent.");
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "The settlement was not finalised.");
+    }
+  }
+  async function addAdjustment() {
+    if (!existing || locked) return;
+    const amountPence = poundsToPence(adjustAmount);
+    if (amountPence == null) return;
+    const adjustments = [...(existing.adjustments || []), { amountPence, note: adjustNote.slice(0, 240) }];
+    await setDoc(doc(db, "financeSettlements", existing.id), { adjustments, adjustmentPence: adjustments.reduce((sum, row) => sum + row.amountPence, 0) }, { merge: true });
+  }
+  async function pay(amount: string, paidOn: string) {
     if (!existing) return;
-    const pence = poundsToPence(amount) || 0;
-    const payments = [...(existing.payments || []), { amountPence: pence, at: new Date().toISOString(), by: email || "" }];
-    const paid = payments.reduce((sum, row) => sum + row.amountPence, 0);
-    const status = existing.status === "reconciled" ? "reconciled" : settlementStatusAfterPayment(existing.duePence || 0, paid);
-    await setDoc(doc(db, "financeSettlements", existing.id), { payments, paidPence: paid, status }, { merge: true });
+    const amountPence = poundsToPence(amount) || 0;
+    await httpsCallable(functions, "recordSettlementPayment")({ settlementId: existing.id, amountPence, paidOn, clientRequestId: crypto.randomUUID() });
+  }
+  async function reopen() {
+    if (!existing) return;
+    await httpsCallable(functions, "reopenStaffSettlement")({ settlementId: existing.id, reason: reopenReason });
+    setNote("Settlement reopened. The original statement remains in the audit trail.");
+  }
+  async function uploadInvoice(file: File) {
+    if (!existing) return;
+    const dataBase64 = await file.arrayBuffer().then((buffer) => {
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let index = 0; index < bytes.length; index += 1) binary += String.fromCharCode(bytes[index]);
+      return btoa(binary);
+    });
+    await httpsCallable(functions, "attachStaffInvoice")({ settlementId: existing.id, fileName: file.name, contentType: file.type, dataBase64 });
   }
   function statement() {
-    const row = existing;
-    if (!row) return;
-    printStatement(`<!doctype html><html><body style="font-family:Georgia,serif;color:#0b1f3a"><h1 style="color:#0b1f3a">Spires Taxis Ltd</h1><p style="color:#8a6a2f">Settlement statement ${row.reference || ""}</p><p>This is a settlement statement. It is not a tax invoice, a self-billed invoice or a payslip.</p><p>${driverName(driverId)} · ${row.month}</p><p>Fares ${formatPence(row.farePence || 0)} · Commission ${formatPence(row.commissionPence || 0)} · Cash collected ${formatPence(row.cashCollectedPence || 0)} · Balance ${formatPence(row.duePence || 0)}</p><ul>${(row.lines || []).map((line: any) => `<li>${line.date} ${line.bookingNumber} ${line.leg} ${line.farePence == null ? "split pending" : formatPence(line.farePence)}</li>`).join("")}</ul></body></html>`);
+    if (!existing) return;
+    printStatement(settlementStatementHtml(existing, driverName(driverId)));
   }
   return (
     <div className="space-y-3">
@@ -477,32 +678,47 @@ function Settlements({ lines, settlements, drivers, profiles, expenses, driverNa
             <tr key={line.bookingId + line.leg} className="border-t">
               <td className="p-2"><input type="checkbox" checked={selected.includes(line.bookingId + line.leg)} onChange={(event) => setSelected(event.target.checked ? [...selected, line.bookingId + line.leg] : selected.filter((id) => id !== line.bookingId + line.leg))} /></td>
               <td className="p-2">{line.date} {line.bookingNumber} {line.leg}</td>
-              <td className="p-2 text-right">{line.farePence == null ? "Split needed" : formatPence(line.farePence)}</td>
+              <td className="p-2 text-right">{line.farePence == null ? "Fare split needed" : formatPence(line.farePence)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="text-sm">Fare {formatPence(fare)} · Commission {profile.commissionMode && profile.commissionMode !== "unset" ? formatPence(commission) : "not agreed"} · Cash {formatPence(cash)} · Earlier unmatched driver payments for this driver {formatPence(prior)} · Balance {formatPence(due)}</p>
+      <p className="finance-message">Customer fares {formatPence(preview.fare)} · Agreed earnings {preview.pending ? "Pending review" : formatPence(preview.earnings || 0)} · Collected by staff {formatPence(preview.collected)} · Still to pay {preview.outstanding == null ? "Pending review" : formatPence(preview.outstanding)} · Owed back {preview.owedBack == null ? "Pending review" : formatPence(preview.owedBack)}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="border rounded px-3 py-1" onClick={() => save("draft")}>Save draft</button>
-        <button type="button" className="border rounded px-3 py-1" onClick={() => save("awaiting_review")}>Awaiting review</button>
-        <button type="button" className="bg-slate-900 text-white rounded px-3 py-1" onClick={() => save("approved")}>Approve and freeze</button>
-        <button type="button" className="border rounded px-3 py-1" onClick={statement}>Print statement</button>
+        <input className="border rounded px-2 py-1 w-28" placeholder="Agreed £" value={bulkAmount} onChange={(event) => setBulkAmount(event.target.value)} />
+        <button type="button" className="border rounded px-3 py-1" onClick={applyBulk} disabled={locked}>Save agreed earnings</button>
+        <button type="button" className="bg-slate-900 text-white rounded px-3 py-1" onClick={approve} disabled={locked}>Finalise settlement</button>
+        <button type="button" className="border rounded px-3 py-1" onClick={statement}>Settlement statement</button>
       </div>
-      {existing && <PaymentBox onPay={pay} onReconcile={() => setDoc(doc(db, "financeSettlements", existing.id), { status: "reconciled" }, { merge: true })} />}
+      {existing && !locked && (
+        <div className="flex flex-wrap gap-2">
+          <input className="border rounded px-2 py-1 w-28" placeholder="Adjustment £" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} />
+          <input className="border rounded px-2 py-1" placeholder="Adjustment note" value={adjustNote} onChange={(event) => setAdjustNote(event.target.value)} />
+          <button type="button" className="border rounded px-3 py-1" onClick={addAdjustment}>Add adjustment</button>
+        </div>
+      )}
+      {existing && locked && <PaymentBox onPay={pay} />}
+      {existing && locked && (
+        <div className="flex flex-wrap gap-2">
+          <input className="border rounded px-2 py-1" placeholder="Reason for reopening" value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} />
+          <button type="button" className="border rounded px-3 py-1" onClick={reopen}>Reopen settlement</button>
+          <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => { const file = event.target.files?.[0]; if (file) uploadInvoice(file); }} />
+        </div>
+      )}
     </div>
   );
 }
 
-function PaymentBox({ onPay, onReconcile }: { onPay: (amount: string) => void; onReconcile: () => void }) {
+function PaymentBox({ onPay }: { onPay: (amount: string, paidOn: string) => void }) {
   const [amount, setAmount] = useState("");
-  return <div className="flex gap-2"><input className="border rounded px-2 py-1" placeholder="Payment £" value={amount} onChange={(event) => setAmount(event.target.value)} /><button type="button" className="border rounded px-3 py-1" onClick={() => onPay(amount)}>Record payment</button><button type="button" className="border rounded px-3 py-1" onClick={onReconcile}>Mark reconciled</button></div>;
+  const [paidOn, setPaidOn] = useState(todayLondon());
+  return <div className="flex gap-2"><input className="border rounded px-2 py-1" placeholder="Payment £" value={amount} onChange={(event) => setAmount(event.target.value)} /><input type="date" className="border rounded px-2 py-1" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} /><button type="button" className="border rounded px-3 py-1" onClick={() => onPay(amount, paidOn)}>Record payment</button></div>;
 }
 
-function Reports({ lines, expenses, settlements, driverName }: any) {
+function Reports({ lines, expenses, settlements, bookings, driverName }: any) {
   function exportCsv() {
-    const header = ["reference", "date", "driver", "booking", "leg", "fare_pence", "cash_pence", "spires_pence"];
-    const body = lines.map((line: JourneyLine) => [line.bookingId, line.date, driverName(line.driverId), line.bookingNumber, line.leg, line.farePence ?? "", line.cashCollectedPence, line.spiresCollectedPence].map(csvEscape).join(","));
+    const header = ["reference", "date", "driver", "booking", "leg", "fare_pence", "driver_held_pence", "spires_held_pence", "unclassified_pence", "outstanding_pence"];
+    const body = lines.map((line: JourneyLine) => [line.bookingId, line.date, driverName(line.driverId), line.bookingNumber, line.leg, line.farePence ?? "", line.cashCollectedPence, line.spiresCollectedPence, line.unclassifiedPence, line.outstandingPence].map(csvEscape).join(","));
     download("spires-booking-revenue.csv", [header.join(","), ...body].join("\n"), "text/csv");
   }
   function exportExpenses() {
@@ -510,13 +726,26 @@ function Reports({ lines, expenses, settlements, driverName }: any) {
     const body = expenses.map((row: any) => [row.id, row.date, row.payee, row.category, row.kind, row.amountPence ?? "", row.status, row.classification].map(csvEscape).join(","));
     download("spires-expenses.csv", [header.join(","), ...body].join("\n"), "text/csv");
   }
+  const advertising = summariseAdvertising(advertisingJobs(bookings || []), expenses.filter((row: any) => row.category === "advertising" && row.amountConfirmed !== false).reduce((sum: number, row: any) => sum + (Number(row.amountPence) || 0), 0));
+  const figure = (value: number | null) => value == null ? "Not complete" : formatPence(value);
   return (
-    <div className="space-y-2 text-sm">
-      <p>Exports use booking ids and expense ids so each row can be traced. They are structured records for the accountant. They are not an HMRC submission.</p>
-      <button type="button" className="border rounded px-3 py-1 mr-2" onClick={exportCsv}>Booking revenue CSV</button>
-      <button type="button" className="border rounded px-3 py-1 mr-2" onClick={exportExpenses}>Expense register CSV</button>
-      <button type="button" className="border rounded px-3 py-1" onClick={() => download("spires-settlements.csv", ["id,driver,month,status,reference,fare_pence,commission_pence,due_pence", ...settlements.map((row: any) => [row.id, driverName(row.driverId), row.month, row.status, row.reference, row.farePence, row.commissionPence, row.duePence].join(","))].join("\n"), "text/csv")}>Settlements CSV</button>
-      <p className="text-xs text-slate-500">{lines.length} driver journey lines · {expenses.length} expense records · {settlements.length} settlements</p>
+    <div className="space-y-3 text-sm">
+      <p>Exports use booking ids and expense ids so each row can be traced. They are structured records for the accountant. They are not an HMRC submission. An incomplete contribution is not final accounting profit.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="border rounded px-3 py-1" onClick={exportCsv}>Booking revenue CSV</button>
+        <button type="button" className="border rounded px-3 py-1" onClick={exportExpenses}>Expense register CSV</button>
+        <button type="button" className="border rounded px-3 py-1" onClick={() => download("spires-settlements.csv", ["id,staff,month,status,reference,fare_pence,earnings_pence,payable_pence,paid_pence,director", ...settlements.map((row: any) => [row.id, driverName(row.staffId || row.driverId), row.month, row.status, row.reference, row.farePence ?? "", row.earningsPence ?? "", row.payablePence ?? row.duePence ?? "", row.paidPence ?? "", row.directorRelated ? "yes" : ""].join(","))].join("\n"), "text/csv")}>Settlements CSV</button>
+        <button type="button" className="border rounded px-3 py-1" onClick={() => printStatement(settlementStatementHtml({ reference: "Period summary", month: "Selected records", earningsPence: settlements.reduce((sum: number, row: any) => sum + (Number(row.earningsPence) || 0), 0), payablePence: settlements.reduce((sum: number, row: any) => sum + (Number(row.payablePence ?? row.duePence) || 0), 0), lines: [] }, "All staff"))}>PDF summary</button>
+      </div>
+      <div className="finance-grid">
+        <Metric label="Verified ad bookings" value={String(advertising.verified.bookings)} note={`Gross ${formatPence(advertising.verified.farePence)}. Retained ${figure(advertising.verified.retainedPence)}.`} />
+        <Metric label="Likely ad bookings" value={String(advertising.likely.bookings)} note={`Gross ${formatPence(advertising.likely.farePence)}. Retained ${figure(advertising.likely.retainedPence)}.`} />
+        <Metric label="Unknown attribution" value={String(advertising.unknown.bookings)} note="Kept separate from advertising results" />
+        <Metric label="Contribution after advertising" value={figure(advertising.verified.contributionAfterAdvertisingPence)} note="Verified bookings only. Retained income minus advertising spend." />
+        <Metric label="Repeat customers from ads" value={String(advertising.repeatCustomers)} note="Verified and likely bookings sharing a customer" />
+      </div>
+      <ul className="text-xs text-slate-600">{advertising.routes.map((row) => <li key={row.route}>{row.route}: {row.bookings} bookings, retained {figure(row.retainedPence)}</li>)}</ul>
+      <p className="text-xs text-slate-500">{lines.length} journey lines · {expenses.length} expense records · {settlements.length} settlements</p>
     </div>
   );
 }

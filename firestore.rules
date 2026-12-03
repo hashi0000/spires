@@ -141,9 +141,16 @@ service cloud.firestore {
     match /bookings/{bookingId} {
       // Office accounts keep the full booking record.
       allow read: if isStaff() || isFamilyDevice();
-      allow create: if isStaff() && request.resource.data.revision == 1;
+      allow create: if isStaff() && request.resource.data.revision == 1
+        && request.resource.data.get('earningsLocks', {}).size() == 0;
       allow update: if isStaff()
-        && request.resource.data.revision == resource.data.get('revision', 0) + 1;
+        && request.resource.data.revision == resource.data.get('revision', 0) + 1
+        && (
+          resource.data.get('earningsLocks', {}).size() == 0
+            ? request.resource.data.get('earningsLocks', {}).size() == 0
+            : request.resource.data.earningsLocks == resource.data.earningsLocks
+              && request.resource.data.get('staffEarnings', null) == resource.data.get('staffEarnings', null)
+        );
       allow delete: if isStaff();
 
       // Family phones can read the shared calendar and change the journey they operate.
@@ -175,7 +182,7 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'pending'
-        && !request.resource.data.keys().hasAny(['createdByFunction', 'promotion', 'issuedQuote', 'quoteIssuedVersion', 'quoteAcceptedVersion', 'paymentLinkUrl', 'amountReceivedPence', 'termsAcceptanceRecordedAt', 'termsAcceptanceRecordedBy', 'termsAcceptanceNote', 'brand', 'fareApproved', 'internationalFarePence', 'executiveAvailability', 'proposedFarePounds'])
+        && !request.resource.data.keys().hasAny(['createdByFunction', 'promotion', 'issuedQuote', 'quoteIssuedVersion', 'quoteAcceptedVersion', 'paymentLinkUrl', 'amountReceivedPence', 'termsAcceptanceRecordedAt', 'termsAcceptanceRecordedBy', 'termsAcceptanceNote', 'brand', 'fareApproved', 'internationalFarePence', 'executiveAvailability', 'proposedFarePounds', 'staffEarnings', 'earningsLocks'])
         && (!('vehicleType' in request.resource.data) || request.resource.data.vehicleType != 'executive')
         && (!('serviceType' in request.resource.data) || request.resource.data.serviceType != 'executive')
         && request.resource.data.termsAccepted == true

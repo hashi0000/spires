@@ -39,6 +39,7 @@ export function buildDriverComplianceUpdate(partial: Partial<Driver>): Record<st
   if (partial.defaultVehicleId !== undefined) {
     u.defaultVehicleId = partial.defaultVehicleId ? partial.defaultVehicleId : deleteField();
   }
+  if (partial.staffRole !== undefined) u.staffRole = partial.staffRole === "pa" ? "pa" : "driver";
 
   const lic = partial.licensing;
   if (lic) {
@@ -112,6 +113,7 @@ export function newDriverFirestorePayload(driver: Omit<Driver, 'id' | 'createdAt
     notes: driver.notes ?? '',
     isSchoolApproved: driver.isSchoolApproved ?? false,
     ...(driver.defaultVehicleId ? { defaultVehicleId: driver.defaultVehicleId } : {}),
+    staffRole: driver.staffRole === "pa" ? "pa" : "driver",
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
   };

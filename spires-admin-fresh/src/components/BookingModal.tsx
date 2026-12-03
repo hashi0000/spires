@@ -24,6 +24,8 @@ import { paymentSummary } from '../utils/farePayment';
 import { getExpiryStatus } from '../utils/driverExpiry';
 import { generateSpiresBookingNumber } from '../utils/bookingNumber';
 import { sohoFarmhouseFare } from '../utils/sohoFare';
+import JobEarningsEditor from './JobEarningsEditor';
+import type { StaffEarningInput } from '../utils/staffEarnings';
 import { toDatetimeLocalValue, fromDatetimeLocalValue } from '../utils/bookingDateTime';
 import {
   combineLocalDateTime,
@@ -640,6 +642,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
       if (!bookingData.source) bookingData.source = 'admin';
     }
 
+    if (!Array.isArray(bookingData.staffEarnings) || bookingData.staffEarnings.length === 0) delete bookingData.staffEarnings;
+    else bookingData.staffIds = Array.from(new Set(bookingData.staffEarnings.map((row: { staffId?: string }) => row.staffId).filter(Boolean)));
+    delete bookingData.earningsLocks;
     const executiveHold = String(bookingData._executiveHold || '');
     delete bookingData._executiveHold;
     try {
@@ -700,6 +705,13 @@ const BookingModal: React.FC<BookingModalProps> = ({
           cleanedUpdateData.customerStatus = bookingData.status;
         }
         if (String(formData.actualFare || '') === String(editingBooking.actualFare || '')) delete cleanedUpdateData.actualFare;
+        delete cleanedUpdateData.earningsLocks;
+        const earningsLocked = editingBooking.earningsLocks && Object.keys(editingBooking.earningsLocks).length > 0;
+        const earningsUnchanged = JSON.stringify(cleanedUpdateData.staffEarnings || null) === JSON.stringify(editingBooking.staffEarnings || null);
+        if (earningsLocked || earningsUnchanged) delete cleanedUpdateData.staffEarnings;
+        else if (Array.isArray(cleanedUpdateData.staffEarnings)) {
+          cleanedUpdateData.staffIds = Array.from(new Set(cleanedUpdateData.staffEarnings.map((row: { staffId?: string }) => row.staffId).filter(Boolean)));
+        }
         if (formData.paymentStatus === editingBooking.paymentStatus || editingBooking.quoteIssuedVersion) delete cleanedUpdateData.paymentStatus;
         if (formData.paymentMethod === editingBooking.paymentMethod) delete cleanedUpdateData.paymentMethod;
         cleanedUpdateData.name = hirerName;
@@ -1600,6 +1612,19 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
             <section id="booking-section-fare" className="booking-panel booking-panel--fare">
               <h4 className="booking-panel__title">Fare</h4>
+              <details className="mb-4">
+                <summary className="text-sm font-medium text-gray-800">Staff earnings</summary>
+                {editingBooking?.earningsLocks && Object.keys(editingBooking.earningsLocks).length > 0 ? (
+                  <p className="text-sm text-gray-700 mt-2">These earnings are included in a finalised settlement. Record a correction from Monthly settlements.</p>
+                ) : (
+                  <JobEarningsEditor
+                    farePounds={actualFareNum}
+                    staff={activeDrivers}
+                    rows={Array.isArray((formData as unknown as { staffEarnings?: StaffEarningInput[] }).staffEarnings) ? (formData as unknown as { staffEarnings: StaffEarningInput[] }).staffEarnings : []}
+                    onChange={(rows) => setFormData((prev) => ({ ...prev, staffEarnings: rows } as ExtendedBooking))}
+                  />
+                )}
+              </details>
               {editingBooking?.id ? (
                 <QuoteEditor
                   bookingId={editingBooking.id}

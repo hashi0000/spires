@@ -39,6 +39,8 @@ export interface Driver {
   isSchoolApproved?: boolean;
   /** Usual fleet vehicle. Bookings copy this at assignment time and keep their own vehicle afterwards. */
   defaultVehicleId?: string;
+  /** driver or pa. Missing means driver. */
+  staffRole?: "driver" | "pa" | string;
 }
 
 export interface VehicleCompliance {

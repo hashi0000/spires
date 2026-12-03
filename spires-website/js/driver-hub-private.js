@@ -36,16 +36,19 @@
       "</section>";
   }
 
-  let statements = [];
+  let statements = [], ownJobs = [];
   function render() {
     const today = londonDay(Date.now());
     const tomorrow = londonDay(Date.now() + 86400000);
     const jobs = rows.flatMap(booking => (booking.assignedLegs || []).map(leg => ({ booking, leg })));
     if (view === "settlements") {
+      const recorded = value => value == null ? "Not recorded" : money(value);
       document.getElementById("job-list").innerHTML = statements.length
-        ? statements.map(row => '<article class="job-card"><strong>' + esc(row.reference || row.month) + '</strong><p>' + esc(row.month) + ' · ' + esc(row.status) + '</p><p>Fares ' + money(row.farePence) + ' · Commission ' + money(row.commissionPence) + ' · Cash collected ' + money(row.cashCollectedPence) + '</p><p>Balance ' + money(row.duePence) + ' · Paid ' + money(row.paidPence) + '</p><p>Approved statement. This is not a tax invoice or payslip.</p></article>').join("")
+        ? statements.map(row => '<article class="job-card"><strong>' + esc(row.reference || row.month) + '</strong><p>' + esc(row.month) + ' · ' + esc(row.status) + '</p><p>Agreed earnings ' + recorded(row.earningsPence) + ' · Collected ' + recorded(row.cashCollectedPence) + '</p><p>Amount payable ' + recorded(row.duePence) + ' · Paid ' + money(row.paidPence) + '</p><p>' + (row.selfBilled ? "Self-billed settlement statement." : "Settlement statement. This is not a tax invoice or payslip.") + (row.invoiceUrl ? ' <a href="' + esc(row.invoiceUrl) + '" target="_blank" rel="noopener noreferrer">Invoice</a>' : "") + '</p></article>').join("")
         : "";
-      document.getElementById("app-empty").hidden = statements.length > 0;
+      const jobCards = ownJobs.map(row => '<article class="job-card"><strong>' + esc(row.bookingNumber) + '</strong><p>' + esc(row.date) + ' · ' + esc(row.description) + '</p><p>' + (row.pending ? "Earnings pending review" : ("Agreed earnings " + money(row.earningsPence) + " · Collected " + money(row.collectedPence) + " · Outstanding " + money(row.owedToStaffPence))) + '</p></article>').join("");
+      document.getElementById("job-list").innerHTML += jobCards;
+      document.getElementById("app-empty").hidden = statements.length + ownJobs.length > 0;
       document.getElementById("app-empty").textContent = "No approved settlements yet.";
       return;
     }
@@ -152,7 +155,12 @@
       : Math.max(0, Number(booking.outstandingPence != null ? booking.outstandingPence : (Number(booking.finalFarePence || 0) - Number(booking.receivedPence || booking.amountReceivedPence || 0))));
     const legStatus = status(booking, leg);
     const outcome = booking[leg + "PaymentOutcome"];
+    const own = booking.ownEarnings || {};
+    const earningsLine = own.pending
+      ? "<p>Your earnings for this job are pending review.</p>"
+      : "<p>Agreed earnings <strong>" + money(own.earningsPence) + "</strong>. Collected <strong>" + money(own.collectedPence) + "</strong>. Outstanding <strong>" + money(own.owedToStaffPence) + "</strong>.</p>";
     pane.innerHTML = "<h2>" + esc(booking.hirerName) + "</h2><p>" + esc(booking.bookingNumber) + " · " + leg + "</p><p>" + esc(field(booking, leg, "pickupLocation")) + " → " + esc(field(booking, leg, "destination")) + "</p><p>" + esc(date(legTime(booking, leg))) + "</p>" +
+      earningsLine +
       "<p>" + esc(field(booking, leg, "assistanceNote")) + "</p><p>Final total: <strong>" + money(booking.finalFarePence) + "</strong><br>Booking balance due: <strong>" + money(booking.outstandingPence) + "</strong></p>" +
       paymentSummaryMarkup(booking, leg) +
       (outcome ? "<p>Payment outcome recorded: <strong>" + esc(String(outcome).replace(/_/g, " ")) + "</strong></p>" : "") +
@@ -255,6 +263,11 @@
     try {
       const result = (await api.httpsCallable("driverOwnSettlements")({})).data;
       statements = result.settlements || [];
+      try {
+        ownJobs = ((await api.httpsCallable("driverOwnEarnings")({})).data || {}).jobs || [];
+      } catch (earnError) {
+        ownJobs = [];
+      }
       render();
     } catch (err) {
       statements = [];
@@ -265,7 +278,7 @@
     }
   }
 
-  function stop() { clearInterval(timer); active = false; rows = []; version = null; selected = null; statements = []; for (const [id, value] of hiddenState) { const el = document.getElementById(id); if (el) el.hidden = value; } hiddenState.clear(); const sheet = document.getElementById("sheet"); if (sheet) sheet.hidden = true; document.getElementById("sheet-card")?.replaceChildren(); document.getElementById("job-list")?.replaceChildren(); }
+  function stop() { clearInterval(timer); active = false; rows = []; version = null; selected = null; statements = []; ownJobs = []; for (const [id, value] of hiddenState) { const el = document.getElementById(id); if (el) el.hidden = value; } hiddenState.clear(); const sheet = document.getElementById("sheet"); if (sheet) sheet.hidden = true; document.getElementById("sheet-card")?.replaceChildren(); document.getElementById("job-list")?.replaceChildren(); }
   function start(auth, functions) {
     stop(); sessionAuth = auth; api = functions; active = true;
     ["add-job", "driver-filter", "next-job", "push-allow", "push-note", "app-loading"].forEach(id => { const el = document.getElementById(id); if (el) { hiddenState.set(id, el.hidden); el.hidden = true; } });

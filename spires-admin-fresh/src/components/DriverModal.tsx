@@ -131,6 +131,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
       notes: formData.notes ?? '',
       isSchoolApproved: formData.isSchoolApproved === true,
       defaultVehicleId: formData.defaultVehicleId || '',
+      staffRole: formData.staffRole === 'pa' ? 'pa' : 'driver',
       licensing: {
         badgeNumber: formData.licensing?.badgeNumber ?? '',
         badgeExpiry: formData.licensing?.badgeExpiry ?? '',
@@ -243,6 +244,18 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                     required
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Staff role</label>
+                <select
+                  value={formData.staffRole === 'pa' ? 'pa' : 'driver'}
+                  onChange={(e) => setFormData({ ...formData, staffRole: e.target.value })}
+                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="driver">Driver</option>
+                  <option value="pa">Passenger Assistant</option>
+                </select>
               </div>
 
               <div>

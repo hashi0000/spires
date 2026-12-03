@@ -1,6 +1,7 @@
 import { agreedFarePence, effectiveReceivedPence } from "./paymentAmount";
 import { proposeTimedHireCharge } from "./timedHire";
 import { proposeWaitingCharge } from "./airportWaitingPolicy";
+import { jobPosition, type StaffEarningInput } from "./staffEarnings";
 
 export function assignedLegs(booking: Record<string, any>, driverId: string): string[] {
   return [booking.driverId === driverId ? "outbound" : "", booking.returnDriverId === driverId ? "return" : ""].filter(Boolean);
@@ -161,6 +162,16 @@ export function driverBooking(booking: Record<string, any>, driverId: string, bo
     output[leg + "AmountToCollectPence"] = summary.amountToCollectPence;
     output[leg + "CollectUnknown"] = summary.kind === "office";
   }
+  const ownRows = (Array.isArray(booking.staffEarnings) ? booking.staffEarnings : [])
+    .filter((row: StaffEarningInput) => row && row.staffId === driverId);
+  const own = ownRows.length ? jobPosition({ farePence: output.finalFarePence, staff: ownRows }) : null;
+  output.ownEarnings = {
+    pending: !own || own.pending,
+    earningsPence: own && !own.pending ? own.staffEarningsPence : null,
+    collectedPence: own ? own.lines.reduce((sum, row) => sum + Math.round(row.collectedPence || 0), 0) : 0,
+    owedToStaffPence: own && !own.pending ? own.outstandingStaffPence : null,
+    owedToCompanyPence: own && !own.pending ? own.owedBackPence : null,
+  };
   return output;
 }
 
