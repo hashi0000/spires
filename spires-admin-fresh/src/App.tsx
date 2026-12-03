@@ -136,6 +136,7 @@ const App: React.FC = () => {
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [bookingModalInitialDraft, setBookingModalInitialDraft] = useState<Partial<ExtendedBooking> | null>(null);
+  const [bookingView, setBookingView] = useState<'today' | 'tomorrow' | 'week' | 'month' | 'unassigned' | 'awaiting_confirmation' | null>(null);
 
   const handleLogout = async () => {
     try {
@@ -440,6 +441,14 @@ const App: React.FC = () => {
             onOpenAdvertising={() => setActiveTab('advertising')}
             advertisingStartedOn={advertisingStartedOn}
             advertisingStartConfirmed={advertisingStartConfirmed}
+            drivers={driversHook.drivers}
+            vehicles={vehiclesHook.vehicles}
+            actorUid={user.uid}
+            onOpenBooking={(booking) => handleEditBooking(booking)}
+            onOpenBookings={(view) => {
+              setBookingView(view);
+              setActiveTab('bookings');
+            }}
           />
         );
       case 'drivers':
@@ -474,6 +483,7 @@ const App: React.FC = () => {
             onGeneratePDF={handleGeneratePDF}
             onDuplicateBooking={handleDuplicateBooking}
             onCreateReturnBooking={handleCreateReturnTrip}
+            requestedView={bookingView}
           />
         );
       case 'customers':

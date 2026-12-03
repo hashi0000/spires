@@ -1,5 +1,14 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
+
+jest.mock("../utils/firebase", () => ({ db: {} }));
+jest.mock("../utils/quickBookingWrite", () => ({
+  commitQuickAllocation: jest.fn(),
+  commitPairedAllocation: jest.fn(),
+  commitQuickLegComplete: jest.fn(),
+  commitQuickLegStatus: jest.fn(),
+}));
+
 import Dashboard from "./Dashboard";
 import type { Booking } from "../types/types";
 
@@ -44,8 +53,8 @@ test("keeps the existing dashboard and adds marketing performance for an admin",
 
   expect(screen.getByRole("heading", { name: "Dashboard" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Upcoming jobs" })).toBeTruthy();
-  expect(screen.getByText("Each journey in the next 7 days. A return is listed on its own pickup time.")).toBeTruthy();
-  expect(screen.getByText("No upcoming jobs in the next week.")).toBeTruthy();
+  expect(screen.getByText("Each journey is listed on its own pickup. A return stays separate from the outbound.")).toBeTruthy();
+  expect(screen.getByText("No upcoming jobs in this period.")).toBeTruthy();
   expect(screen.getByText("Active Drivers")).toBeTruthy();
   expect(screen.getByText("Active Drivers").parentElement?.textContent).toContain("2");
   expect(screen.queryByText(/Compliant/)).toBeNull();
@@ -213,12 +222,13 @@ test("lists a future return once when the outbound is already completed", () => 
   );
   try {
     expect(screen.getAllByText(/SP355017/)).toHaveLength(1);
-    expect(screen.getByText(/· Return/)).toBeTruthy();
+    expect(screen.getByText("Return")).toBeTruthy();
+    expect(screen.getByText("Heathrow Terminal 2 → 10 Beech Crescent OX5 1DN")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Heathrow Terminal 2 → 10 Beech Crescent OX5 1DN" }));
     expect(screen.getByText("London Heathrow Terminal 2 → 10 Beech Crescent OX5 1DN")).toBeTruthy();
     expect(screen.getByText("Needs review")).toBeTruthy();
     expect(screen.getByText("Driver not confirmed")).toBeTruthy();
     expect(screen.queryByText("10 Beech Crescent OX5 1DN → London Heathrow Terminal 2")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Returns to review" })).toBeNull();
   } finally {
     jest.useRealTimers();
   }

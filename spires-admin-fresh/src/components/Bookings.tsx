@@ -12,7 +12,7 @@ import { brandOf } from '../utils/brand';
 import { db, functions } from '../utils/firebase';
 import { planBulkJobUpdate, type BulkJobChanges } from '../utils/bulkBookingEdit';
 import { describeStops, hasExtraStops, normaliseStops, openReturnSummary } from '../utils/journeyStops';
-import { journeyLegs, legsForQuickView, type JourneyLeg } from '../utils/journeyLegs';
+import { journeyLegs, legsForQuickView, shiftLondonDay, type JourneyLeg } from '../utils/journeyLegs';
 import { londonExportDate, londonExportTime } from '../utils/bookingDates';
 import { buildAnalysisCsv, type AnalysisBooking } from '../utils/analysisExport';
 import { buildAccountingSummary } from '../utils/accountingSummary';
@@ -28,7 +28,7 @@ import { JobCardStatusControls } from './JobCardStatusControls';
 import { JobsSelectionBar, selectedRowsFromKeys } from './JobsSelectionBar';
 import { jobSelectionKey, resolveJobCardLeg } from '../utils/jobCardActions';
 
-type QuickView = 'all' | 'today' | 'tomorrow' | 'upcoming' | 'past' | 'unassigned' | 'awaiting_payment';
+type QuickView = 'all' | 'today' | 'tomorrow' | 'upcoming' | 'past' | 'unassigned' | 'awaiting_payment' | 'week' | 'month' | 'awaiting_confirmation';
 const FILTER_KEY = 'spires_admin_booking_filters';
 const SCROLL_KEY = 'spires_admin_bookings_scroll';
 
@@ -90,6 +90,7 @@ interface BookingsProps {
   onGeneratePDF: (booking: Booking) => void;
   onDuplicateBooking: (booking: Booking) => void;
   onCreateReturnBooking: (booking: Booking) => void;
+  requestedView?: QuickView | null;
 }
 
 const Bookings: React.FC<BookingsProps> = ({
@@ -102,7 +103,8 @@ const Bookings: React.FC<BookingsProps> = ({
   onDeleteBooking,
   onGeneratePDF,
   onDuplicateBooking,
-  onCreateReturnBooking
+  onCreateReturnBooking,
+  requestedView = null
 }) => {
   const [sendingDriverReminderId, setSendingDriverReminderId] = useState<string | null>(null);
   const [sendingCustomerPdfId, setSendingCustomerPdfId] = useState<string | null>(null);
@@ -189,20 +191,25 @@ const Bookings: React.FC<BookingsProps> = ({
 
   useEffect(() => {
     const saved = sessionStorage.getItem(FILTER_KEY);
-    if (!saved) return;
-    try {
-      const parsed = JSON.parse(saved) as { search?: string; quickView?: QuickView; statusFilter?: string; paymentFilter?: string; brandFilter?: 'all' | 'spires_taxis' | 'spires_international' };
-      if (parsed.search) setSearch(parsed.search);
-      if (parsed.quickView) setQuickView(parsed.quickView);
-      if (parsed.statusFilter) setStatusFilter(parsed.statusFilter);
-      if (parsed.paymentFilter) setPaymentFilter(parsed.paymentFilter);
-      if (parsed.brandFilter) setBrandFilter(parsed.brandFilter);
-    } catch {
-      sessionStorage.removeItem(FILTER_KEY);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved) as { search?: string; quickView?: QuickView; statusFilter?: string; paymentFilter?: string; brandFilter?: 'all' | 'spires_taxis' | 'spires_international' };
+        if (parsed.search) setSearch(parsed.search);
+        if (parsed.quickView) setQuickView(parsed.quickView);
+        if (parsed.statusFilter) setStatusFilter(parsed.statusFilter);
+        if (parsed.paymentFilter) setPaymentFilter(parsed.paymentFilter);
+        if (parsed.brandFilter) setBrandFilter(parsed.brandFilter);
+      } catch {
+        sessionStorage.removeItem(FILTER_KEY);
+      }
     }
     const y = Number(sessionStorage.getItem(SCROLL_KEY) || 0);
     if (y) window.setTimeout(() => window.scrollTo(0, y), 0);
   }, []);
+
+  useEffect(() => {
+    if (requestedView) setQuickView(requestedView);
+  }, [requestedView]);
 
   useEffect(() => {
     sessionStorage.setItem(FILTER_KEY, JSON.stringify({ search, quickView, statusFilter, paymentFilter, brandFilter }));
@@ -259,6 +266,14 @@ const Bookings: React.FC<BookingsProps> = ({
         if (quickView === 'upcoming') return isPendingIncomingRequest(booking) || legsForQuickView(booking, 'upcoming', now).length > 0;
         if (quickView === 'past') return day !== '' && day < today;
         if (quickView === 'unassigned') return legsForQuickView(booking, 'unassigned', now).length > 0;
+        if (quickView === 'week' || quickView === 'month') {
+          const end = shiftLondonDay(today, quickView === 'week' ? 6 : 29);
+          return journeyLegs(booking, now).some((leg) => {
+            const day = londonDay(leg.pickupAt);
+            return Boolean(day) && day >= today && day <= end && leg.status !== 'cancelled' && leg.status !== 'completed';
+          });
+        }
+        if (quickView === 'awaiting_confirmation') return booking.status === 'awaiting_customer_confirmation';
         if (quickView === 'awaiting_payment') {
           return booking.paymentStatus === 'pending' || booking.paymentStatus === 'partial' || booking.quoteAcceptanceSubstatus === 'awaiting_payment';
         }
@@ -284,14 +299,20 @@ const Bookings: React.FC<BookingsProps> = ({
 
   const shownRows = useMemo(() => {
     const now = new Date();
-    const expand = quickView === 'today' || quickView === 'tomorrow' || quickView === 'upcoming' || quickView === 'unassigned';
+    const expand = quickView === 'today' || quickView === 'tomorrow' || quickView === 'upcoming' || quickView === 'unassigned' || quickView === 'week' || quickView === 'month';
     const rows: { booking: Booking; leg: JourneyLeg | null }[] = [];
     for (const booking of sortedBookings) {
       if (!expand) {
         rows.push({ booking, leg: null });
         continue;
       }
-      const matches = legsForQuickView(booking, quickView, now);
+      const matches = quickView === 'week' || quickView === 'month'
+        ? journeyLegs(booking, now).filter((leg) => {
+            const day = londonDay(leg.pickupAt);
+            const end = shiftLondonDay(londonDay(now), quickView === 'week' ? 6 : 29);
+            return Boolean(day) && day >= londonDay(now) && day <= end && leg.status !== 'cancelled' && leg.status !== 'completed';
+          })
+        : legsForQuickView(booking, quickView as 'today' | 'tomorrow' | 'upcoming' | 'unassigned', now);
       if (matches.length === 0 && quickView === 'upcoming' && isPendingIncomingRequest(booking)) {
         rows.push({ booking, leg: journeyLegs(booking, now)[0] || null });
         continue;
@@ -666,7 +687,10 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
     { id: 'today', label: 'Today' },
     { id: 'tomorrow', label: 'Tomorrow' },
     { id: 'past', label: 'Past' },
+    { id: 'week', label: 'Next 7 days' },
+    { id: 'month', label: 'Next 30 days' },
     { id: 'unassigned', label: 'Unassigned' },
+    { id: 'awaiting_confirmation', label: 'Awaiting confirmation' },
     { id: 'awaiting_payment', label: 'Awaiting payment' },
     { id: 'all', label: 'All bookings' },
   ];

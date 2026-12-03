@@ -2312,6 +2312,51 @@ header.admin-header,
 .comms-list { display: flex; flex-direction: column; gap: 0.4rem; }
 .comms-preview { width: 100%; height: 420px; border: 1px solid #e4e9ef; background: #fff; }
 
+.ops-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.55rem; }
+.ops-card { display: grid; gap: 0.15rem; text-align: left; background: #fff; border: 1px solid #e4e9ef; border-top: 3px solid #b8956a; border-radius: 10px; padding: 0.65rem 0.75rem; cursor: pointer; color: #5c6b7a; font-size: 0.75rem; font-weight: 700; }
+.ops-card strong { color: #002147; font-size: 1.35rem; line-height: 1.1; }
+.ops-card:hover { border-color: #b8956a; }
+.ops-jobs, .ops-reminders { background: #fff; border: 1px solid #e4e9ef; border-radius: 12px; }
+.ops-jobs__head, .ops-reminders { display: flex; justify-content: space-between; gap: 0.75rem; align-items: flex-start; padding: 0.8rem 0.9rem; }
+.ops-jobs__head h3 { margin: 0; color: #002147; font-size: 1.05rem; }
+.ops-jobs__head p, .ops-empty, .ops-attention p { margin: 0.2rem 0 0; color: #5c6b7a; font-size: 0.8rem; }
+.ops-filters, .ops-actions, .ops-allocate, .ops-toolbar { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.ops-filters button, .ops-link { background: #fff; border: 1px solid #d5dde6; color: #002147; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+.ops-filters button.is-active { background: #002147; color: #fff; border-color: #002147; }
+.ops-toolbar { margin: 0 0.9rem 0.7rem; padding: 0.45rem 0.55rem; background: #f7f4ee; border-radius: 8px; font-size: 0.8rem; }
+.ops-table-wrap { overflow-x: auto; }
+.ops-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.ops-table th { text-align: left; font-size: 0.7rem; letter-spacing: 0.04em; text-transform: uppercase; color: #5c6b7a; padding: 0.4rem 0.55rem; border-bottom: 1px solid #e4e9ef; white-space: nowrap; }
+.ops-table td { padding: 0.5rem 0.55rem; border-bottom: 1px solid #e6ebf0; vertical-align: top; }
+.ops-day td { background: #f4f7fb; color: #002147; font-weight: 700; padding: 0.4rem 0.55rem; }
+.ops-row--soon { background: #fff8ef; }
+.ops-time, .ops-name { font-weight: 700; color: #102033; }
+.ops-muted { color: #5c6b7a; font-size: 0.75rem; }
+.ops-urgent { color: #991b1b; font-size: 0.75rem; font-weight: 700; margin: 0.15rem 0; }
+.ops-route { background: none; border: 0; padding: 0; color: #102033; text-align: left; cursor: pointer; font: inherit; }
+.ops-pill { display: inline-flex; border-radius: 999px; padding: 0.12rem 0.45rem; font-size: 0.72rem; font-weight: 700; text-transform: capitalize; }
+.ops-pill--ok { background: #e8f6ee; color: #166534; }
+.ops-pill--wait { background: #fbf3e4; color: #92400e; }
+.ops-pill--urgent { background: #fdecec; color: #991b1b; }
+.ops-allocate select, .ops-toolbar select { max-width: 11rem; font: inherit; font-size: 0.78rem; padding: 0.25rem 0.35rem; border: 1px solid #d5dde6; border-radius: 6px; background: #fff; }
+.ops-actions .btn, .ops-allocate .btn, .ops-toolbar .btn { padding: 0.28rem 0.55rem; font-size: 0.75rem; }
+.ops-attention { padding: 0.75rem 0.9rem 0.9rem; border-top: 1px solid #e4e9ef; }
+.ops-attention summary { cursor: pointer; color: #002147; font-weight: 700; }
+.ops-attention ul { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.55rem; }
+.ops-attention li { display: flex; justify-content: space-between; gap: 0.75rem; align-items: flex-start; padding-top: 0.45rem; border-top: 1px solid #e6ebf0; }
+.ops-reminders { margin-top: 0.75rem; }
+@media (max-width: 1100px) { .ops-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 800px) {
+  .ops-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ops-jobs__head { flex-direction: column; }
+  .ops-table thead { display: none; }
+  .ops-table, .ops-table tbody, .ops-table tr, .ops-table td { display: block; width: 100%; }
+  .ops-table td { border-bottom: 0; padding: 0.15rem 0.7rem; }
+  .ops-table tr { border-bottom: 1px solid #e4e9ef; padding: 0.4rem 0; }
+  .ops-day td { padding: 0.45rem 0.7rem; }
+  .ops-attention li { flex-direction: column; }
+}
+
 @media (max-width: 900px) {
   .booking-drawer .modal-content { max-width: none; width: 100%; }
   .advertising-results__header { flex-direction: column; }

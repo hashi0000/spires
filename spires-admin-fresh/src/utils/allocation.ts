@@ -1,3 +1,6 @@
+import type { Booking } from "../types/types";
+import { hasTimedReturn, journeyLegs, readLegStatus } from "./journeyLegs";
+
 export type FleetVehicle = {
   id?: string;
   registration?: string;
@@ -73,4 +76,86 @@ export function suggestVehicleForDriver(input: {
     };
   }
   return { vehicleId: preferred.id, notice: "", requireManual: false };
+}
+
+export const ALLOCATION_WINDOW_MS = 90 * 60 * 1000;
+
+export function allocationConflict(
+  booking: Booking,
+  leg: "outbound" | "return" | "booking",
+  driverId: string,
+  vehicleId: string,
+  others: Booking[]
+): string {
+  const when = leg === "return" ? booking.returnPickupTime || booking.returnDateTime : booking.pickupTime || booking.dateTime;
+  const at = new Date(when || "").getTime();
+  if (!Number.isFinite(at)) return "";
+  for (const other of others) {
+    if (!other.id || other.id === booking.id || other.status === "cancelled") continue;
+    for (const point of journeyLegs(other)) {
+      if (!point.pickupAt || point.status === "cancelled" || point.status === "completed") continue;
+      if (Math.abs(point.pickupAt.getTime() - at) > ALLOCATION_WINDOW_MS) continue;
+      if (driverId && point.driverId === driverId) return "That driver is already allocated to another journey within 90 minutes.";
+      if (vehicleId && point.vehicleId === vehicleId) return "That vehicle is already allocated to another journey within 90 minutes.";
+    }
+  }
+  return "";
+}
+
+function preservedLegStatus(explicit: unknown, hasDriver: boolean, overall: string): string {
+  const current = readLegStatus(explicit);
+  if (current === "completed" || current === "cancelled" || current === "needs_review") return current;
+  if (hasDriver) return "allocated";
+  if (current && current !== "allocated") return current;
+  if (overall === "awaiting_customer_confirmation" || overall === "pending") return overall;
+  return "confirmed";
+}
+
+export function allocationFields(leg: "outbound" | "return" | "booking", driverId: string, vehicleId: string): Record<string, string> {
+  const fields: Record<string, string> = {};
+  if (leg === "return") {
+    fields.returnDriverId = driverId;
+    fields.returnVehicleId = vehicleId;
+  } else {
+    fields.driverId = driverId;
+    fields.vehicleId = vehicleId;
+  }
+  return fields;
+}
+
+/** Driver and vehicle for one leg. Fare, deposit, payment and earnings are not included. */
+export function allocationUpdate(
+  stored: Booking,
+  leg: "outbound" | "return" | "booking",
+  driverId: string,
+  vehicleId: string
+): Record<string, string> {
+  const target: "outbound" | "return" = leg === "return" ? "return" : "outbound";
+  const fields = allocationFields(target, driverId, vehicleId);
+  if (stored.status === "cancelled" || stored.status === "completed") return fields;
+  if (!hasTimedReturn(stored)) {
+    const status = driverId ? "allocated" : stored.status === "allocated" ? "confirmed" : stored.status;
+    return { ...fields, status, adminStatus: status, outboundStatus: driverId ? "allocated" : preservedLegStatus(stored.outboundStatus, false, stored.status) };
+  }
+  const outboundDriver = target === "outbound" ? driverId : String(stored.driverId || "");
+  const returnDriver = target === "return" ? driverId : String(stored.returnDriverId || "");
+  const outboundStatus = preservedLegStatus(stored.outboundStatus, Boolean(outboundDriver), stored.status);
+  const returnStatus = preservedLegStatus(stored.returnStatus, Boolean(returnDriver), stored.status);
+  const status = outboundDriver || returnDriver ? "allocated" : stored.status === "allocated" ? "confirmed" : stored.status;
+  return { ...fields, outboundStatus, returnStatus, status, adminStatus: status };
+}
+
+export function pairedAllocationUpdate(
+  stored: Booking,
+  driverId: string,
+  vehicleId: string,
+  overwriteReturn: boolean
+): { ok: true; fields: Record<string, string> } | { ok: false; error: string } {
+  const existing = String(stored.returnDriverId || "");
+  if (existing && existing !== driverId && !overwriteReturn) {
+    return { ok: false, error: "The return already has a driver. Confirm before replacing that allocation." };
+  }
+  const outbound = allocationUpdate(stored, "outbound", driverId, vehicleId);
+  const both = allocationUpdate({ ...stored, ...outbound } as Booking, "return", driverId, vehicleId);
+  return { ok: true, fields: { ...outbound, ...both } };
 }

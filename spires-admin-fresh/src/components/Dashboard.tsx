@@ -1,13 +1,9 @@
 // Dashboard.tsx - Put this in a separate file
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users, Car, FileText, Calendar, Bell, Clock } from 'lucide-react';
-import { Booking } from '../types/types';
-import {
-  formatPickupDisplay,
-  formatTimeUntil,
-  getUpcomingBookings,
-  returnsToReview
-} from '../utils/bookingSchedule';
+import { Users, Car, FileText, Calendar, Bell } from 'lucide-react';
+import { Booking, Driver, Vehicle } from '../types/types';
+import { dashboardCounts } from '../utils/dashboardJobs';
+import DashboardJobs from './DashboardJobs';
 import {
   bookingPaceChange,
   beforeAdsBookingsPerDay,
@@ -36,6 +32,11 @@ interface DashboardProps {
   onOpenAdvertising?: () => void;
   advertisingStartedOn?: string | null;
   advertisingStartConfirmed?: boolean;
+  drivers?: Driver[];
+  vehicles?: Vehicle[];
+  onOpenBooking?: (booking: Booking) => void;
+  onOpenBookings?: (view: 'today' | 'tomorrow' | 'week' | 'month' | 'unassigned' | 'awaiting_confirmation') => void;
+  actorUid?: string;
 }
 
 const FUEL_API = 'https://www.spires-taxis.com/api/uk-fuel-prices';
@@ -55,9 +56,6 @@ function formatFuelWeek(value: unknown): string | null {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-const UPCOMING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const UPCOMING_LIST_MAX = 20;
-
 const Dashboard: React.FC<DashboardProps> = ({
   activeDriversCount,
   availableVehiclesCount,
@@ -70,7 +68,12 @@ const Dashboard: React.FC<DashboardProps> = ({
   showMarketingPerformance = false,
   onOpenAdvertising,
   advertisingStartedOn = null,
-  advertisingStartConfirmed = false
+  advertisingStartConfirmed = false,
+  drivers = [],
+  vehicles = [],
+  onOpenBooking = () => undefined,
+  onOpenBookings = () => undefined,
+  actorUid = ''
 }) => {
   const [now, setNow] = useState(() => new Date());
   const [fuelInfo, setFuelInfo] = useState<{ petrol: string; diesel: string; updated: string } | null>(null);
@@ -98,14 +101,7 @@ const Dashboard: React.FC<DashboardProps> = ({
     };
   }, []);
 
-  const upcoming = useMemo(
-    () => getUpcomingBookings(bookings, now, { withinMs: UPCOMING_WINDOW_MS, maxItems: UPCOMING_LIST_MAX }),
-    [bookings, now]
-  );
-  const reviewReturns = useMemo(
-    () => returnsToReview(bookings, now, UPCOMING_WINDOW_MS),
-    [bookings, now]
-  );
+  const counts = useMemo(() => dashboardCounts(bookings, now), [bookings, now]);
 
   const handleDesktopToggle = async (next: boolean) => {
     await onDesktopRemindersChange(next);
@@ -132,67 +128,25 @@ const Dashboard: React.FC<DashboardProps> = ({
         </div>
       )}
       
-      <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
-          <Clock className="h-5 w-5 text-indigo-600 flex-shrink-0" />
-          <div>
-            <h3 className="text-base font-semibold text-gray-900">Upcoming jobs</h3>
-            <p className="text-xs text-gray-500">
-              Each journey in the next 7 days. A return is listed on its own pickup time.
-            </p>
-          </div>
-        </div>
-        {upcoming.length === 0 ? (
-          <p className="text-sm text-gray-600 px-4 py-6">No upcoming jobs in the next week.</p>
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {upcoming.map((item) => {
-              const soon = item.pickupAt.getTime() - now.getTime() <= 24 * 60 * 60 * 1000;
-              const route = [item.pickupLocation, item.destination].map((part) => part.trim()).filter(Boolean).join(' → ');
-              return (
-                <li key={`${item.booking.id || item.booking.bookingNumber}-${item.leg}`} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">
-                      {item.booking.bookingNumber}
-                      {item.showLabel ? <span className="text-gray-500 font-normal"> · {item.label}</span> : null}
-                      <span className="text-gray-500 font-normal"> · {item.booking.hirerName}</span>
-                    </p>
-                    <p className="text-xs text-gray-600 mt-0.5">{route || '—'}</p>
-                    {item.leg === 'return' && !item.driverId ? (
-                      <p className="text-xs text-amber-700 mt-0.5">Driver not confirmed</p>
-                    ) : null}
-                  </div>
-                  <div className="text-left sm:text-right flex-shrink-0">
-                    <p className="text-sm text-gray-900">{formatPickupDisplay(item.pickupAt)}</p>
-                    <p className={`text-xs mt-0.5 ${soon ? 'text-amber-700 font-medium' : 'text-gray-500'}`}>
-                      {formatTimeUntil(item.pickupAt, now)}
-                      {soon ? ' · next 24h' : ''}
-                    </p>
-                    <p className="text-xs text-gray-400 mt-0.5">{item.statusLabel}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {reviewReturns.length > 0 ? (
-          <div className="px-4 py-3 border-t border-gray-100">
-            <h4 className="text-sm font-semibold text-gray-900">Returns to review</h4>
-            <p className="text-xs text-gray-500 mt-1">
-              A completed booking still has a return that was not marked completed. The record was not changed.
-            </p>
-            <ul className="mt-2 divide-y divide-gray-100">
-              {reviewReturns.map((item) => (
-                <li key={`${item.booking.id || item.booking.bookingNumber}-${item.leg}-review`} className="py-2">
-                  <p className="text-sm font-medium text-gray-900">{item.booking.bookingNumber} · Return</p>
-                  <p className="text-xs text-gray-600">{[item.pickupLocation, item.destination].filter(Boolean).join(' → ')}</p>
-                  <p className="text-xs text-gray-500">{formatPickupDisplay(item.pickupAt)} · Needs review</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        <div className="px-4 py-3 bg-gray-50 border-t border-gray-100">
+      <div className="ops-cards">
+        {([
+          ['today', "Today's jobs", counts.today],
+          ['tomorrow', "Tomorrow's jobs", counts.tomorrow],
+          ['week', 'Next 7 days', counts.week],
+          ['unassigned', 'Needs a driver', counts.unassigned],
+          ['awaiting_confirmation', 'Awaiting confirmation', counts.awaiting],
+          ['month', 'Returns to review', counts.review],
+        ] as const).map(([view, label, count]) => (
+          <button key={label} type="button" className="ops-card" onClick={() => view === 'month' ? document.getElementById('ops-attention')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : onOpenBookings(view)}>
+            <span>{label}</span>
+            <strong>{count}</strong>
+          </button>
+        ))}
+      </div>
+
+      <DashboardJobs bookings={bookings} drivers={drivers} vehicles={vehicles} now={now} onOpenBooking={onOpenBooking} actorUid={actorUid} />
+
+      <div className="ops-reminders">
           <label className="flex items-start gap-2 cursor-pointer">
             <input
               type="checkbox"
@@ -207,7 +161,6 @@ const Dashboard: React.FC<DashboardProps> = ({
               A chime also plays for new customer requests while this tab is open.
             </span>
           </label>
-        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
