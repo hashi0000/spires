@@ -23,6 +23,7 @@ import LinkBookings from './components/LinkBookings';
 import Customers from './components/Customers';
 import SchoolInvoices from './components/SchoolInvoices';
 import GeneralInvoices from './components/GeneralInvoices';
+import Finance from './components/Finance';
 import SpiresShareAdmin from './components/SpiresShareAdmin';
 import AdvertisingResults from './components/AdvertisingResults';
 import CustomerCommunications from './components/CustomerCommunications';
@@ -43,6 +44,7 @@ const PAGE_TITLES: Record<string, string> = {
   customers: 'Customers',
   drivers: 'Drivers',
   vehicles: 'Vehicles',
+  finance: 'Finance',
   invoices: 'Invoices',
   'school-invoices': 'School invoices',
   'spires-share': 'Spires Share',
@@ -484,6 +486,9 @@ const App: React.FC = () => {
             }}
           />
         );
+      case 'finance':
+        if (!isAdminEmail(user.email)) return <div>Office admin access is required.</div>;
+        return <Finance bookings={bookingsHook.bookings} drivers={driversHook.drivers} email={user.email} />;
       case 'invoices':
         return <GeneralInvoices bookings={bookingsHook.bookings} />;
       case 'school-invoices':

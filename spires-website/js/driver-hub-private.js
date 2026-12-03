@@ -36,10 +36,19 @@
       "</section>";
   }
 
+  let statements = [];
   function render() {
     const today = londonDay(Date.now());
     const tomorrow = londonDay(Date.now() + 86400000);
     const jobs = rows.flatMap(booking => (booking.assignedLegs || []).map(leg => ({ booking, leg })));
+    if (view === "settlements") {
+      document.getElementById("job-list").innerHTML = statements.length
+        ? statements.map(row => '<article class="job-card"><strong>' + esc(row.reference || row.month) + '</strong><p>' + esc(row.month) + ' · ' + esc(row.status) + '</p><p>Fares ' + money(row.farePence) + ' · Commission ' + money(row.commissionPence) + ' · Cash collected ' + money(row.cashCollectedPence) + '</p><p>Balance ' + money(row.duePence) + ' · Paid ' + money(row.paidPence) + '</p><p>Approved statement. This is not a tax invoice or payslip.</p></article>').join("")
+        : "";
+      document.getElementById("app-empty").hidden = statements.length > 0;
+      document.getElementById("app-empty").textContent = "No approved settlements yet.";
+      return;
+    }
     const filtered = jobs.filter(({ booking, leg }) => {
       const state = status(booking, leg);
       if (view === "completed") return state === "completed";
@@ -242,7 +251,21 @@
     } finally { busy = false; }
   }
 
-  function stop() { clearInterval(timer); active = false; rows = []; version = null; selected = null; for (const [id, value] of hiddenState) { const el = document.getElementById(id); if (el) el.hidden = value; } hiddenState.clear(); const sheet = document.getElementById("sheet"); if (sheet) sheet.hidden = true; document.getElementById("sheet-card")?.replaceChildren(); document.getElementById("job-list")?.replaceChildren(); }
+  async function loadSettlements() {
+    try {
+      const result = (await api.httpsCallable("driverOwnSettlements")({})).data;
+      statements = result.settlements || [];
+      render();
+    } catch (err) {
+      statements = [];
+      const warning = document.getElementById("app-error");
+      warning.hidden = false;
+      warning.textContent = err.message || "Approved settlements are not available yet.";
+      render();
+    }
+  }
+
+  function stop() { clearInterval(timer); active = false; rows = []; version = null; selected = null; statements = []; for (const [id, value] of hiddenState) { const el = document.getElementById(id); if (el) el.hidden = value; } hiddenState.clear(); const sheet = document.getElementById("sheet"); if (sheet) sheet.hidden = true; document.getElementById("sheet-card")?.replaceChildren(); document.getElementById("job-list")?.replaceChildren(); }
   function start(auth, functions) {
     stop(); sessionAuth = auth; api = functions; active = true;
     ["add-job", "driver-filter", "next-job", "push-allow", "push-note", "app-loading"].forEach(id => { const el = document.getElementById(id); if (el) { hiddenState.set(id, el.hidden); el.hidden = true; } });
@@ -250,7 +273,8 @@
       if (!active || !sessionAuth.currentUser) return;
       event.stopImmediatePropagation(); view = button.dataset.view;
       document.querySelectorAll("[data-view]").forEach(item => { item.classList.toggle("is-active", item === button); item.setAttribute("aria-current", item === button ? "page" : "false"); });
-      render();
+      if (view === "settlements") loadSettlements();
+      else render();
     }, true));
     refresh(); timer = setInterval(refresh, 30000);
   }

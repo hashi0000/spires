@@ -184,3 +184,4 @@ export { scheduledAdvertisingSpend, refreshAdvertisingSpend } from "./marketing/
 export { reviewWelcomeEmail } from "./offers/welcomeReview";
 export { manageDriverAccess, unlockDriverJobs } from "./driverAccess";
 export { listDriverTrips, driverTripAction, familyTripAction } from "./driverTrips";
+export { driverOwnSettlements } from "./driverOwnSettlements";

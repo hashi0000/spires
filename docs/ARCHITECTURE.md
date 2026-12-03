@@ -27,3 +27,13 @@ Customer terms, the public terms page, and the office app use version `2026-11-1
 Workflow status prefers `status`, then `adminStatus`, then `customerStatus`. The customer app lists bookings with `uid` equal to the signed-in user.
 
 Approved customer rules: `docs/policies/README.md`. Share product spec: `docs/share/SPEC.md`.
+
+## Company finance
+
+Office Finance is an admin-only screen in the existing office app. Customer invoices and school invoices stay where they are. Completed booking fares and `amountReceivedPence` remain the source for journey value and customer cash. Driver earnings are calculated from those journeys and stay separate from customer payment status.
+
+Company expenses, commission drafts, settlements, driver National Insurance and bank details, and the finance audit live in `companyExpenses`, `commissionPlans`, `financeSettlements`, `driverPrivate`, and `financeAudit`. Rules allow admin read and write and refuse delete. Family devices cannot read them. A driver payment is not an operating expense, so it is not deducted again when estimated profit is commission minus operating expenses.
+
+Commission drafts do not change agreed earnings. An approved settlement stores its own fare, commission and lines. Later booking edits do not rewrite it. Settlement statements are not tax invoices, self-billed invoices or payslips. Formal invoices stay off until the accountant confirms the arrangement. Management totals are provisional until principal or agent treatment is confirmed. The exports are structured records for the accountant. They are not an HMRC or Making Tax Digital submission.
+
+The financial year selector assumes 1 April until a different company year is confirmed. The four known opening records are inserted only by an office action, and only when their document ids are absent. The ICO fee and Amazon furniture stay out of totals until their missing date or amount is confirmed. `driverOwnSettlements` returns approved statements for the signed-in driver only.
