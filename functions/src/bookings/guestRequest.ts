@@ -4,6 +4,7 @@ import { onlineTermsAcceptance } from "../terms/bookingTerms";
 import { placeRecord } from "../locations/placeRecord";
 import { applyStopEnds, hasExtraStops, OPEN_RETURN_NOTICE, readStops, validateStops } from "./journeyStops";
 import { assessExecutiveBooking } from "../quotes/executiveService";
+import { sohoFarmhouseFare } from "../quotes/sohoFare";
 import { cotswoldsRequest } from "../cotswoldsPolicy";
 import { CURRENT_WAITING_VERSION } from "../airportWaitingPolicy";
 
@@ -434,6 +435,16 @@ export function prepareGuestBooking(
     customerStatus: "pending",
     adminStatus: "pending",
     ...executiveFields,
+    ...(() => {
+      const soho = sohoFarmhouseFare({
+        pickup: ends.pickup,
+        destination: ends.destination,
+        vehicleType,
+        bookingType,
+        stops,
+      });
+      return soho && soho.amount != null ? { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind } : {};
+    })(),
     ...hire.fields,
     depositRequired: false,
     depositStatus: "not_required",

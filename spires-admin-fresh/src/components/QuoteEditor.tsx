@@ -219,7 +219,7 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       ) : null}
       <details className="quote-section">
         <summary>Fare guidance</summary>
-        <p className="text-xs text-gray-600">Published airport prices are for Oxford only. Quote Abingdon, Kidlington, Witney, Bicester, Didcot and other towns separately. Do not change a fare that has already been agreed.</p>
+        <p className="text-xs text-gray-600">Published airport prices are for Oxford only. Quote Abingdon, Kidlington, Witney, Bicester, Didcot and other towns separately. Do not change a fare that has already been agreed.{booking?.sohoSuggestedFarePounds ? ` Soho Farmhouse suggestion £${Number(booking.sohoSuggestedFarePounds).toFixed(0)}. It does not replace an agreed fare.` : ""}</p>
       </details>
       {isBankTransferMethod(form.paymentMethod) && summary.label !== "Paid" ? (
         <p className="text-xs text-gray-600 mt-2">{SPIRES_BANK_DETAILS.accountName}. Sort code {SPIRES_BANK_DETAILS.sortCode}. Account {SPIRES_BANK_DETAILS.accountNumber}. The booking number is the reference.</p>

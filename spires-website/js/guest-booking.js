@@ -134,7 +134,11 @@
   var returnDate = document.getElementById("return-date");
   if (dateField) dateField.min = today();
   if (returnDate) returnDate.min = today();
-  if (journey) journey.addEventListener("change", function () { toggleJourney(); toggleAirport(); });
+  if (journey) journey.addEventListener("change", function () { toggleJourney(); toggleAirport(); showSohoFare(); });
+  ["pickup", "destination"].forEach(function (id) {
+    var field = document.getElementById(id);
+    if (field) field.addEventListener("change", showSohoFare);
+  });
   if (airport) airport.addEventListener("change", toggleAirport);
   if (returnAirport) returnAirport.addEventListener("change", toggleAirport);
   ["collectionLocationKind", "collectionArrangement", "returnCollectionLocationKind", "returnCollectionArrangement"].forEach(function (name) {
@@ -183,6 +187,41 @@
     if (params.get("terminal") && form.elements.terminal && !form.elements.terminal.value) {
       form.elements.terminal.value = params.get("terminal");
     }
+    if (params.get("bookingType") === "return" && journey && journey.value !== "return") {
+      journey.value = "return";
+      if (typeof toggleJourney === "function") toggleJourney();
+    }
+    if ((params.get("returnAirportCollection") === "1" || params.get("returnAirportCollection") === "yes") && returnAirport && !returnAirport.checked) {
+      returnAirport.checked = true;
+    }
+    showSohoFare();
+  }
+  function showSohoFare() {
+    if (!window.SPIRES_sohoFare) return;
+    var pickupField = document.getElementById("pickup");
+    var destinationField = document.getElementById("destination");
+    var fare = window.SPIRES_sohoFare({
+      pickup: pickupField && pickupField.value,
+      destination: destinationField && destinationField.value,
+      vehicle: selectedVehicle(),
+      bookingType: journey && journey.value,
+    });
+    var slot = document.getElementById("soho-fare-note");
+    if (!slot) {
+      slot = document.createElement("p");
+      slot.id = "soho-fare-note";
+      slot.className = "form-help";
+      var submit = document.getElementById("booking-submit");
+      if (submit && submit.parentNode) submit.parentNode.insertBefore(slot, submit);
+    }
+    if (!fare || fare.amount == null) {
+      slot.hidden = true;
+      return;
+    }
+    slot.hidden = false;
+    slot.textContent = fare.kind === "return"
+      ? "Soho Farmhouse return total £" + fare.amount + ". This is the price for both journeys, not two one way fares."
+      : "Soho Farmhouse one way fare £" + fare.amount + ". The same price applies in either direction.";
   }
   function applyRequestedVehicle() {
     var allowed = { executive: true, "8_seater": true, standard: true };
@@ -191,6 +230,7 @@
     if (!input || input.closest("[hidden]") || input.checked) return;
     input.checked = true;
     syncPassengers();
+    showSohoFare();
     if (requestedVehicle === "executive" && window.SpiresMeasurement && window.SpiresMeasurement.engagement) {
       window.SpiresMeasurement.engagement("executive_option_selected", { service_type: "executive", airport: "heathrow" });
     }

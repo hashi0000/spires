@@ -751,6 +751,60 @@
     }
   }
 
+  var SOHO_FARES = {
+    label: "Oxford City Centre (including Railway Station)",
+    note: "Oxford fares apply to city centre pickups and drop-offs, including Oxford Railway Station. For other areas of Oxford and surrounding villages, please contact us for a personalised quote.",
+    oxford: { name: "Oxford City Centre (including Railway Station)", standard: { oneWay: 55, return: null }, eight: { oneWay: 75, return: null } },
+    heathrow: { name: "Heathrow", standard: { oneWay: 150, return: 290 }, eight: { oneWay: 190, return: 370 } },
+    gatwick: { name: "Gatwick", standard: { oneWay: 205, return: 400 }, eight: { oneWay: 250, return: 485 } },
+    luton: { name: "Luton", standard: { oneWay: 150, return: 290 }, eight: { oneWay: 190, return: 370 } },
+    stansted: { name: "Stansted", standard: { oneWay: 200, return: 390 }, eight: { oneWay: 245, return: 475 } },
+    birmingham: { name: "Birmingham", standard: { oneWay: 135, return: 260 }, eight: { oneWay: 170, return: 330 } },
+    bristol: { name: "Bristol", standard: { oneWay: 180, return: 350 }, eight: { oneWay: 220, return: 425 } },
+    londonCity: { name: "London City", standard: { oneWay: 210, return: 410 }, eight: { oneWay: 260, return: 505 } },
+  };
+
+  function sohoVehicle(value) {
+    var key = String(value || "").toLowerCase().replace(/[\s-]+/g, "_");
+    if (key === "8_seater" || key === "eight" || key === "vito" || key === "8seater") return "eight";
+    if (key === "standard" || key === "standard_car" || key === "standardcar") return "standard";
+    return "";
+  }
+
+  function sohoPlace(value) {
+    var text = String(value || "");
+    if (/\bsoho farmhouse\b/i.test(text)) return "soho";
+    if (/\boxford (city centre|railway station|rail station|station)\b/i.test(text)) return "oxford";
+    if (/\b(heathrow|lhr)\b/i.test(text)) return "heathrow";
+    if (/\b(gatwick|lgw)\b/i.test(text)) return "gatwick";
+    if (/\b(stansted|stn)\b/i.test(text)) return "stansted";
+    if (/\bluton airport\b|\bltn\b/i.test(text)) return "luton";
+    if (/\bbirmingham airport\b|\bbhx\b/i.test(text)) return "birmingham";
+    if (/\bbristol airport\b|\bbrs\b/i.test(text)) return "bristol";
+    if (/\blondon city airport\b|\blcy\b/i.test(text)) return "londonCity";
+    return "";
+  }
+
+  function sohoFarmhouseFare(journey) {
+    var stops = (journey && journey.stops) || [];
+    if (stops.length > 2) return null;
+    var from = sohoPlace(journey && journey.pickup);
+    var to = sohoPlace(journey && journey.destination);
+    var vehicle = sohoVehicle(journey && (journey.vehicle || journey.vehicleType));
+    if (!from || !to || from === to || (from !== "soho" && to !== "soho")) return null;
+    var other = from === "soho" ? to : from;
+    var row = SOHO_FARES[other];
+    if (!row || !vehicle) return null;
+    var prices = row[vehicle];
+    var wantReturn = Boolean(journey && (journey.bookingType === "return" || journey.returnJourney === true));
+    if (wantReturn) {
+      return prices.return == null ? { route: other, vehicle: vehicle, amount: null, kind: "return_unavailable" } : { route: other, vehicle: vehicle, amount: prices.return, kind: "return" };
+    }
+    return { route: other, vehicle: vehicle, amount: prices.oneWay, kind: "one_way" };
+  }
+
+  window.SPIRES_SOHO_FARES = SOHO_FARES;
+  window.SPIRES_sohoFare = sohoFarmhouseFare;
   window.SPIRES_EXECUTIVE_SERVICE_ENABLED = EXECUTIVE_SERVICE_ENABLED;
   window.SPIRES_EXECUTIVE_FARES = EXECUTIVE_FARES;
   window.SPIRES_executiveServiceEnabled = executiveReviewEnabled;

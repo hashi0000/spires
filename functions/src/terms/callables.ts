@@ -18,6 +18,7 @@ import {
 import { placeRecord } from "../locations/placeRecord";
 import { applyStopEnds, hasExtraStops, OPEN_RETURN_NOTICE, readStops, validateStops } from "../bookings/journeyStops";
 import { assessExecutiveBooking, isExecutiveVehicle } from "../quotes/executiveService";
+import { sohoFarmhouseFare } from "../quotes/sohoFare";
 
 const db = () => admin.firestore();
 
@@ -171,6 +172,10 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     adminStatus: "pending",
     revision: 1,
     ...(executive && executive.ok ? executive.fields : {}),
+    ...(() => {
+      const soho = sohoFarmhouseFare({ pickup: ends.pickup, destination: ends.destination, vehicleType, bookingType, stops });
+      return soho && soho.amount != null ? { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind } : {};
+    })(),
     ...hire.fields,
     ...collection.fields,
     termsAccepted: true,

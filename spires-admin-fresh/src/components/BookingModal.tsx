@@ -21,6 +21,7 @@ import { airportCollectionNotes, vehicleClassRequiredMessage } from '../utils/bo
 import { paymentSummary } from '../utils/farePayment';
 import { getExpiryStatus } from '../utils/driverExpiry';
 import { generateSpiresBookingNumber } from '../utils/bookingNumber';
+import { sohoFarmhouseFare } from '../utils/sohoFare';
 import { toDatetimeLocalValue, fromDatetimeLocalValue } from '../utils/bookingDateTime';
 import {
   combineLocalDateTime,
@@ -1590,6 +1591,15 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       <p>Executive Heathrow fares are per vehicle, either direction. Oxford £150 one way or £290 return. Abingdon £165 or £320. Didcot, Bicester and Witney £170 or £330. Other areas are an individual fixed quote. Other airports are not available. The fare stays a proposal until availability is accepted. Do not change a fare that has already been agreed.</p>
                     ) : (
                       <p>Published airport prices are for Oxford only. Quote Abingdon, Kidlington, Witney, Bicester, Didcot and other towns separately. Do not change a fare that has already been agreed.</p>
+                      {(() => {
+                        const suggested = sohoFarmhouseFare({
+                          pickup: formData.pickupLocation,
+                          destination: formData.destination,
+                          vehicleType: formData.vehicleType,
+                          bookingType: formData.bookingType,
+                        });
+                        return suggested == null ? null : <p>Soho Farmhouse published fare £{suggested}. This suggestion does not replace an agreed fare.</p>;
+                      })()}
                     )}
                   </details>
                 </div>
