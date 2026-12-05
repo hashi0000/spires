@@ -2067,7 +2067,7 @@ header.admin-header,
 .booking-table th,
 .booking-table td {
   text-align: left;
-  padding: 0.55rem 0.45rem;
+  padding: 0.32rem 0.4rem;
   border-bottom: 1px solid #e6ebf0;
   vertical-align: top;
   overflow-wrap: break-word;
@@ -2099,11 +2099,20 @@ header.admin-header,
 
 .booking-route-cell { width: auto; }
 .booking-route {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
+.booking-route span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.row-select { max-width: 9.5rem; min-width: 0; font: inherit; font-size: 0.75rem; padding: 0.2rem 0.3rem; border: 1px solid #d5dde6; border-radius: 6px; background: #fff; color: #102033; }
+.booking-flag { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; margin-left: 0.3rem; border-radius: 999px; background: #991b1b; color: #fff; font-size: 0.7rem; font-weight: 700; cursor: help; }
+.booking-ads { border: 1px solid #b8956a; background: #faf8f4; color: #002147; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; padding: 0.05rem 0.4rem; cursor: pointer; }
+.ops-pop { position: fixed; z-index: 80; width: min(18rem, calc(100vw - 1rem)); display: grid; gap: 0.45rem; padding: 0.75rem; border: 1px solid #d5dde6; border-radius: 10px; background: #fff; box-shadow: 0 12px 32px rgba(0, 33, 71, 0.16); }
+.ops-icon-btn { font-size: 1rem; line-height: 1; font-weight: 700; }
+.booking-table td.booking-money, .booking-table td.booking-fare { overflow: visible; white-space: nowrap; }
 .booking-route.is-open { white-space: normal; }
 .booking-route-toggle {
   border: 0;
@@ -2195,7 +2204,7 @@ header.admin-header,
 .ops-choice { display: grid; gap: 0.4rem; }
 .ops-choice button { text-align: left; border: 1px solid #d5dde6; background: #fff; border-radius: 8px; padding: 0.45rem 0.6rem; font: inherit; cursor: pointer; }
 .ops-choice button.is-selected { border-color: #b8956a; background: #faf8f4; color: #002147; font-weight: 700; }
-.booking-table tbody tr { height: 88px; }
+.booking-table tbody tr { height: auto; }
 .booking-table td:nth-child(4) { max-width: 18rem; }
 .quote-money-summary { background: #fff; border: 1px solid #dce4ed; }
 .quote-money-summary strong { color: #002147; font-variant-numeric: tabular-nums; }
@@ -2442,9 +2451,9 @@ header.admin-header,
 .booking-table th:nth-child(1),.booking-table td:nth-child(1){width:2.4rem}
 .booking-table th:nth-child(2),.booking-table td:nth-child(2){width:7.2rem}
 .booking-table th:nth-child(5),.booking-table td:nth-child(5){width:7rem}
-.booking-table th:nth-child(6),.booking-table td:nth-child(6){width:8.5rem}
-.booking-table th:nth-child(7),.booking-table td:nth-child(7){width:12rem}
-.booking-table th:nth-child(8),.booking-table td:nth-child(8){width:13.5rem;overflow:visible}
+.booking-table th:nth-child(6),.booking-table td:nth-child(6){width:11.5rem;overflow:visible;text-overflow:clip}
+.booking-table th:nth-child(7),.booking-table td:nth-child(7){width:9.5rem}
+.booking-table th:nth-child(8),.booking-table td:nth-child(8){width:16.5rem;overflow:visible}
 .booking-driver-cell{display:flex;align-items:center;gap:.35rem}
 .booking-next{white-space:nowrap}
 .booking-table .btn{font-size:.75rem;padding:.35rem .5rem;min-width:0}

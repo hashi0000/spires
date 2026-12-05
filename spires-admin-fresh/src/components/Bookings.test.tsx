@@ -69,7 +69,7 @@ test('shows the deposit balance and gives an accepted quote a payment action', (
   fireEvent.click(screen.getByRole('button', { name: 'All bookings' }));
   expect(screen.getByText('Received £12.50 · Remaining £30.00')).toBeTruthy();
   expect(screen.getAllByText('Awaiting payment').length).toBeGreaterThan(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Record deposit or payment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open booking for Test Customer' }));
   expect(callbacks.onEditBooking).toHaveBeenCalledWith(row);
   expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
 });
@@ -113,17 +113,13 @@ test('records a payment and a return driver without opening the booking, and kee
   render(<Bookings bookings={[row]} drivers={[{ id: 'd1', name: 'Sam', licenseNumber: '', phoneNumber: '', email: '', active: true, licenseExpiry: '' }]} vehicles={[{ id: 'v1', registration: 'AB12 CDE', make: '', model: '', year: '', color: '', available: true }]} {...callbacks} />);
   jest.useRealTimers();
   expect(screen.getByText(/London Heathrow Terminal 2/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Actions for SP1' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Record payment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment for SP1' }));
   fireEvent.change(screen.getAllByLabelText('Amount received for SP1')[0], { target: { value: '20.00' } });
   fireEvent.click(screen.getAllByRole('button', { name: 'Record this payment' })[0]);
   expect(await screen.findByText(/saved in another session/)).toBeTruthy();
   expect(screen.getAllByLabelText('Amount received for SP1')[0]).toHaveValue('20.00');
   expect(callbacks.onEditBooking).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Actions for SP1' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Allocate driver' }));
   fireEvent.change(screen.getByLabelText('Return driver for SP1'), { target: { value: 'd1' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save return driver' }));
   expect(await screen.findByText('Return driver and vehicle saved.')).toBeTruthy();
   expect(commitQuickAllocation).toHaveBeenCalled();
   expect(screen.getAllByLabelText('Return driver for SP1')[0]).toHaveValue('d1');
@@ -155,7 +151,8 @@ test('shows one future return when the outbound is already completed', () => {
   try {
     render(<Bookings bookings={[row]} drivers={[]} vehicles={[]} {...callbacks} />);
     expect(screen.getAllByText(/SP355017/)).toHaveLength(1);
-    expect(screen.getByText(/Return: London Heathrow Terminal 2 → 10 Beech Crescent OX5 1DN/)).toBeTruthy();
+    expect(screen.getByText(/Return: London Heathrow Terminal 2/)).toBeTruthy();
+    expect(screen.getByText(/→ 10 Beech Crescent OX5 1DN/)).toBeTruthy();
     expect(screen.getByText('Needs review')).toBeTruthy();
     expect(screen.getByText('Driver not confirmed')).toBeTruthy();
     expect(screen.getAllByText('Booking total £180.00').length).toBeGreaterThan(0);

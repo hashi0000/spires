@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Download, Mail, MoreHorizontal, Send, Trash2, UserPlus, Wallet, ArrowLeftRight, Pencil } from "lucide-react";
+import { Copy, Download, Mail, Send, Trash2, ArrowLeftRight } from "lucide-react";
 import type { Booking, Driver, Vehicle } from "../types/types";
 import { db, functions } from "../utils/firebase";
 import { bookingMoney } from "../utils/bookingMoney";
@@ -46,7 +46,7 @@ export function BookingRowMenu({
   busyRemind: boolean;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [panel, setPanel] = useState<"" | "allocate" | "pay">("");
+  const [panel, setPanel] = useState<"" | "pay">("");
   const storedDriver = leg === "return" ? booking.returnDriverId || "" : booking.driverId || "";
   const storedVehicle = leg === "return" ? booking.returnVehicleId || "" : booking.vehicleId || "";
   const [driverId, setDriverId] = useState(storedDriver);
@@ -56,8 +56,6 @@ export function BookingRowMenu({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const money = bookingMoney(booking);
-  const assigned = drivers.find((driver) => driver.id === storedDriver);
-  const assignedVehicle = vehicles.find((vehicle) => vehicle.id === storedVehicle);
   const selectedDriver = drivers.find((driver) => driver.id === driverId);
   const vehicleChoices = [selectedDriver?.defaultVehicleId, selectedDriver?.secondaryVehicleId]
     .filter((id, index, all): id is string => Boolean(id) && all.indexOf(id) === index)
@@ -75,20 +73,40 @@ export function BookingRowMenu({
     };
   }, [menu]);
 
-  const openAllocate = () => {
-    setDriverId(storedDriver);
-    setVehicleId(storedVehicle);
-    setMessage("");
-    setMenu(null);
-    setPanel("allocate");
-  };
-
   const openPay = () => {
     setAmount(money.outstandingPence > 0 ? poundsFromPence(money.outstandingPence) : "");
     setMethod(booking.paymentMethod || "cash");
     setMessage("");
     setMenu(null);
     setPanel("pay");
+  };
+
+  const persist = async (nextDriver: string, nextVehicle: string) => {
+    const person = drivers.find((driver) => driver.id === nextDriver);
+    const hasTwo = Boolean(person?.defaultVehicleId && person?.secondaryVehicleId && person.secondaryVehicleId !== person.defaultVehicleId);
+    if (nextDriver && !nextVehicle && hasTwo) {
+      setMessage("Choose which vehicle for this journey.");
+      return;
+    }
+    const chosen = vehicles.find((vehicle) => vehicle.id === nextVehicle);
+    const fit = vehicleSuitability(chosen, booking.vehicleType, (booking as { passengers?: number }).passengers);
+    if (fit.block) {
+      setMessage(fit.warning);
+      return;
+    }
+    const target = leg === "booking" ? "outbound" : leg;
+    const overlap = allocationConflict(booking, target, nextDriver, nextVehicle, bookings);
+    if (overlap && !window.confirm(`${overlap}\n\nAllocate anyway if the driver can make this pickup?`)) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await commitQuickAllocation(db, booking, leg, nextDriver, nextVehicle, bookings, { acknowledgeOverlap: Boolean(overlap) });
+      setMessage(leg === "return" ? "Return driver and vehicle saved." : "Allocation saved.");
+    } catch (error) {
+      setMessage(getCallableErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const chooseDriver = (next: string) => {
@@ -105,32 +123,8 @@ export function BookingRowMenu({
     setDriverId(next);
     setVehicleId(suggestion.vehicleId);
     setMessage(suggestion.notice);
-  };
-
-  const saveDriver = async () => {
-    if (driverId && !vehicleId && vehicleChoices.length === 2) {
-      setMessage("Choose which vehicle for this journey.");
-      return;
-    }
-    const chosen = vehicles.find((vehicle) => vehicle.id === vehicleId);
-    const fit = vehicleSuitability(chosen, booking.vehicleType, (booking as { passengers?: number }).passengers);
-    if (fit.block) {
-      setMessage(fit.warning);
-      return;
-    }
-    const target = leg === "booking" ? "outbound" : leg;
-    const overlap = allocationConflict(booking, target, driverId, vehicleId, bookings);
-    if (overlap && !window.confirm(`${overlap}\n\nAllocate anyway if the driver can make this pickup?`)) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      await commitQuickAllocation(db, booking, leg, driverId, vehicleId, bookings, { acknowledgeOverlap: Boolean(overlap) });
-      setMessage(leg === "return" ? "Return driver and vehicle saved." : "Allocation saved.");
-    } catch (error) {
-      setMessage(getCallableErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
+    if (suggestion.requireManual && suggestion.notice.includes("two vehicles")) return;
+    void persist(next, suggestion.vehicleId);
   };
 
   const savePayment = async () => {
@@ -151,12 +145,9 @@ export function BookingRowMenu({
   };
 
   const items: { label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }[] = [
-    { label: "Open booking", icon: <Pencil size={15} />, onClick: () => { setMenu(null); onOpen(); } },
-    { label: "Allocate driver", icon: <UserPlus size={15} />, onClick: openAllocate },
-    { label: "Record payment", icon: <Wallet size={15} />, onClick: openPay },
     { label: busyRemind ? "Sending reminder…" : "Driver reminder", icon: <Mail size={15} />, onClick: () => { setMenu(null); onRemind(); }, disabled: busyRemind },
     { label: "Add return", icon: <ArrowLeftRight size={15} />, onClick: () => { setMenu(null); onReturn(); } },
-    { label: "Duplicate", icon: <Copy size={15} />, onClick: () => { setMenu(null); onDuplicate(); } },
+    { label: "Duplicate booking", icon: <Copy size={15} />, onClick: () => { setMenu(null); onDuplicate(); } },
     { label: "Download PDF", icon: <Download size={15} />, onClick: () => { setMenu(null); onPdf(); } },
     { label: busyEmail ? "Sending…" : emailLabel, icon: <Send size={15} />, onClick: () => { setMenu(null); onEmail(); }, disabled: busyEmail },
     { label: "Delete", icon: <Trash2 size={15} />, danger: true, onClick: () => { setMenu(null); onDelete(); } },
@@ -164,18 +155,39 @@ export function BookingRowMenu({
 
   return (
     <>
-      <button
-        type="button"
-        className="ops-icon-btn"
-        aria-label={`Actions for ${booking.bookingNumber}`}
-        aria-haspopup="menu"
-        onClick={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          setMenu({ x: Math.max(8, rect.right - 220), y: rect.bottom + 6 });
-        }}
-      >
-        <MoreHorizontal size={16} />
-      </button>
+      <div className="row-ops">
+        <select className="row-select" aria-label={leg === "return" ? `Return driver for ${booking.bookingNumber}` : `Driver for ${booking.bookingNumber}`} value={driverId} onChange={(event) => chooseDriver(event.target.value)} disabled={busy}>
+          <option value="">Unassigned</option>
+          {drivers.filter((driver) => driver.active && driver.id).map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+        </select>
+        <select className="row-select" aria-label={leg === "return" ? `Return vehicle for ${booking.bookingNumber}` : `Vehicle for ${booking.bookingNumber}`} value={vehicleId} onChange={(event) => { setVehicleId(event.target.value); void persist(driverId, event.target.value); }} disabled={busy}>
+          <option value="">Vehicle</option>
+          {vehicles.filter((vehicle) => vehicle.id).map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>)}
+        </select>
+        {vehicleChoices.length === 2 && !vehicleId ? (
+          <div className="ops-choice">
+            {vehicleChoices.map((vehicle) => (
+              <button key={vehicle.id} type="button" onClick={() => { const id = vehicle.id || ""; setVehicleId(id); void persist(driverId, id); }}>{vehicleOptionLabel(vehicle)}</button>
+            ))}
+          </div>
+        ) : null}
+        <button type="button" className="ops-icon-btn" title="Record payment" aria-label={`Record payment for ${booking.bookingNumber}`} onClick={openPay}>£</button>
+        <button
+          type="button"
+          className="ops-icon-btn"
+          title="More actions"
+          aria-label={`Actions for ${booking.bookingNumber}`}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            const height = 220;
+            const width = 220;
+            const top = rect.bottom + height > window.innerHeight && rect.top > height ? rect.top - height - 6 : rect.bottom + 6;
+            const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
+            setMenu({ x: left, y: top });
+          }}
+        >⋮</button>
+      </div>
       {menu ? createPortal(
         <>
           <button type="button" className="ops-menu-backdrop" aria-label="Close actions" onClick={() => setMenu(null)} />
@@ -190,38 +202,9 @@ export function BookingRowMenu({
         document.body
       ) : null}
       {panel ? createPortal(
-        <div className="ops-modal" role="dialog" aria-modal="true" aria-label={panel === "pay" ? "Record payment" : "Allocate driver"}>
+        <div className="ops-modal" role="dialog" aria-modal="true" aria-label="Record payment">
           <button type="button" className="ops-menu-backdrop" aria-label="Close" onClick={() => setPanel("")} />
           <div className="ops-modal-card">
-            {panel === "allocate" ? (
-              <>
-                <h3>Allocate driver</h3>
-                <p>Now: {assigned?.name || "Unassigned"}{assignedVehicle ? ` · ${vehicleOptionLabel(assignedVehicle)}` : ""}</p>
-                <label>Driver
-                  <select aria-label={leg === "return" ? `Return driver for ${booking.bookingNumber}` : `Driver for ${booking.bookingNumber}`} value={driverId} onChange={(event) => chooseDriver(event.target.value)}>
-                    <option value="">Unassigned</option>
-                    {drivers.filter((driver) => driver.active && driver.id).map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
-                  </select>
-                </label>
-                <label>Vehicle
-                  <select aria-label={leg === "return" ? `Return vehicle for ${booking.bookingNumber}` : `Vehicle for ${booking.bookingNumber}`} value={vehicleId} onChange={(event) => setVehicleId(event.target.value)}>
-                    <option value="">Choose a vehicle</option>
-                    {vehicles.filter((vehicle) => vehicle.id).map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>)}
-                  </select>
-                </label>
-                {vehicleChoices.length === 2 ? (
-                  <div className="ops-choice">
-                    <p>Choose which vehicle for this journey.</p>
-                    {vehicleChoices.map((vehicle) => (
-                      <button key={vehicle.id} type="button" className={vehicleId === vehicle.id ? "is-selected" : ""} onClick={() => { setVehicleId(vehicle.id || ""); setMessage(""); }}>
-                        {vehicleOptionLabel(vehicle)}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void saveDriver()}>{busy ? "Saving…" : leg === "return" ? "Save return driver" : "Save allocation"}</button>
-              </>
-            ) : (
               <>
                 <h3>Record payment</h3>
                 <p>Fare £{poundsFromPence(money.totalPence)} · Received £{poundsFromPence(money.receivedPence)} · Outstanding £{poundsFromPence(money.outstandingPence)}</p>
@@ -235,7 +218,6 @@ export function BookingRowMenu({
                 </label>
                 <button type="button" className="btn btn-primary btn-sm" disabled={busy || !amount.trim()} onClick={() => void savePayment()}>{busy ? "Saving…" : "Record this payment"}</button>
               </>
-            )}
             {message ? <p role="status">{message}</p> : null}
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPanel("")}>Close</button>
           </div>
