@@ -38,6 +38,7 @@ export function JobsSelectionBar({
   const [confirmPay, setConfirmPay] = useState<"paid" | "completed_paid" | "">("");
   const [method, setMethod] = useState("cash");
   const [chargeOpen, setChargeOpen] = useState(false);
+  const [chargeAlsoComplete, setChargeAlsoComplete] = useState(false);
   const [chargeAmounts, setChargeAmounts] = useState<Record<string, string>>({});
   const [chargeDriver, setChargeDriver] = useState("");
   const [chargeMethod, setChargeMethod] = useState("cash");
@@ -135,7 +136,7 @@ export function JobsSelectionBar({
     setBusy(false);
   };
 
-  const openCharges = () => {
+  const openCharges = (alsoComplete: boolean) => {
     const amounts: Record<string, string> = {};
     chargeDrafts.forEach((draft) => {
       amounts[draft.key] = draft.defaultAmount;
@@ -143,6 +144,7 @@ export function JobsSelectionBar({
     setChargeAmounts(amounts);
     setChargeDriver("");
     setChargeMethod(method);
+    setChargeAlsoComplete(alsoComplete);
     setChargeOpen(true);
   };
 
@@ -196,10 +198,14 @@ export function JobsSelectionBar({
             patch: { driverId: chargeDriver, allocatedTime: new Date().toISOString() },
           }]);
           driverSaved.add(bookingId);
-          revisionAfter.set(bookingId, revision + 1);
+          revision += 1;
+          revisionAfter.set(bookingId, revision);
           driverCount += 1;
         }
-        if (paidThisRow || driverSaved.has(bookingId)) succeeded.push(row.key);
+        if (chargeAlsoComplete && row.booking.status !== "completed" && row.booking.status !== "cancelled") {
+          await completeOne({ ...row, booking: { ...row.booking, revision } });
+        }
+        if (paidThisRow || driverSaved.has(bookingId) || chargeAlsoComplete) succeeded.push(row.key);
       } catch (err) {
         if (paidThisRow) succeeded.push(row.key);
         failed.push(`${draft.bookingNumber}: ${getCallableErrorMessage(err)}`);
@@ -228,13 +234,13 @@ export function JobsSelectionBar({
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void runComplete()}>
             Mark completed
           </button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={openCharges}>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => openCharges(false)}>
             Record money charged
           </button>
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setConfirmPay("paid")}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => openCharges(false)}>
             Record as paid
           </button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setConfirmPay("completed_paid")}>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => openCharges(true)}>
             Mark completed and paid
           </button>
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => onSelectedKeysChange([])}>
@@ -245,8 +251,8 @@ export function JobsSelectionBar({
       {chargeOpen ? (
         <div className="jobs-payment-sheet" role="dialog" aria-modal="true" aria-label="Record money charged">
           <div className="jobs-payment-sheet-card jobs-payment-sheet-card--wide">
-            <h3>Record money charged</h3>
-            <p>The amount you enter is stored as money received. A booking total that is already filled in stays as it is. Where the total is blank, the amount you enter becomes the booking total as well. This does not create driver earnings.</p>
+            <h3>{chargeAlsoComplete ? "Mark completed and record the money charged" : "Record money charged"}</h3>
+            <p>A paid flag with no amount is not treated as money received. The booking total is filled in below so you can save it. Change a figure when the amount charged was different. This does not create driver earnings.</p>
             <label>
               Payment method for this save
               <select value={chargeMethod} onChange={(event) => setChargeMethod(event.target.value)} disabled={busy}>

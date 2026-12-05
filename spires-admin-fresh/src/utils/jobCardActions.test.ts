@@ -92,6 +92,14 @@ describe("legacy paid flags", () => {
     expect(draft.defaultAmount).toBe("174.00");
     expect(draft.needsFare).toBe(false);
     expect(draft.alreadyRecorded).toBe(false);
+    const [line] = planBulkPaymentLines([{
+      key: "a|booking",
+      booking: { id: "a", bookingNumber: "SP475879", actualFare: 175, paymentStatus: "paid", amountReceivedPence: 0 },
+      leg: "booking",
+    }]);
+    expect(line.exception).toBeNull();
+    expect(line.skipPayment).toBe(false);
+    expect(line.amountPence).toBe(17500);
   });
 
   test("leaves a recorded amount blank and asks for a figure when the fare is blank", () => {

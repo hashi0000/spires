@@ -28,7 +28,8 @@ export function legPaymentDue(booking: Record<string, unknown>, leg: JobCardLeg)
     return { ok: true, amountPence: 0, outstandingPence, scheduleKnown: true, kind: "account" };
   }
   const paymentStatus = String(booking.paymentStatus || "").toLowerCase();
-  const flaggedWithoutAmount = (paymentStatus === "paid" || paymentStatus === "partial") && !(money.receivedPence > 0);
+  const storedReceived = Math.max(0, Math.round(Number(booking.amountReceivedPence) || 0));
+  const flaggedWithoutAmount = (paymentStatus === "paid" || paymentStatus === "partial") && storedReceived <= 0;
   if (flaggedWithoutAmount && money.totalPence <= 0) {
     return {
       ok: false,
@@ -131,7 +132,9 @@ export function planBulkPaymentLines(
         skipPayment: true,
       };
     }
-    if (due.kind === "paid" || (due.ok && due.amountPence === 0)) {
+    const storedReceived = Math.max(0, Math.round(Number(row.booking.amountReceivedPence) || 0));
+    const paidFlagWithoutAmount = (String(row.booking.paymentStatus || "").toLowerCase() === "paid" || String(row.booking.paymentStatus || "").toLowerCase() === "partial") && storedReceived <= 0 && due.outstandingPence > 0;
+    if (!paidFlagWithoutAmount && (due.kind === "paid" || (due.ok && due.amountPence === 0))) {
       return {
         key: row.key,
         bookingId: String(row.booking.id || ""),
@@ -142,6 +145,19 @@ export function planBulkPaymentLines(
         outstandingPence: 0,
         exception: "Already paid",
         skipPayment: true,
+      };
+    }
+    if (paidFlagWithoutAmount) {
+      return {
+        key: row.key,
+        bookingId: String(row.booking.id || ""),
+        bookingNumber,
+        leg: row.leg,
+        label: `${bookingNumber} · ${legLabel}`,
+        amountPence: due.outstandingPence,
+        outstandingPence: due.outstandingPence,
+        exception: null,
+        skipPayment: false,
       };
     }
     if (!due.ok) {
