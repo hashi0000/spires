@@ -90,6 +90,7 @@ describe("legacy paid flags", () => {
       booking: { id: "a", bookingNumber: "SP1", hirerName: "Sweta Garg", actualFare: 174, paymentStatus: "paid", amountReceivedPence: 0, driverId: "" },
     }]);
     expect(draft.defaultAmount).toBe("174.00");
+    expect(draft.outstandingPence).toBe(17400);
     expect(draft.needsFare).toBe(false);
     expect(draft.alreadyRecorded).toBe(false);
     const [line] = planBulkPaymentLines([{
@@ -108,8 +109,14 @@ describe("legacy paid flags", () => {
       { key: "b|booking", booking: { id: "b", bookingNumber: "SP2", actualFare: 0, paymentStatus: "paid", amountReceivedPence: 0 } },
     ]);
     expect(recorded.alreadyRecorded).toBe(true);
+    expect(recorded.outstandingPence).toBe(0);
     expect(recorded.defaultAmount).toBe("");
     expect(blank.needsFare).toBe(true);
+    const [part] = planBulkChargeDrafts([{
+      key: "c|booking",
+      booking: { id: "c", bookingNumber: "SP3", actualFare: 340, paymentStatus: "partial", amountReceivedPence: 10000 },
+    }]);
+    expect(part.outstandingPence).toBe(24000);
     expect(blank.defaultAmount).toBe("");
     expect(parseChargePounds("174.00").ok && parseChargePounds("174.00").pence).toBe(17400);
     expect(parseChargePounds("").ok && parseChargePounds("").pence).toBe(0);

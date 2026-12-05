@@ -199,6 +199,7 @@ export type BulkChargeDraft = {
   farePence: number;
   receivedPence: number;
   defaultAmount: string;
+  outstandingPence: number;
   needsFare: boolean;
   alreadyRecorded: boolean;
   driverId: string;
@@ -214,6 +215,7 @@ export function planBulkChargeDrafts(
     const farePence = money.totalPence;
     const alreadyRecorded = receivedPence > 0;
     const needsFare = farePence <= 0;
+    const outstandingPence = needsFare ? 0 : money.outstandingPence;
     return {
       key: row.key,
       bookingId: String(row.booking.id || ""),
@@ -221,7 +223,8 @@ export function planBulkChargeDrafts(
       customer: String(row.booking.hirerName || "Customer"),
       farePence,
       receivedPence,
-      defaultAmount: alreadyRecorded || needsFare || money.outstandingPence <= 0 ? "" : poundsFromPence(money.outstandingPence),
+      outstandingPence,
+      defaultAmount: alreadyRecorded || needsFare || outstandingPence <= 0 ? "" : poundsFromPence(outstandingPence),
       needsFare,
       alreadyRecorded,
       driverId: String(row.booking.driverId || ""),

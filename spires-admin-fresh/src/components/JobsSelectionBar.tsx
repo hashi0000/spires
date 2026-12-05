@@ -164,7 +164,9 @@ export function JobsSelectionBar({
     for (const draft of chargeDrafts) {
       const row = selectedRows.find((item) => item.key === draft.key);
       if (!row?.booking.id) continue;
-      const parsed = parseChargePounds(chargeAmounts[draft.key] || "");
+      const parsed = chargeAlsoComplete
+        ? { ok: true as const, pence: draft.outstandingPence }
+        : parseChargePounds(chargeAmounts[draft.key] || "");
       if (!parsed.ok) {
         failed.push(`${draft.bookingNumber}: ${parsed.reason}`);
         continue;
@@ -218,9 +220,10 @@ export function JobsSelectionBar({
     onSelectedKeysChange(selectedKeys.filter((key) => !succeeded.includes(key)));
     onMessage(
       [
-        moneyCount ? `Recorded the money charged on ${moneyCount} ${moneyCount === 1 ? "job" : "jobs"}.` : "",
+        moneyCount ? `Recorded the balance still owed on ${moneyCount} ${moneyCount === 1 ? "job" : "jobs"}.` : "",
         driverCount ? `Linked ${driverCount} ${driverCount === 1 ? "job" : "jobs"} to a driver.` : "",
-        !moneyCount && !driverCount ? "Nothing was saved. Enter an amount or choose a driver." : "",
+        chargeAlsoComplete && succeeded.length ? "Completed jobs were marked paid only up to the agreed fare." : "",
+        !moneyCount && !driverCount && !chargeAlsoComplete ? "Nothing was saved. Enter an amount or choose a driver." : "",
         failed.length ? `Failed: ${failed.join(" ")}` : "",
       ].filter(Boolean).join(" ")
     );
@@ -255,8 +258,10 @@ export function JobsSelectionBar({
       {chargeOpen ? (
         <div className="jobs-payment-sheet" role="dialog" aria-modal="true" aria-label="Record money charged">
           <div className="jobs-payment-sheet-card jobs-payment-sheet-card--wide">
-            <h3>{chargeAlsoComplete ? "Mark completed and record the money charged" : "Record money charged"}</h3>
-            <p>A paid flag with no amount is not treated as money received. The booking total is filled in below so you can save it. Change a figure when the amount charged was different. This does not create driver earnings.</p>
+            <h3>{chargeAlsoComplete ? "Mark completed and paid" : "Record money charged"}</h3>
+            <p>{chargeAlsoComplete
+              ? "Each job is marked completed and the balance still owed is recorded as received. Money already recorded is not added again. A job that is already paid in full gets no further payment."
+              : "A paid flag with no amount is not treated as money received. The balance still owed is filled in below. Change a figure when the amount charged was different. This does not create driver earnings."}</p>
             <label>
               Payment method for this save
               <select value={chargeMethod} onChange={(event) => setChargeMethod(event.target.value)} disabled={busy}>
@@ -285,16 +290,20 @@ export function JobsSelectionBar({
                 <li key={draft.key}>
                   <strong>{draft.customer}</strong>
                   <span>{draft.bookingNumber}{draft.farePence > 0 ? ` · Booking total £${poundsFromPence(draft.farePence)}` : " · No booking total stored"}{draft.alreadyRecorded ? ` · £${poundsFromPence(draft.receivedPence)} already recorded` : ""}</span>
-                  <label>
-                    Money charged
-                    <input
-                      inputMode="decimal"
-                      value={chargeAmounts[draft.key] || ""}
-                      placeholder={draft.alreadyRecorded ? "Leave blank to keep the recorded amount" : "0.00"}
-                      onChange={(event) => setChargeAmounts((current) => ({ ...current, [draft.key]: event.target.value }))}
-                      disabled={busy}
-                    />
-                  </label>
+                  {chargeAlsoComplete ? (
+                    <span>{draft.needsFare ? "No booking total is stored, so no payment will be added." : draft.outstandingPence > 0 ? `£${poundsFromPence(draft.outstandingPence)} will be recorded. That is the balance still owed.` : "The agreed fare is already recorded. No further payment will be added."}</span>
+                  ) : (
+                    <label>
+                      Money charged
+                      <input
+                        inputMode="decimal"
+                        value={chargeAmounts[draft.key] || ""}
+                        placeholder={draft.alreadyRecorded ? "Leave blank to keep the recorded amount" : "0.00"}
+                        onChange={(event) => setChargeAmounts((current) => ({ ...current, [draft.key]: event.target.value }))}
+                        disabled={busy}
+                      />
+                    </label>
+                  )}
                 </li>
               ))}
             </ul>
