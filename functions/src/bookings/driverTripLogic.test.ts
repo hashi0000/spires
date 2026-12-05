@@ -112,8 +112,9 @@ test("driver hub records ready, onboard and waiting ended, and waiting stops at 
   assert.equal(tripCharge(booking, "outbound"), 10);
   const hub = readFileSync(join(__dirname, "../../../spires-website/js/driver-hub-private.js"), "utf8");
   ["driver_ready", "passenger_ready", "onboard", "departed"].forEach((action) => {
-    assert.match(hub, new RegExp('data-action="' + action + '"'));
+    assert.match(hub, new RegExp('"' + action + '"'));
   });
+  assert.match(hub, /data-hub-action/);
   assert.match(hub, /Waiting ended/);
   assert.match(hub, /Passenger ready/);
   assert.match(hub, /Passenger onboard/);

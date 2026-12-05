@@ -61,8 +61,15 @@
       const day = londonDay(at);
       return view === "today" ? day === today : view === "tomorrow" ? day === tomorrow : day >= today;
     }).sort((a, b) => new Date(legTime(a.booking, a.leg) || 0) - new Date(legTime(b.booking, b.leg) || 0));
-    document.getElementById("job-list").innerHTML = filtered.map(({ booking, leg }) => '<button type="button" class="job-card" data-driver-booking="' + esc(booking.id) + '" data-driver-leg="' + leg + '"><strong>' + esc(booking.hirerName) + '</strong><p>' + esc(date(legTime(booking, leg))) + ' · ' + leg + '</p><p>' + esc(field(booking, leg, "pickupLocation")) + ' → ' + esc(field(booking, leg, "destination")) + '</p><p>' + esc(status(booking, leg)) + '</p></button>').join("");
+    document.getElementById("job-list").innerHTML = filtered.map(({ booking, leg }) => '<article class="job-card"><button type="button" class="job-card" data-driver-booking="' + esc(booking.id) + '" data-driver-leg="' + leg + '"><strong>' + esc(booking.hirerName) + '</strong><p>' + esc(date(legTime(booking, leg))) + ' · ' + leg + '</p><p>' + esc(field(booking, leg, "pickupLocation")) + ' → ' + esc(field(booking, leg, "destination")) + '</p><p>' + esc(status(booking, leg)) + '</p></button>' + timingButtons(booking, leg, true) + '</article>').join("");
     document.querySelectorAll("[data-driver-booking]").forEach(button => button.onclick = () => detail(rows.find(row => row.id === button.dataset.driverBooking), button.dataset.driverLeg));
+    document.querySelectorAll("[data-hub-action]").forEach(button => button.onclick = (event) => {
+      event.stopPropagation();
+      const booking = rows.find(row => row.id === button.dataset.driverBooking);
+      if (!booking) return;
+      selected = { booking, leg: button.dataset.driverLeg };
+      act(button.dataset.hubAction);
+    });
     document.getElementById("app-empty").hidden = filtered.length > 0;
     document.getElementById("app-empty").textContent = "No assigned trips in this view.";
   }
@@ -141,6 +148,19 @@
     fields.hidden = !["collected", "partly_collected"].includes(outcome.value);
   }
 
+  function timingButtons(booking, leg, onCard) {
+    const id = esc(booking.id);
+    const attr = onCard
+      ? function (action) { return ' type="button" class="btn" data-hub-action="' + action + '" data-driver-booking="' + id + '" data-driver-leg="' + leg + '"'; }
+      : function (action) { return ' type="button" class="btn" data-action="' + action + '"'; };
+    return '<div class="actions">' +
+      '<button' + attr("driver_ready") + '>Driver ready</button>' +
+      '<button' + attr("passenger_ready") + '>Passenger ready</button>' +
+      '<button' + attr("onboard") + '>Passenger onboard</button>' +
+      '<button' + attr("departed") + '>Waiting ended</button>' +
+      '</div>';
+  }
+
   function timingMarks(booking, leg) {
     return [
       ["DriverReadyAt", "Driver ready"],
@@ -171,6 +191,7 @@
       ? "<p>Your earnings for this job are pending review.</p>"
       : "<p>Agreed earnings <strong>" + money(own.earningsPence) + "</strong>. Collected <strong>" + money(own.collectedPence) + "</strong>. Outstanding <strong>" + money(own.owedToStaffPence) + "</strong>.</p>";
     pane.innerHTML = "<h2>" + esc(booking.hirerName) + "</h2><p>" + esc(booking.bookingNumber) + " · " + leg + "</p><p>" + esc(field(booking, leg, "pickupLocation")) + " → " + esc(field(booking, leg, "destination")) + "</p><p>" + esc(date(legTime(booking, leg))) + "</p>" +
+      (legStatus !== "cancelled" ? timingMarks(booking, leg) + timingButtons(booking, leg, false) : "") +
       earningsLine +
       "<p>" + esc(field(booking, leg, "assistanceNote")) + "</p><p>Final total: <strong>" + money(booking.finalFarePence) + "</strong><br>Booking balance due: <strong>" + money(booking.outstandingPence) + "</strong></p>" +
       paymentSummaryMarkup(booking, leg) +
@@ -178,10 +199,8 @@
       (proposed ? '<p id="driver-timing-preview"' + (proposed.warning ? ' class="warning"' : "") + ">" + esc(proposed.preview) + "</p>" : "") +
       (legStatus === "completed" ? "" : eventInput()) +
       (airport && !fixed && legStatus !== "completed" ? '<label>Landing verification source<input id="driver-landing-source" placeholder="For example Flightradar24 actual landing" maxlength="160"></label><button class="btn" data-action="landing">Has the flight landed? Confirm actual time</button>' : "") +
-      (legStatus !== "completed" ? timingMarks(booking, leg) : "") +
       '<div class="actions">' +
       (["confirmed", "allocated"].includes(legStatus) || (legStatus !== "completed" && legStatus !== "in_progress" && !booking[leg + "JobStartedAt"]) ? '<button class="btn btn-primary" data-action="job_started">Job Started</button>' : "") +
-      (legStatus !== "completed" ? '<button class="btn" data-action="driver_ready">Driver ready</button><button class="btn" data-action="passenger_ready">Passenger ready</button><button class="btn" data-action="onboard">Passenger onboard</button><button class="btn" data-action="departed">Waiting ended</button>' : "") +
       "</div>" +
       (timed && legStatus !== "completed" ? '<label>Excluded delay minutes<input id="driver-excluded" type="number" min="0" step="1" value="0"></label><button class="btn" data-action="finalise">Review and save additional time charge</button>' : "") +
       (legStatus !== "completed" ? closeoutForm(booking, leg) : "") +

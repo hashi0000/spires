@@ -4,6 +4,7 @@ import { functions } from '../utils/firebase';
 import { Plus, Edit3, Trash2, Users, Eye, EyeOff } from 'lucide-react';
 import { Driver, Vehicle } from '../types/types';
 import { vehicleOptionLabel } from '../utils/allocation';
+import { applyDriverComplianceUpdate } from '../utils/driverFirestoreWrite';
 import { getExpiryStatus, getDbsExpiryStatus, expiryStatusLabel, dbsExpiryStatusLabel } from '../utils/driverExpiry';
 
 interface DriversProps {
@@ -75,6 +76,20 @@ const Drivers: React.FC<DriversProps> = ({
   const [hideInactive, setHideInactive] = useState(true);
   const [accessBusy, setAccessBusy] = useState<string | null>(null);
   const [accessMessage, setAccessMessage] = useState('');
+  const [vehicleMessage, setVehicleMessage] = useState('');
+  const saveDriverVehicles = async (driver: Driver, field: 'defaultVehicleId' | 'secondaryVehicleId', value: string) => {
+    if (!driver.id) return;
+    const defaultVehicleId = field === 'defaultVehicleId' ? value : (driver.defaultVehicleId || '');
+    let secondaryVehicleId = field === 'secondaryVehicleId' ? value : (driver.secondaryVehicleId || '');
+    if (!secondaryVehicleId || secondaryVehicleId === defaultVehicleId) secondaryVehicleId = '';
+    setVehicleMessage('');
+    try {
+      await applyDriverComplianceUpdate(driver.id, { defaultVehicleId, secondaryVehicleId });
+      setVehicleMessage(`${driver.name}: vehicles saved.`);
+    } catch (error) {
+      setVehicleMessage(error instanceof Error ? error.message : 'The vehicles were not saved.');
+    }
+  };
   const manageAccess = async (driver: Driver, action: 'reset' | 'revoke') => {
     if (!driver.id || accessBusy) return;
     if (!window.confirm(action === 'reset' ? `Generate a new code for ${driver.name}? Existing driver sessions will be revoked.` : `Revoke access for ${driver.name} on all devices?`)) return;
@@ -98,6 +113,7 @@ const Drivers: React.FC<DriversProps> = ({
   return (
     <div className="space-y-6">
       {accessMessage && <div role="status" className="p-4 bg-white border rounded"><p>{accessMessage}</p><button type="button" className="btn" onClick={() => setAccessMessage('')}>Dismiss</button></div>}
+      {vehicleMessage ? <p role="status" className="text-sm">{vehicleMessage}</p> : null}
       <div className="flex justify-between items-center flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Drivers</h2>
@@ -186,16 +202,23 @@ const Drivers: React.FC<DriversProps> = ({
                             {driver.email || '—'}
                           </p>
                         </div>
-                        <div>
-                          <p className="driver-field__label">Vehicles</p>
-                          <p className="driver-field__value">
-                            {driver.defaultVehicleId
-                              ? vehicleOptionLabel(vehicles.find((vehicle) => vehicle.id === driver.defaultVehicleId) || { registration: "Vehicle not in the fleet" })
-                              : "Not set"}
-                            {driver.secondaryVehicleId
-                              ? ` · ${vehicleOptionLabel(vehicles.find((vehicle) => vehicle.id === driver.secondaryVehicleId) || { registration: "Vehicle not in the fleet" })}`
-                              : ""}
-                          </p>
+                        <div className="driver-vehicle-edit" style={{ gridColumn: '1 / -1' }}>
+                          <label>Usual vehicle
+                            <select className="form-input" aria-label={`Usual vehicle for ${driver.name}`} value={driver.defaultVehicleId || ''} onChange={(event) => void saveDriverVehicles(driver, 'defaultVehicleId', event.target.value)}>
+                              <option value="">Not set</option>
+                              {vehicles.filter((vehicle) => vehicle.id).map((vehicle) => (
+                                <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>Second vehicle
+                            <select className="form-input" aria-label={`Second vehicle for ${driver.name}`} value={driver.secondaryVehicleId && driver.secondaryVehicleId !== driver.defaultVehicleId ? driver.secondaryVehicleId : ''} onChange={(event) => void saveDriverVehicles(driver, 'secondaryVehicleId', event.target.value)}>
+                              <option value="">No second vehicle</option>
+                              {vehicles.filter((vehicle) => vehicle.id && vehicle.id !== driver.defaultVehicleId).map((vehicle) => (
+                                <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
+                              ))}
+                            </select>
+                          </label>
                         </div>
                         <div>
                           <p className="driver-field__label">Licence no.</p>
