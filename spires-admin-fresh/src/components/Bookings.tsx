@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { channelForStaffGoogleAds } from '../utils/advertisingResults';
-import { Plus, Edit3, Trash2, Download, Calendar, DollarSign, Filter, X, Copy, AlertCircle, Mail, ArrowLeftRight, Send } from 'lucide-react';
+import { Plus, Download, Calendar, DollarSign, Filter, X, AlertCircle } from 'lucide-react';
 import { Booking, Driver, Vehicle, ExtendedBooking } from '../types/types';
 import { bookingMoney } from '../utils/bookingMoney';
 import { effectiveWorkflowStatus, bookingMatchesStatusFilter, workflowBadgeClass, workflowStatusLabel } from '../utils/bookingWorkflow';
@@ -22,7 +22,7 @@ import { generateBookingConfirmationPdfBlob } from '../utils/pdfGenerator';
 import { blobToRawBase64 } from '../utils/blobToBase64';
 import { getCallableErrorMessage } from '../utils/callableErrorMessage';
 import JourneyStatsCard from './JourneyStatsCard';
-import { QuickBookingActions } from './QuickBookingActions';
+import { BookingRowMenu } from './BookingRowMenu';
 import { vehicleOptionLabel } from '../utils/allocation';
 import { JobCardStatusControls } from './JobCardStatusControls';
 import { JobsSelectionBar, selectedRowsFromKeys } from './JobsSelectionBar';
@@ -899,8 +899,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                     <th>Vehicle</th>
                     <th>Fare</th>
                     <th>Status / Payment</th>
-                    <th>Driver</th>
-                    <th>Actions</th>
+                    <th>Driver and actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -949,21 +948,11 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                           <button type="button" className="booking-route-toggle" aria-expanded={routeOpen} onClick={() => setOpenRouteId(routeOpen ? null : rowKey)}>
                             {routeOpen ? 'Hide full address' : 'Full address'}
                           </button>
-                          {leg?.leg !== 'return' && extraStopsNeedAgreement(hasExtraStops(normaliseStops(ext.stops, booking.pickupLocation, booking.destination)), (ext as { extraStopsIncludedInFare?: boolean }).extraStopsIncludedInFare === true) ? <p className="booking-legs">{describeStops(normaliseStops(ext.stops, booking.pickupLocation, booking.destination))}. Extra stops. Agree the fare.</p> : null}
-                          {leg?.leg === 'return' ? (
+                          {leg?.leg === 'return' ? <div className="booking-ref">Included in the booking total.</div> : null}
+                          {routeOpen && !leg && returnJourney ? (
                             <div className="booking-legs">
-                              {leg.needsReview ? <p>Needs review. The return was not marked completed.</p> : null}
-                              <p>Included in the booking total.</p>
-                            </div>
-                          ) : null}
-                          {!leg && returnJourney ? (
-                            <div className="booking-legs">
-                              <p><span>Outbound</span> {londonWhen(booking.pickupTime)}</p>
-                              <p>{booking.pickupLocation} → {booking.destination}</p>
-                              <p><span>Return</span> {ext.openReturn ? openReturnSummary(ext) : londonWhen(ext.returnPickupTime)}</p>
-                              <p>{ext.returnPickupLocation || 'Pickup not recorded'} → {ext.returnDestination || 'Destination not recorded'}</p>
-                              {extraStopsNeedAgreement(hasExtraStops(normaliseStops(ext.returnStops, ext.returnPickupLocation, ext.returnDestination)), (ext as { returnExtraStopsIncludedInFare?: boolean }).returnExtraStopsIncludedInFare === true) ? <p>{describeStops(normaliseStops(ext.returnStops, ext.returnPickupLocation, ext.returnDestination))}. Extra stops. Agree the fare.</p> : null}
-                              <p>Included in the booking total.</p>
+                              <p><span>Outbound</span> {londonWhen(booking.pickupTime)} · {booking.pickupLocation} → {booking.destination}</p>
+                              <p><span>Return</span> {ext.openReturn ? openReturnSummary(ext) : londonWhen(ext.returnPickupTime)} · {ext.returnPickupLocation || 'Pickup not recorded'} → {ext.returnDestination || 'Destination not recorded'}</p>
                             </div>
                           ) : null}
                         </td>
@@ -982,31 +971,28 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                           {receivedPence > 0 && balancePence > 0 ? <div className="booking-balance">Received £{(receivedPence / 100).toFixed(2)} · Remaining £{(balancePence / 100).toFixed(2)}</div> : null}
                           {booking.quoteEmailStatus === 'failed' ? <p role="status" className="booking-failed">Quote email failed. Open booking to retry.</p> : null}
                         </td>
-                        <td className={unassigned ? 'booking-unassigned' : undefined}>
-                          <div>{driverLabel}</div>
-                          {vehicle ? <div className="booking-ref">{vehicleOptionLabel(vehicle)}</div> : null}
-                          {shownStatus !== 'cancelled' && shownStatus !== 'completed' ? (
-                            <details className="booking-more-actions">
-                              <summary className="btn btn-secondary btn-sm">Allocate</summary>
-                              <QuickBookingActions booking={booking} leg={leg?.leg || 'booking'} drivers={drivers} vehicles={vehicles} bookings={bookings} />
-                            </details>
-                          ) : null}
-                        </td>
                         <td>
-                          <div className="booking-card-actions">
-                            <button type="button" onClick={() => openBooking(booking)} className="btn btn-primary btn-sm"><Edit3 className="h-4 w-4" />{nextAction}</button>
-                            <details className="booking-more-actions">
-                              <summary className="btn btn-secondary btn-sm">More actions</summary>
-                              <div className="booking-actions-menu">
-                                <button type="button" onClick={() => handleSendDriverReminder(booking, leg)} className="btn btn-secondary btn-sm" aria-label="Send Driver Reminder" disabled={sendingDriverReminderId === booking.id}><Mail className="h-4 w-4" />{sendingDriverReminderId === booking.id ? 'Sending…' : 'Send Driver Reminder'}</button>
-                                <button type="button" onClick={() => onCreateReturnBooking(booking)} className="btn btn-secondary btn-sm" aria-label="Add return journey to this booking"><ArrowLeftRight className="h-4 w-4" /> Add return</button>
-                                <button type="button" onClick={() => onDuplicateBooking(booking)} className="btn btn-secondary btn-sm"> <Copy className="h-4 w-4" /> Duplicate</button>
-                                <button type="button" onClick={() => onGeneratePDF(booking)} className="btn btn-success btn-sm"><Download className="h-4 w-4" /> Download PDF</button>
-                                <button type="button" onClick={() => void handleSendCustomerPdf(booking)} className="btn btn-success btn-sm" disabled={sendingCustomerPdfId === booking.id}><Send className="h-4 w-4" />{sendingCustomerPdfId === booking.id ? 'Sending…' : booking.paymentStatus === 'paid' ? 'Email receipt' : booking.status === 'completed' ? 'Email payment request' : 'Email confirmation'}</button>
-                                <button type="button" onClick={() => onDeleteBooking(booking.id!, booking.bookingNumber)} className="btn btn-danger btn-sm"> <Trash2 className="h-4 w-4" /> Delete</button>
-                              </div>
-                            </details>
+                          <div className="booking-driver-cell">
+                            <button type="button" className="btn btn-secondary btn-sm booking-next" onClick={() => openBooking(booking)}>{nextAction}</button>
+                            <BookingRowMenu
+                            booking={booking}
+                            leg={leg?.leg || 'booking'}
+                            drivers={drivers}
+                            vehicles={vehicles}
+                            bookings={bookings}
+                            onOpen={() => openBooking(booking)}
+                            onDelete={() => onDeleteBooking(booking.id!, booking.bookingNumber)}
+                            onDuplicate={() => onDuplicateBooking(booking)}
+                            onReturn={() => onCreateReturnBooking(booking)}
+                            onPdf={() => onGeneratePDF(booking)}
+                            onEmail={() => void handleSendCustomerPdf(booking)}
+                            onRemind={() => handleSendDriverReminder(booking, leg)}
+                            emailLabel={booking.paymentStatus === 'paid' ? 'Email receipt' : booking.status === 'completed' ? 'Email payment request' : 'Email confirmation'}
+                            busyEmail={sendingCustomerPdfId === booking.id}
+                            busyRemind={sendingDriverReminderId === booking.id}
+                          />
                           </div>
+                          <div className="booking-assigned">{driverLabel}{vehicle?.registration ? ` · ${vehicle.registration}` : ''}</div>
                         </td>
                       </tr>
                     );
@@ -1026,9 +1012,6 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                 const routeFrom = leg?.pickupLocation || booking.pickupLocation;
                 const routeTo = leg?.destination || booking.destination;
                 const rowKey = `${booking.id || booking.bookingNumber}-${leg?.leg || 'booking'}`;
-                const nextAction = workflow === 'pending' ? 'Prepare quote'
-                  : workflow === 'awaiting_customer_confirmation' ? (booking.quoteAcceptanceSubstatus === 'awaiting_payment' ? 'Record deposit or payment' : 'Review quote and acceptance')
-                  : shownStatus !== 'cancelled' && shownStatus !== 'completed' && !driverId ? 'Assign driver' : 'Open booking';
                 const returnJourney = isReturnBooking(booking);
                 const badgeLabel = shownStatus === 'needs_review' ? 'Needs review' : workflowStatusLabel(shownStatus);
                 const badgeClass = shownStatus === 'needs_review' ? 'badge-awaiting' : workflowBadgeClass(shownStatus);
@@ -1067,24 +1050,23 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                       <p>{shownRows.slice(0, rowIndex).some((row) => (row.booking.id || row.booking.bookingNumber) === (booking.id || booking.bookingNumber)) ? 'Included in the booking total' : bookingTotalLabel(booking.actualFare)}</p>
                       {legacyPaidWithoutAmount(booking.paymentStatus, booking.amountReceivedPence) ? <p>Paid flag, amount not recorded.</p> : null}
                       {vehicle ? <p>{vehicleOptionLabel(vehicle)}</p> : null}
-                      {shownStatus !== 'cancelled' && shownStatus !== 'completed' ? (
-                        <details className="booking-more-actions">
-                          <summary className="btn btn-secondary btn-sm">Allocate</summary>
-                          <QuickBookingActions booking={booking} leg={leg?.leg || 'booking'} drivers={drivers} vehicles={vehicles} bookings={bookings} />
-                        </details>
-                      ) : null}
-                      <button type="button" onClick={() => openBooking(booking)} className="btn btn-primary btn-sm">{nextAction}</button>
-                      <details className="booking-more-actions">
-                        <summary className="btn btn-secondary btn-sm">More actions</summary>
-                        <div className="booking-actions-menu">
-                          <button type="button" onClick={() => handleSendDriverReminder(booking, leg)} className="btn btn-secondary btn-sm" aria-label="Send Driver Reminder">Send Driver Reminder</button>
-                          <button type="button" onClick={() => onCreateReturnBooking(booking)} className="btn btn-secondary btn-sm" aria-label="Add return journey to this booking">Add return</button>
-                          <button type="button" onClick={() => onDuplicateBooking(booking)} className="btn btn-secondary btn-sm">Duplicate</button>
-                          <button type="button" onClick={() => onGeneratePDF(booking)} className="btn btn-success btn-sm">Download PDF</button>
-                          <button type="button" onClick={() => void handleSendCustomerPdf(booking)} className="btn btn-success btn-sm">{booking.paymentStatus === 'paid' ? 'Email receipt' : booking.status === 'completed' ? 'Email payment request' : 'Email confirmation'}</button>
-                          <button type="button" onClick={() => onDeleteBooking(booking.id!, booking.bookingNumber)} className="btn btn-danger btn-sm">Delete</button>
-                        </div>
-                      </details>
+                      <BookingRowMenu
+                        booking={booking}
+                        leg={leg?.leg || 'booking'}
+                        drivers={drivers}
+                        vehicles={vehicles}
+                        bookings={bookings}
+                        onOpen={() => openBooking(booking)}
+                        onDelete={() => onDeleteBooking(booking.id!, booking.bookingNumber)}
+                        onDuplicate={() => onDuplicateBooking(booking)}
+                        onReturn={() => onCreateReturnBooking(booking)}
+                        onPdf={() => onGeneratePDF(booking)}
+                        onEmail={() => void handleSendCustomerPdf(booking)}
+                        onRemind={() => handleSendDriverReminder(booking, leg)}
+                        emailLabel={booking.paymentStatus === 'paid' ? 'Email receipt' : booking.status === 'completed' ? 'Email payment request' : 'Email confirmation'}
+                        busyEmail={sendingCustomerPdfId === booking.id}
+                        busyRemind={sendingDriverReminderId === booking.id}
+                      />
                     </div>
                     </details>
                   </div>

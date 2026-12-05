@@ -422,6 +422,22 @@ const BookingModal: React.FC<BookingModalProps> = ({
       ? parseFloat(formData.actualFare) || 0
       : formData.actualFare || 0;
   const netIncome = actualFareNum - totalExpenses;
+  const scheduleDeposit = parseFloat(String(formData.depositAmount || '')) || 0;
+  const scheduleOutbound = parseFloat(String(formData.dueOnOutbound || '')) || 0;
+  const scheduleReturn = parseFloat(String(formData.dueOnReturn || '')) || 0;
+  const scheduleTotal = Math.round((scheduleDeposit + scheduleOutbound + scheduleReturn) * 100) / 100;
+  const scheduleRemaining = Math.round((actualFareNum - scheduleTotal) * 100) / 100;
+  const scheduleStarted = String(formData.depositAmount || '') !== '' || String(formData.dueOnOutbound || '') !== '' || String(formData.dueOnReturn || '') !== '';
+  const splitScheduleRemainder = () => {
+    if (scheduleRemaining <= 0) return;
+    const outboundShare = Math.round((scheduleRemaining / 2) * 100) / 100;
+    const returnShare = Math.round((scheduleRemaining - outboundShare) * 100) / 100;
+    setFormData({
+      ...formData,
+      dueOnOutbound: (scheduleOutbound + outboundShare).toFixed(2),
+      dueOnReturn: (scheduleReturn + returnShare).toFixed(2),
+    });
+  };
 
   // ✅ Submit booking (create or update)
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1792,11 +1808,13 @@ const BookingModal: React.FC<BookingModalProps> = ({
               )}
 
               {formData.bookingType === 'return' && (
-                <div className="mb-4 p-3 rounded-md border border-gray-200 bg-white">
-                  <div className="font-semibold text-gray-900 mb-1">Payment schedule (optional)</div>
+                <details className="booking-panel">
+                  <summary className="booking-panel__title">Payment schedule{scheduleStarted ? ` · £${scheduleRemaining.toFixed(2)} left to allocate` : ''}</summary>
                   <p className="text-xs text-gray-500 mb-3">
-                    Leave blank if the booking is paid in full. If used, deposit + outbound + return should equal the total fare.
+                    This is the plan for the fare. It is separate from money already received. Leave it closed when the booking is paid in one amount.
                   </p>
+                  <p className="text-sm mb-3">Remaining to allocate: £{scheduleRemaining.toFixed(2)}{scheduleStarted && scheduleRemaining !== 0 ? '. The schedule does not match the total fare yet.' : ''}</p>
+                  {scheduleRemaining > 0 ? <button type="button" className="btn btn-secondary btn-sm mb-3" onClick={splitScheduleRemainder}>Split remaining between outbound and return</button> : null}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Deposit</label>
@@ -1841,38 +1859,39 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       />
                     </div>
                   </div>
-                </div>
+                </details>
               )}
 
               {actualFareNum > 0 && (
-                <div className="bg-white p-3 rounded border">
-                  <div className="flex justify-between text-sm">
-                    <span>Fare:</span>
-                    <span className="font-semibold">£{actualFareNum.toFixed(2)}</span>
+                <div className="quote-money-summary">
+                  <div>
+                    <span>Fare</span>
+                    <strong>£{actualFareNum.toFixed(2)}</strong>
                   </div>
-                  {totalExpenses > 0 && (
-                    <div className="flex justify-between text-sm mt-1">
-                      <span>Expenses:</span>
-                      <span className="font-semibold text-red-600">-£{totalExpenses.toFixed(2)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-sm mt-2 pt-2 border-t font-semibold">
-                    <span>Net Income:</span>
-                    <span className={netIncome >= 0 ? 'text-green-600' : 'text-red-600'}>
-                      £{netIncome.toFixed(2)}
-                    </span>
+                  <div>
+                    <span>Listed expenses</span>
+                    <strong className="is-due">£{totalExpenses.toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span>Fare after listed expenses</span>
+                    <strong className={netIncome >= 0 ? 'is-paid' : 'is-due'}>£{netIncome.toFixed(2)}</strong>
                   </div>
                 </div>
               )}
+              {actualFareNum > 0 ? <p className="text-sm" style={{ color: '#5c6b7a', marginTop: '-0.5rem' }}>Driver earnings are not deducted here unless they are saved as an expense. This figure is not the job profit.</p> : null}
             </section>
 
             {editingBooking ? <div className="booking-panel">
               <h4 className="booking-panel__title">Expenses</h4>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
+              <p className="text-sm mb-3">Listed expenses £{totalExpenses.toFixed(2)}. Driver pay belongs here only when it is not already saved as driver earnings.</p>
+              <details className="mb-3">
+                <summary className="btn btn-secondary btn-sm">Add expense</summary>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3" style={{ marginTop: '0.75rem' }}>
                 <select
+                  aria-label="Expense type"
                   value={newExpense.type}
                   onChange={(e) => setNewExpense({ ...newExpense, type: e.target.value as any })}
-                  className="p-2 border rounded"
+                  className="form-input"
                 >
                   {expenseTypes.map(type => (
                     <option key={type.value} value={type.value}>{type.label}</option>
@@ -1881,26 +1900,29 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 <input
                   type="number"
                   step="0.01"
+                  aria-label="Expense amount"
                   placeholder="Amount"
                   value={newExpense.amount}
                   onChange={(e) => setNewExpense({ ...newExpense, amount: e.target.value })}
-                  className="p-2 border rounded"
+                  className="form-input"
                 />
                 <input
                   type="text"
+                  aria-label="Expense description"
                   placeholder="Description"
                   value={newExpense.description}
                   onChange={(e) => setNewExpense({ ...newExpense, description: e.target.value })}
-                  className="p-2 border rounded"
+                  className="form-input"
                 />
                 <button
                   type="button"
                   onClick={addExpense}
-                  className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 flex items-center justify-center"
+                  className="btn btn-primary btn-sm"
                 >
                   <Plus className="h-4 w-4 mr-1" /> Add
                 </button>
               </div>
+              </details>
               {formData.expenses && formData.expenses.length > 0 && (
                 <div className="space-y-2">
                   {formData.expenses.map((exp: TripExpense) => (

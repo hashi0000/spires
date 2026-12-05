@@ -9,7 +9,14 @@ jest.mock('../utils/applyBulkJobUpdates', () => ({
   applyBulkJobUpdates: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('../utils/firebase', () => ({ functions: {} }));
+jest.mock('../utils/firebase', () => ({ functions: {}, db: {} }));
+jest.mock('firebase/firestore', () => ({
+  collection: jest.fn(() => ({})),
+  onSnapshot: jest.fn((_ref: unknown, onNext: (snapshot: { docs: never[] }) => void) => {
+    onNext({ docs: [] });
+    return () => undefined;
+  }),
+}));
 jest.mock('firebase/functions', () => ({
   httpsCallable: () => () => Promise.resolve({ data: { ready: false } }),
 }));
@@ -64,7 +71,7 @@ test('shows the deposit balance and gives an accepted quote a payment action', (
   expect(screen.getAllByText('Awaiting payment').length).toBeGreaterThan(1);
   fireEvent.click(screen.getByRole('button', { name: 'Record deposit or payment' }));
   expect(callbacks.onEditBooking).toHaveBeenCalledWith(row);
-  expect(screen.getByRole('button', { name: 'Delete' }).closest('details')?.hasAttribute('open')).toBe(false);
+  expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
 });
 
 test('search remains applied when a month filter is selected', () => {
@@ -101,16 +108,22 @@ test('records a payment and a return driver without opening the booking, and kee
   row.returnDestination = 'Oxford';
   (commitQuickPayment as jest.Mock).mockRejectedValueOnce(new Error('This booking was saved in another session. Your edits are still on this screen. Reload the saved booking, then apply your changes again.'));
   (commitQuickAllocation as jest.Mock).mockResolvedValueOnce(undefined);
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-11-12T12:00:00Z'));
   render(<Bookings bookings={[row]} drivers={[{ id: 'd1', name: 'Sam', licenseNumber: '', phoneNumber: '', email: '', active: true, licenseExpiry: '' }]} vehicles={[{ id: 'v1', registration: 'AB12 CDE', make: '', model: '', year: '', color: '', available: true }]} {...callbacks} />);
-  expect(screen.getByText(/Return: London Heathrow Terminal 2/)).toBeTruthy();
-  fireEvent.click(screen.getByText('Allocate or record payment'));
+  jest.useRealTimers();
+  expect(screen.getByText(/London Heathrow Terminal 2/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for SP1' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Record payment' }));
   fireEvent.change(screen.getAllByLabelText('Amount received for SP1')[0], { target: { value: '20.00' } });
   fireEvent.click(screen.getAllByRole('button', { name: 'Record this payment' })[0]);
   expect(await screen.findByText(/saved in another session/)).toBeTruthy();
   expect(screen.getAllByLabelText('Amount received for SP1')[0]).toHaveValue('20.00');
   expect(callbacks.onEditBooking).not.toHaveBeenCalled();
-  fireEvent.change(screen.getAllByLabelText('Return driver for SP1')[0], { target: { value: 'd1' } });
-  fireEvent.click(screen.getAllByRole('button', { name: 'Save return driver' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for SP1' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Allocate driver' }));
+  fireEvent.change(screen.getByLabelText('Return driver for SP1'), { target: { value: 'd1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save return driver' }));
   expect(await screen.findByText('Return driver and vehicle saved.')).toBeTruthy();
   expect(commitQuickAllocation).toHaveBeenCalled();
   expect(screen.getAllByLabelText('Return driver for SP1')[0]).toHaveValue('d1');

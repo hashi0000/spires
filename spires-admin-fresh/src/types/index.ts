@@ -30,7 +30,7 @@ export interface Vehicle {
 // Updated Booking interface with new fields
 export interface TripExpense {
   id: number;
-  type: 'fuel' | 'parking' | 'tolls' | 'maintenance' | 'cleaning' | 'other';
+  type: 'fuel' | 'parking' | 'tolls' | 'airport' | 'maintenance' | 'cleaning' | 'driver' | 'other';
   amount: number;
   description?: string;
 }
