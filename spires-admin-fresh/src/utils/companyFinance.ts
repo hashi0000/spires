@@ -219,7 +219,7 @@ export function journeyLines(bookings: Record<string, any>[]): JourneyLine[] {
       customerName: String(booking.hirerName || booking.name || ""),
       category: String(booking.serviceType || booking.bookingType || "private hire"),
     };
-    const heldOn = outboundDriver ? "outbound" : "return";
+    const heldOn = outboundDriver || !returnDriver ? "outbound" : "return";
     const held = (leg: "outbound" | "return") => leg === heldOn
       ? { cashCollectedPence: receipt.driverPence, spiresCollectedPence: receipt.spiresPence, unclassifiedPence: receipt.unclassifiedPence, outstandingPence: receipt.outstandingPence }
       : { cashCollectedPence: 0, spiresCollectedPence: 0, unclassifiedPence: 0, outstandingPence: 0 };
@@ -234,15 +234,25 @@ export function journeyLines(bookings: Record<string, any>[]): JourneyLine[] {
         farePence: explicit !== null ? explicit : sole ? money.totalPence : null,
         ...held("outbound"),
       });
+    } else {
+      lines.push({
+        ...shared,
+        driverId: "",
+        leg: "outbound",
+        date: londonDate(booking.pickupTime || booking.dateTime),
+        farePence: returnDriver ? null : money.totalPence,
+        ...held("outbound"),
+      });
     }
     if (hasReturn && returnDriver && returnDriver !== outboundDriver) {
       const explicit = duePence(booking, "return");
+      const sole = drivers.size <= 1;
       lines.push({
         ...shared,
         driverId: returnDriver,
         leg: "return",
         date: londonDate(booking.returnPickupTime || booking.returnDateTime || booking.pickupTime),
-        farePence: explicit,
+        farePence: explicit !== null ? explicit : sole ? money.totalPence : null,
         ...held("return"),
       });
     }

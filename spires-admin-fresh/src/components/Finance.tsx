@@ -178,6 +178,7 @@ export default function Finance({ bookings, drivers, email }: { bookings: any[];
           </section>
           <section className="finance-group">
             <h2>Driver settlements</h2>
+            {period !== "all" && allLines.length > lines.length ? <p className="finance-message">{allLines.length - lines.length} completed {allLines.length - lines.length === 1 ? "journey is" : "journeys are"} outside this period. Choose All time to include the older jobs. A journey appears under the driver saved on that leg.</p> : null}
             <p className="finance-message">Driver earnings are shown only where commission is already agreed. Draft commission plans are not included. Period earnings {driverEarnings == null ? "are not agreed" : formatPence(driverEarnings)}.</p>
             <DriverTable lines={lines} receipts={receipts} driverName={driverName} profiles={profiles} expenses={expenses} range={range} drivers={drivers} bookings={bookings} staffRole="all" />
           </section>
@@ -273,7 +274,7 @@ function StoredEarnings({ bookings }: { bookings: any[] }) {
 function DriverTable({ lines, receipts, driverName, profiles, expenses, range, drivers = [], bookings = [], staffRole = "all" }: { lines: JourneyLine[]; receipts: ReturnType<typeof receiptForBooking>[]; driverName: (id: string) => string; profiles: Record<string, any>; expenses: any[]; range: { from: string; to: string }; drivers?: any[]; bookings?: any[]; staffRole?: string }) {
   const allowed = (id: string) => staffRole === "all" || ((drivers.find((driver) => driver.id === id)?.staffRole === "pa") ? "pa" : "driver") === staffRole;
   const recordedIds = bookings.flatMap((booking) => (Array.isArray(booking.staffEarnings) ? booking.staffEarnings : []).map((row: StaffEarningInput) => row.staffId));
-  const ids = Array.from(new Set([...lines.map((line) => line.driverId), ...receipts.map((row) => row.driverId), ...recordedIds].filter((id) => id && allowed(id))));
+  const ids = Array.from(new Set([...lines.map((line) => line.driverId), ...receipts.map((row) => row.driverId), ...recordedIds].filter((id) => id ? allowed(id) : true)));
   return (
     <div className="finance-table-wrap">
       <table>

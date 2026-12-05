@@ -34,6 +34,25 @@ describe("company finance", () => {
     expect(lines[0].unclassifiedPence).toBe(10000);
   });
 
+  it("keeps a completed job with no driver visible as unassigned", () => {
+    const lines = journeyLines([{ ...completed, driverId: "" }]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].driverId).toBe("");
+    expect(lines[0].farePence).toBe(10000);
+  });
+
+  it("gives the whole fare to the only driver when the return driver is the same person", () => {
+    const lines = journeyLines([{ ...completed, returnDriverId: "d1", bookingType: "return" }]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].driverId).toBe("d1");
+    expect(lines[0].farePence).toBe(10000);
+  });
+
+  it("puts the whole fare on the return driver when the first journey has no driver", () => {
+    const lines = journeyLines([{ ...completed, driverId: "", returnDriverId: "d2", bookingType: "return" }]);
+    expect(lines.map((line) => [line.driverId, line.farePence])).toEqual([["", null], ["d2", 10000]]);
+  });
+
   it("does not double count when two drivers have no leg fare", () => {
     const lines = journeyLines([{ ...completed, returnDriverId: "d2", bookingType: "return", paymentMethod: "card" }]);
     expect(lines.map((line) => line.farePence)).toEqual([null, null]);

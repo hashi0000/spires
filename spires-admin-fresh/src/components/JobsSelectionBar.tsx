@@ -41,6 +41,7 @@ export function JobsSelectionBar({
   const [chargeAlsoComplete, setChargeAlsoComplete] = useState(false);
   const [chargeAmounts, setChargeAmounts] = useState<Record<string, string>>({});
   const [chargeDriver, setChargeDriver] = useState("");
+  const [chargeReturnDriver, setChargeReturnDriver] = useState("");
   const [chargeMethod, setChargeMethod] = useState("cash");
   const [batchId] = useState(() => `batch_${Date.now()}`);
 
@@ -143,6 +144,7 @@ export function JobsSelectionBar({
     });
     setChargeAmounts(amounts);
     setChargeDriver("");
+    setChargeReturnDriver("");
     setChargeMethod(method);
     setChargeAlsoComplete(alsoComplete);
     setChargeOpen(true);
@@ -191,12 +193,14 @@ export function JobsSelectionBar({
           moneyCount += 1;
           paidThisRow = true;
         }
-        if (chargeDriver && chargeDriver !== draft.driverId && !driverSaved.has(bookingId)) {
-          await applyBulkJobUpdates(db, [{
-            id: bookingId,
-            revision,
-            patch: { driverId: chargeDriver, allocatedTime: new Date().toISOString() },
-          }]);
+        const isReturn = Boolean(row.booking.bookingType === "return" || row.booking.returnTrip || row.booking.returnPickupTime || row.booking.returnDateTime);
+        const nextReturnDriver = isReturn ? chargeReturnDriver : "";
+        const driverPatch: { driverId?: string; returnDriverId?: string; allocatedTime?: string } = {};
+        if (chargeDriver && chargeDriver !== draft.driverId) driverPatch.driverId = chargeDriver;
+        if (nextReturnDriver && nextReturnDriver !== String(row.booking.returnDriverId || "")) driverPatch.returnDriverId = nextReturnDriver;
+        if ((driverPatch.driverId || driverPatch.returnDriverId) && !driverSaved.has(bookingId)) {
+          if (driverPatch.driverId) driverPatch.allocatedTime = new Date().toISOString();
+          await applyBulkJobUpdates(db, [{ id: bookingId, revision, patch: driverPatch }]);
           driverSaved.add(bookingId);
           revision += 1;
           revisionAfter.set(bookingId, revision);
@@ -262,13 +266,20 @@ export function JobsSelectionBar({
               </select>
             </label>
             <label>
-              Also link these jobs to a driver
+              First journey driver
               <select value={chargeDriver} onChange={(event) => setChargeDriver(event.target.value)} disabled={busy}>
-                <option value="">Leave the driver unchanged</option>
+                <option value="">Leave the first journey unchanged</option>
                 {activeDrivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
               </select>
             </label>
-            {chargeDriver ? <p className="jobs-payment-note">Jobs that already have a different driver are changed to this driver.</p> : null}
+            <label>
+              Return driver
+              <select value={chargeReturnDriver} onChange={(event) => setChargeReturnDriver(event.target.value)} disabled={busy}>
+                <option value="">Leave the return unchanged</option>
+                {activeDrivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+              </select>
+            </label>
+            <p className="jobs-payment-note">Use the return driver when a different person did the second journey. Leave it unchanged when the same driver did both. Finance lists each completed leg under the driver saved on it. Choose All time for jobs from earlier months.</p>
             <ul className="jobs-payment-list">
               {chargeDrafts.map((draft) => (
                 <li key={draft.key}>

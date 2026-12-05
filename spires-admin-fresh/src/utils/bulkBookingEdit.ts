@@ -27,6 +27,7 @@ export type BulkJobRecord = {
 /** null clears the stored field. Absent means leave it alone. */
 export type BulkPatch = {
   driverId?: string | null;
+  returnDriverId?: string | null;
   vehicleId?: string | null;
   status?: BulkJobChanges['status'];
   adminStatus?: BulkJobChanges['status'];
