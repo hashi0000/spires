@@ -2175,6 +2175,9 @@ header.admin-header,
 .ops-modal-card p { margin: 0; color: #334155; font-size: 0.8125rem; }
 .ops-modal-card label { display: grid; gap: 0.25rem; font-size: 0.8125rem; font-weight: 700; color: #102033; }
 .ops-modal-card select, .ops-modal-card input, .job-card-popover select, .job-card-popover input { font: inherit; font-weight: 500; padding: 0.45rem 0.55rem; border: 1px solid #d5dde6; border-radius: 8px; width: 100%; background: #fff; }
+.ops-choice { display: grid; gap: 0.4rem; }
+.ops-choice button { text-align: left; border: 1px solid #d5dde6; background: #fff; border-radius: 8px; padding: 0.45rem 0.6rem; font: inherit; cursor: pointer; }
+.ops-choice button.is-selected { border-color: #b8956a; background: #faf8f4; color: #002147; font-weight: 700; }
 .booking-table tbody tr { height: 88px; }
 .booking-table td:nth-child(4) { max-width: 18rem; }
 .quote-money-summary { background: #fff; border: 1px solid #dce4ed; }

@@ -3,6 +3,19 @@ import { proposeTimedHireCharge } from "./timedHire";
 import { proposeWaitingCharge } from "./airportWaitingPolicy";
 import { jobPosition, type StaffEarningInput } from "./staffEarnings";
 
+const HUB_TIMING_SUFFIX: Record<string, string> = {
+  driver_ready: "DriverReadyAt",
+  passenger_ready: "PassengerReadyAt",
+  onboard: "PassengerOnboardAt",
+  departed: "DepartedAt",
+};
+
+/** Field written by Driver Hub for a collection mark. Empty when the action is not a timing mark. */
+export function driverHubTimingField(action: string, leg: "outbound" | "return"): string {
+  const suffix = HUB_TIMING_SUFFIX[action];
+  return suffix ? leg + suffix : "";
+}
+
 export function assignedLegs(booking: Record<string, any>, driverId: string): string[] {
   return [booking.driverId === driverId ? "outbound" : "", booking.returnDriverId === driverId ? "return" : ""].filter(Boolean);
 }

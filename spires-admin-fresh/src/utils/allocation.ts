@@ -53,6 +53,7 @@ export function suggestVehicleForDriver(input: {
   nextDriverId: string;
   currentVehicleId: string;
   defaultVehicleId: string;
+  secondaryVehicleId?: string;
   bookedType?: string | null;
   vehicles: FleetVehicle[];
 }): { vehicleId: string; notice: string; requireManual: boolean } {
@@ -60,22 +61,32 @@ export function suggestVehicleForDriver(input: {
   if (input.nextDriverId === input.previousDriverId) {
     return { vehicleId: input.currentVehicleId, notice: "", requireManual: false };
   }
+  const secondaryId = input.secondaryVehicleId && input.secondaryVehicleId !== input.defaultVehicleId ? input.secondaryVehicleId : "";
+  const secondary = input.vehicles.find((vehicle) => vehicle.id && vehicle.id === secondaryId);
   const preferred = input.vehicles.find((vehicle) => vehicle.id && vehicle.id === input.defaultVehicleId);
-  if (!preferred?.id) {
+  if (preferred?.id && secondary?.id) {
+    return {
+      vehicleId: "",
+      notice: "This driver has two vehicles. Choose which one for this journey.",
+      requireManual: true,
+    };
+  }
+  const only = preferred?.id ? preferred : secondary;
+  if (!only?.id) {
     return {
       vehicleId: "",
       notice: "This driver has no default vehicle. Choose the vehicle for this journey.",
       requireManual: true,
     };
   }
-  if (isEightSeaterBooking(input.bookedType) && !(Number(preferred.seats) >= 8)) {
+  if (isEightSeaterBooking(input.bookedType) && !(Number(only.seats) >= 8)) {
     return {
       vehicleId: "",
       notice: "The driver's usual vehicle is not recorded as an 8-seater. Choose a suitable vehicle. This booking is not changed to a Standard Car.",
       requireManual: true,
     };
   }
-  return { vehicleId: preferred.id, notice: "", requireManual: false };
+  return { vehicleId: only.id, notice: "", requireManual: false };
 }
 
 export const ALLOCATION_WINDOW_MS = 90 * 60 * 1000;

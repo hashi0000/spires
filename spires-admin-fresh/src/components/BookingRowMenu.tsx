@@ -4,7 +4,7 @@ import { Copy, Download, Mail, MoreHorizontal, Send, Trash2, UserPlus, Wallet, A
 import type { Booking, Driver, Vehicle } from "../types/types";
 import { db, functions } from "../utils/firebase";
 import { bookingMoney } from "../utils/bookingMoney";
-import { allocationConflict, suggestVehicleForDriver, vehicleOptionLabel } from "../utils/allocation";
+import { allocationConflict, suggestVehicleForDriver, vehicleOptionLabel, vehicleSuitability } from "../utils/allocation";
 import { commitQuickAllocation, commitQuickPayment } from "../utils/quickBookingWrite";
 import { getCallableErrorMessage } from "../utils/callableErrorMessage";
 import { poundsFromPence } from "../utils/jobCardActions";
@@ -58,6 +58,11 @@ export function BookingRowMenu({
   const money = bookingMoney(booking);
   const assigned = drivers.find((driver) => driver.id === storedDriver);
   const assignedVehicle = vehicles.find((vehicle) => vehicle.id === storedVehicle);
+  const selectedDriver = drivers.find((driver) => driver.id === driverId);
+  const vehicleChoices = [selectedDriver?.defaultVehicleId, selectedDriver?.secondaryVehicleId]
+    .filter((id, index, all): id is string => Boolean(id) && all.indexOf(id) === index)
+    .map((id) => vehicles.find((vehicle) => vehicle.id === id))
+    .filter((vehicle): vehicle is Vehicle => Boolean(vehicle?.id));
 
   useEffect(() => {
     if (!menu) return;
@@ -93,6 +98,7 @@ export function BookingRowMenu({
       nextDriverId: next,
       currentVehicleId: vehicleId,
       defaultVehicleId: person?.defaultVehicleId || "",
+      secondaryVehicleId: person?.secondaryVehicleId || "",
       bookedType: booking.vehicleType,
       vehicles,
     });
@@ -102,6 +108,16 @@ export function BookingRowMenu({
   };
 
   const saveDriver = async () => {
+    if (driverId && !vehicleId && vehicleChoices.length === 2) {
+      setMessage("Choose which vehicle for this journey.");
+      return;
+    }
+    const chosen = vehicles.find((vehicle) => vehicle.id === vehicleId);
+    const fit = vehicleSuitability(chosen, booking.vehicleType, (booking as { passengers?: number }).passengers);
+    if (fit.block) {
+      setMessage(fit.warning);
+      return;
+    }
     const target = leg === "booking" ? "outbound" : leg;
     const overlap = allocationConflict(booking, target, driverId, vehicleId, bookings);
     if (overlap && !window.confirm(`${overlap}\n\nAllocate anyway if the driver can make this pickup?`)) return;
@@ -193,6 +209,16 @@ export function BookingRowMenu({
                     {vehicles.filter((vehicle) => vehicle.id).map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>)}
                   </select>
                 </label>
+                {vehicleChoices.length === 2 ? (
+                  <div className="ops-choice">
+                    <p>Choose which vehicle for this journey.</p>
+                    {vehicleChoices.map((vehicle) => (
+                      <button key={vehicle.id} type="button" className={vehicleId === vehicle.id ? "is-selected" : ""} onClick={() => { setVehicleId(vehicle.id || ""); setMessage(""); }}>
+                        {vehicleOptionLabel(vehicle)}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void saveDriver()}>{busy ? "Saving…" : leg === "return" ? "Save return driver" : "Save allocation"}</button>
               </>
             ) : (

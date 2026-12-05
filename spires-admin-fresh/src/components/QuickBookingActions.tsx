@@ -48,6 +48,7 @@ export function QuickBookingActions({
       nextDriverId: next,
       currentVehicleId: vehicleId,
       defaultVehicleId: driver?.defaultVehicleId || "",
+      secondaryVehicleId: driver?.secondaryVehicleId || "",
       bookedType: booking.vehicleType,
       vehicles,
     });

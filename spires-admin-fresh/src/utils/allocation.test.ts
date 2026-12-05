@@ -45,6 +45,21 @@ describe("driver vehicle suggestion", () => {
     expect(vehicleSuitability(eight, "8_seater", 6).block).toBe(false);
   });
 
+  it("asks which vehicle when the driver has two", () => {
+    const result = suggestVehicleForDriver({
+      previousDriverId: "",
+      nextDriverId: "ada",
+      currentVehicleId: "",
+      defaultVehicleId: "car",
+      secondaryVehicleId: "van",
+      bookedType: "standard",
+      vehicles: [standard, eight],
+    });
+    expect(result.vehicleId).toBe("");
+    expect(result.requireManual).toBe(true);
+    expect(result.notice).toMatch(/two vehicles/);
+  });
+
   it("leaves an existing allocation alone when the driver does not change", () => {
     const result = suggestVehicleForDriver({
       previousDriverId: "ada",

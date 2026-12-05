@@ -141,6 +141,17 @@
     fields.hidden = !["collected", "partly_collected"].includes(outcome.value);
   }
 
+  function timingMarks(booking, leg) {
+    return [
+      ["DriverReadyAt", "Driver ready"],
+      ["PassengerReadyAt", "Passenger ready"],
+      ["PassengerOnboardAt", "Passenger onboard"],
+      ["DepartedAt", "Waiting ended"],
+    ].map(function (row) {
+      return "<p>" + row[1] + ": " + esc(date(booking[leg + row[0]])) + "</p>";
+    }).join("");
+  }
+
   function detail(booking, leg) {
     if (!booking) return;
     selected = { booking, leg };
@@ -167,9 +178,10 @@
       (proposed ? '<p id="driver-timing-preview"' + (proposed.warning ? ' class="warning"' : "") + ">" + esc(proposed.preview) + "</p>" : "") +
       (legStatus === "completed" ? "" : eventInput()) +
       (airport && !fixed && legStatus !== "completed" ? '<label>Landing verification source<input id="driver-landing-source" placeholder="For example Flightradar24 actual landing" maxlength="160"></label><button class="btn" data-action="landing">Has the flight landed? Confirm actual time</button>' : "") +
+      (legStatus !== "completed" ? timingMarks(booking, leg) : "") +
       '<div class="actions">' +
       (["confirmed", "allocated"].includes(legStatus) || (legStatus !== "completed" && legStatus !== "in_progress" && !booking[leg + "JobStartedAt"]) ? '<button class="btn btn-primary" data-action="job_started">Job Started</button>' : "") +
-      (legStatus !== "completed" ? '<button class="btn" data-action="driver_ready">Driver ready</button><button class="btn" data-action="passenger_ready">Customer ready for collection</button><button class="btn" data-action="onboard">Passenger onboard</button>' : "") +
+      (legStatus !== "completed" ? '<button class="btn" data-action="driver_ready">Driver ready</button><button class="btn" data-action="passenger_ready">Passenger ready</button><button class="btn" data-action="onboard">Passenger onboard</button><button class="btn" data-action="departed">Waiting ended</button>' : "") +
       "</div>" +
       (timed && legStatus !== "completed" ? '<label>Excluded delay minutes<input id="driver-excluded" type="number" min="0" step="1" value="0"></label><button class="btn" data-action="finalise">Review and save additional time charge</button>' : "") +
       (legStatus !== "completed" ? closeoutForm(booking, leg) : "") +

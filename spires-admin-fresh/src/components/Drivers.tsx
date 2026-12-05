@@ -187,11 +187,14 @@ const Drivers: React.FC<DriversProps> = ({
                           </p>
                         </div>
                         <div>
-                          <p className="driver-field__label">Default vehicle</p>
+                          <p className="driver-field__label">Vehicles</p>
                           <p className="driver-field__value">
                             {driver.defaultVehicleId
                               ? vehicleOptionLabel(vehicles.find((vehicle) => vehicle.id === driver.defaultVehicleId) || { registration: "Vehicle not in the fleet" })
                               : "Not set"}
+                            {driver.secondaryVehicleId
+                              ? ` · ${vehicleOptionLabel(vehicles.find((vehicle) => vehicle.id === driver.secondaryVehicleId) || { registration: "Vehicle not in the fleet" })}`
+                              : ""}
                           </p>
                         </div>
                         <div>

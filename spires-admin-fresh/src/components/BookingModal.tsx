@@ -1029,6 +1029,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       nextDriverId: driverId,
       currentVehicleId: leg === "return" ? (formData.returnVehicleId || "") : (formData.vehicleId || ""),
       defaultVehicleId: driver?.defaultVehicleId || "",
+      secondaryVehicleId: driver?.secondaryVehicleId || "",
       bookedType: formData.vehicleType,
       vehicles: availableVehicles,
     });
@@ -1507,6 +1508,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   ))}
                 </select>
                 {selectedVehicle ? <p className="text-xs text-gray-600 mt-1">{vehicleOptionLabel(selectedVehicle)}</p> : null}
+                {!formData.vehicleId && activeDrivers.some((driver) => driver.id === formData.driverId && driver.defaultVehicleId && driver.secondaryVehicleId && driver.secondaryVehicleId !== driver.defaultVehicleId) ? <p className="text-xs text-amber-800 mt-1">This driver has two vehicles. Choose which one for this journey.</p> : null}
                 {outboundFit.warning ? <p className="text-xs text-amber-800 mt-1">{outboundFit.warning}</p> : null}
                 {outboundOverlap ? <p className="text-xs text-amber-800 mt-1">{outboundOverlap}</p> : null}
                 {vehicleDateNotes.map((note) => <p key={note} className="text-xs text-amber-800 mt-1">{note}</p>)}
@@ -1535,6 +1537,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       <option key={`return-vehicle-${vehicle.id}`} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
                     ))}
                   </select>
+                  {!formData.returnVehicleId && activeDrivers.some((driver) => driver.id === formData.returnDriverId && driver.defaultVehicleId && driver.secondaryVehicleId && driver.secondaryVehicleId !== driver.defaultVehicleId) ? <p className="text-xs text-amber-800 mt-1">This driver has two vehicles. Choose which one for this journey.</p> : null}
                   {returnFit.warning ? <p className="text-xs text-amber-800 mt-1">{returnFit.warning}</p> : null}
                   {returnOverlap ? <p className="text-xs text-amber-800 mt-1">{returnOverlap}</p> : null}
                   <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">Return status</label>

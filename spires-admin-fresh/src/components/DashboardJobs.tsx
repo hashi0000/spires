@@ -90,6 +90,7 @@ function JobRow({
       nextDriverId: next,
       currentVehicleId: vehicleId,
       defaultVehicleId: person?.defaultVehicleId || "",
+      secondaryVehicleId: person?.secondaryVehicleId || "",
       bookedType: job.booking.vehicleType,
       vehicles,
     });
@@ -131,6 +132,7 @@ function JobRow({
       nextDriverId: outboundDriver,
       currentVehicleId: job.booking.vehicleId || "",
       defaultVehicleId: person?.defaultVehicleId || "",
+      secondaryVehicleId: person?.secondaryVehicleId || "",
       bookedType: job.booking.vehicleType,
       vehicles,
     });
@@ -292,6 +294,7 @@ export default function DashboardJobs({
       nextDriverId: next,
       currentVehicleId: bulkVehicle,
       defaultVehicleId: person?.defaultVehicleId || "",
+      secondaryVehicleId: person?.secondaryVehicleId || "",
       bookedType: "",
       vehicles,
     });
@@ -303,6 +306,10 @@ export default function DashboardJobs({
     if (!selectedJobs.length) return;
     if (mode === "allocate" && !bulkDriver) {
       setBulkMessage("Choose a driver first.");
+      return;
+    }
+    if (mode === "allocate" && !bulkVehicle) {
+      setBulkMessage("Choose which vehicle for this driver, then allocate.");
       return;
     }
     if (mode === "vehicle" && !bulkVehicle) {

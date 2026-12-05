@@ -131,6 +131,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
       notes: formData.notes ?? '',
       isSchoolApproved: formData.isSchoolApproved === true,
       defaultVehicleId: formData.defaultVehicleId || '',
+      secondaryVehicleId: formData.secondaryVehicleId && formData.secondaryVehicleId !== formData.defaultVehicleId ? formData.secondaryVehicleId : '',
       staffRole: formData.staffRole === 'pa' ? 'pa' : 'driver',
       licensing: {
         badgeNumber: formData.licensing?.badgeNumber ?? '',
@@ -271,6 +272,21 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                   ))}
                 </select>
                 <p className="text-xs text-gray-500 mt-1">More than one driver can use the same vehicle. Changing this does not change vehicles already allocated to bookings.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Second vehicle</label>
+                <select
+                  value={formData.secondaryVehicleId || ''}
+                  onChange={(e) => setFormData({ ...formData, secondaryVehicleId: e.target.value })}
+                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="">No second vehicle</option>
+                  {vehicles.filter((vehicle) => vehicle.id && vehicle.id !== formData.defaultVehicleId).map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">When both vehicles are set, allocating this driver asks which one to use for that journey.</p>
               </div>
 
               <div>

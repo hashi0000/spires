@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { assignedLegs, driverBooking, driverPaymentSummary, tripCharge } from "../driverTripLogic";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, tripCharge } from "../driverTripLogic";
 
 test("a return driver never receives outbound locations, tokens or the payment ledger", () => {
   const booking = { driverId: "a", returnDriverId: "b", pickupLocation: "private outbound", returnPickupLocation: "return hotel", quoteToken: "secret", paymentEntries: [{ amountPence: 500 }], actualFare: 100 };
@@ -83,6 +85,38 @@ test("approved Cotswolds blocks and excluded delay", () => {
   assert.equal(tripCharge(booking, "outbound"), 20);
   assert.equal(tripCharge({ ...booking, outboundExcludedMinutes: 21 }, "outbound"), 0);
   assert.equal(tripCharge({ ...booking, outboundDriverReadyAt: "2026-11-15T10:21:00Z" }, "outbound"), 0);
+});
+
+test("driver hub records ready, onboard and waiting ended, and waiting stops at passenger ready", () => {
+  assert.equal(driverHubTimingField("driver_ready", "outbound"), "outboundDriverReadyAt");
+  assert.equal(driverHubTimingField("passenger_ready", "return"), "returnPassengerReadyAt");
+  assert.equal(driverHubTimingField("onboard", "outbound"), "outboundPassengerOnboardAt");
+  assert.equal(driverHubTimingField("departed", "outbound"), "outboundDepartedAt");
+  assert.equal(driverHubTimingField("payment", "outbound"), "");
+  const booking: Record<string, string | boolean> = {
+    airportCollection: true,
+    waitingPolicyVersion: "2026-11-15",
+    landingStatus: "actual",
+    verifiedLandingAt: "2026-11-15T12:00:00Z",
+    pickupTime: "2026-11-15T12:00:00Z",
+  };
+  const marks: Array<[string, string]> = [
+    ["driver_ready", "2026-11-15T12:00:00Z"],
+    ["passenger_ready", "2026-11-15T13:16:00Z"],
+    ["onboard", "2026-11-15T13:20:00Z"],
+    ["departed", "2026-11-15T14:00:00Z"],
+  ];
+  marks.forEach(([action, at]) => {
+    booking[driverHubTimingField(action, "outbound")] = at;
+  });
+  assert.equal(tripCharge(booking, "outbound"), 10);
+  const hub = readFileSync(join(__dirname, "../../../spires-website/js/driver-hub-private.js"), "utf8");
+  ["driver_ready", "passenger_ready", "onboard", "departed"].forEach((action) => {
+    assert.match(hub, new RegExp('data-action="' + action + '"'));
+  });
+  assert.match(hub, /Waiting ended/);
+  assert.match(hub, /Passenger ready/);
+  assert.match(hub, /Passenger onboard/);
 });
 
 test("airport waiting ends at ready contact and uses the accepted legacy/current policy", () => {

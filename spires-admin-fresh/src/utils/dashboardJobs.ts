@@ -174,6 +174,7 @@ export function checkAllocation(input: {
   const driverId = input.driver?.id || "";
   const vehicleId = input.vehicle?.id || "";
   if (!driverId) return { block: "", warnings: [] };
+  if (!vehicleId) return { block: "Choose a vehicle for this journey.", warnings: [] };
   const details = input.booking as Booking & {
     passengers?: number;
     luggage?: number | string;
