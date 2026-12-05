@@ -1,4 +1,4 @@
-import { jobSelectionKey, legPaymentDue, planBulkPaymentLines, resolveJobCardLeg } from "./jobCardActions";
+import { jobSelectionKey, legPaymentDue, parseChargePounds, planBulkChargeDrafts, planBulkPaymentLines, resolveJobCardLeg } from "./jobCardActions";
 
 describe("legPaymentDue", () => {
   test("uses outstanding after a paid deposit on a one way", () => {
@@ -77,6 +77,35 @@ describe("planBulkPaymentLines", () => {
     ]);
     expect(lines[0].skipPayment).toBe(true);
     expect(lines[0].exception).toMatch(/cannot be determined/i);
+  });
+});
+
+describe("legacy paid flags", () => {
+  test("offers the booking total when paid is stored without an amount", () => {
+    const due = legPaymentDue({ actualFare: 174, paymentStatus: "paid", amountReceivedPence: 0 }, "booking");
+    expect(due.ok).toBe(true);
+    if (due.ok) expect(due.amountPence).toBe(17400);
+    const [draft] = planBulkChargeDrafts([{
+      key: "a|booking",
+      booking: { id: "a", bookingNumber: "SP1", hirerName: "Sweta Garg", actualFare: 174, paymentStatus: "paid", amountReceivedPence: 0, driverId: "" },
+    }]);
+    expect(draft.defaultAmount).toBe("174.00");
+    expect(draft.needsFare).toBe(false);
+    expect(draft.alreadyRecorded).toBe(false);
+  });
+
+  test("leaves a recorded amount blank and asks for a figure when the fare is blank", () => {
+    const [recorded, blank] = planBulkChargeDrafts([
+      { key: "a|booking", booking: { id: "a", bookingNumber: "SP1", actualFare: 174, paymentStatus: "paid", amountReceivedPence: 17400 } },
+      { key: "b|booking", booking: { id: "b", bookingNumber: "SP2", actualFare: 0, paymentStatus: "paid", amountReceivedPence: 0 } },
+    ]);
+    expect(recorded.alreadyRecorded).toBe(true);
+    expect(recorded.defaultAmount).toBe("");
+    expect(blank.needsFare).toBe(true);
+    expect(blank.defaultAmount).toBe("");
+    expect(parseChargePounds("174.00").ok && parseChargePounds("174.00").pence).toBe(17400);
+    expect(parseChargePounds("").ok && parseChargePounds("").pence).toBe(0);
+    expect(parseChargePounds("seventeen").ok).toBe(false);
   });
 });
 

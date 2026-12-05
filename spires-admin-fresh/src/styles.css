@@ -2219,7 +2219,10 @@ header.admin-header,
   display: grid;
   gap: 0.75rem;
 }
+.jobs-payment-sheet-card--wide { width: min(44rem, 100%); max-height: min(92vh, 48rem); }
 .jobs-payment-sheet-card h3 { margin: 0; color: #002147; }
+.jobs-payment-sheet-card label { display: grid; gap: 0.25rem; font-size: 0.8125rem; font-weight: 700; color: #102033; }
+.jobs-payment-sheet-card select, .jobs-payment-sheet-card input { font: inherit; font-weight: 500; padding: 0.45rem 0.55rem; border: 1px solid #d5dde6; border-radius: 8px; width: 100%; }
 .jobs-payment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
 .jobs-payment-list li { border: 1px solid #d5dde6; border-radius: 10px; padding: 0.65rem 0.75rem; display: grid; gap: 0.2rem; }
 .jobs-payment-list li.is-exception { border-color: #fdba74; background: #fff7ed; }

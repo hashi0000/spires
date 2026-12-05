@@ -812,9 +812,10 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
               selectedKeys={selectedKeys}
               onSelectedKeysChange={setSelectedKeys}
               onMessage={setBulkMessage}
+              drivers={activeDrivers}
             />
             <section className="bulk-edit" aria-label="Edit selected jobs">
-              <p className="bulk-edit-count">Also update driver, vehicle or notes</p>
+              <p className="bulk-edit-count">Link a driver, vehicle or notes</p>
               <div className="bulk-edit-grid">
                 <label>
                   Driver

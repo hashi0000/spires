@@ -27,7 +27,19 @@ export function legPaymentDue(booking: Record<string, unknown>, leg: JobCardLeg)
   if (key === "account" || key === "on account" || key === "invoice") {
     return { ok: true, amountPence: 0, outstandingPence, scheduleKnown: true, kind: "account" };
   }
-  if (outstandingPence <= 0 || String(booking.paymentStatus || "").toLowerCase() === "paid") {
+  const paymentStatus = String(booking.paymentStatus || "").toLowerCase();
+  const flaggedWithoutAmount = (paymentStatus === "paid" || paymentStatus === "partial") && !(money.receivedPence > 0);
+  if (flaggedWithoutAmount && money.totalPence <= 0) {
+    return {
+      ok: false,
+      amountPence: null,
+      outstandingPence: 0,
+      scheduleKnown: false,
+      kind: "office",
+      reason: "No booking total is stored. Enter the money charged.",
+    };
+  }
+  if (!flaggedWithoutAmount && (outstandingPence <= 0 || paymentStatus === "paid")) {
     return { ok: true, amountPence: 0, outstandingPence: 0, scheduleKnown: true, kind: "paid" };
   }
 
@@ -161,4 +173,51 @@ export function planBulkPaymentLines(
 
 export function poundsFromPence(pence: number): string {
   return (pence / 100).toFixed(2);
+}
+
+export type BulkChargeDraft = {
+  key: string;
+  bookingId: string;
+  bookingNumber: string;
+  customer: string;
+  farePence: number;
+  receivedPence: number;
+  defaultAmount: string;
+  needsFare: boolean;
+  alreadyRecorded: boolean;
+  driverId: string;
+};
+
+/** Suggested amount for older jobs marked paid without a received figure. An existing received amount is left blank so it is not added twice. */
+export function planBulkChargeDrafts(
+  rows: Array<{ key: string; booking: Record<string, unknown> & { id?: string; bookingNumber?: string; hirerName?: string; driverId?: string } }>
+): BulkChargeDraft[] {
+  return rows.map((row) => {
+    const money = bookingMoney(row.booking);
+    const receivedPence = money.receivedPence;
+    const farePence = money.totalPence;
+    const alreadyRecorded = receivedPence > 0;
+    const needsFare = farePence <= 0;
+    return {
+      key: row.key,
+      bookingId: String(row.booking.id || ""),
+      bookingNumber: String(row.booking.bookingNumber || row.booking.id || "Job"),
+      customer: String(row.booking.hirerName || "Customer"),
+      farePence,
+      receivedPence,
+      defaultAmount: alreadyRecorded || needsFare || money.outstandingPence <= 0 ? "" : poundsFromPence(money.outstandingPence),
+      needsFare,
+      alreadyRecorded,
+      driverId: String(row.booking.driverId || ""),
+    };
+  });
+}
+
+export function parseChargePounds(value: string): { ok: true; pence: number } | { ok: false; reason: string } | { ok: true; pence: 0 } {
+  const text = value.trim();
+  if (!text) return { ok: true, pence: 0 };
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return { ok: false, reason: "Enter the amount in pounds, such as 174.00." };
+  const pence = Math.round(Number(text) * 100);
+  if (!Number.isFinite(pence) || pence < 0) return { ok: false, reason: "Enter the amount in pounds, such as 174.00." };
+  return { ok: true, pence };
 }
