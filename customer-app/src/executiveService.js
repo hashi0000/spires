@@ -7,6 +7,7 @@
 const OTHER_AIRPORT =
   /\b(gatwick|stansted|luton|birmingham airport|bristol airport|london city(?: airport)?|east midlands|london oxford airport|lgw|stn|ltn|bhx|brs|lcy|ema)\b/i;
 const HEATHROW = /\b(heathrow|lhr)\b/i;
+const ESTELLE = /\bestelle manor\b|\beynsham hall\b|\box29\s*6pn\b/i;
 const SPECIFIC = [
   ["abingdon", /\babingdon\b/i],
   ["didcot", /\bdidcot\b/i],
@@ -46,6 +47,7 @@ export function classifyExecutiveJourney(journey) {
   if (OTHER_AIRPORT.test(text)) {
     return { ok: true, fareStatus: "quote_required", proposed: null };
   }
+  if (ESTELLE.test(text)) return { ok: true, fareStatus: "quote_required", proposed: null };
   const specific = SPECIFIC.filter((row) => row[1].test(text)).map((row) => row[0]);
   const area = specific.length === 1 ? specific[0] : specific.length === 0 && /\boxford\b/i.test(text) ? "oxford" : null;
   if (!area) return { ok: true, fareStatus: "quote_required", proposed: null };

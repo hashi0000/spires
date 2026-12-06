@@ -21,6 +21,8 @@ const bookingTerms_1 = require("../terms/bookingTerms");
 const placeRecord_1 = require("../locations/placeRecord");
 const journeyStops_1 = require("./journeyStops");
 const executiveService_1 = require("../quotes/executiveService");
+const sohoFare_1 = require("../quotes/sohoFare");
+const estelleFare_1 = require("../quotes/estelleFare");
 const cotswoldsPolicy_1 = require("../cotswoldsPolicy");
 const airportWaitingPolicy_1 = require("../airportWaitingPolicy");
 exports.OFFICE_PHONE = "07776 897772";
@@ -380,6 +382,25 @@ function prepareGuestBooking(body, options) {
         customerStatus: "pending",
         adminStatus: "pending",
         ...executiveFields,
+        ...(() => {
+            const soho = (0, sohoFare_1.sohoFarmhouseFare)({
+                pickup: ends.pickup,
+                destination: ends.destination,
+                vehicleType,
+                bookingType,
+                stops,
+            });
+            if (soho && soho.amount != null)
+                return { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind };
+            const estelle = (0, estelleFare_1.estelleManorFare)({
+                pickup: ends.pickup,
+                destination: ends.destination,
+                vehicleType,
+                bookingType,
+                stops,
+            });
+            return estelle && estelle.amount != null ? { estelleSuggestedFarePounds: estelle.amount, estelleFareKind: estelle.kind } : {};
+        })(),
         ...hire.fields,
         depositRequired: false,
         depositStatus: "not_required",

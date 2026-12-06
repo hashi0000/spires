@@ -5,6 +5,7 @@ import { placeRecord } from "../locations/placeRecord";
 import { applyStopEnds, hasExtraStops, OPEN_RETURN_NOTICE, readStops, validateStops } from "./journeyStops";
 import { assessExecutiveBooking } from "../quotes/executiveService";
 import { sohoFarmhouseFare } from "../quotes/sohoFare";
+import { estelleManorFare } from "../quotes/estelleFare";
 import { cotswoldsRequest } from "../cotswoldsPolicy";
 import { CURRENT_WAITING_VERSION } from "../airportWaitingPolicy";
 
@@ -443,7 +444,15 @@ export function prepareGuestBooking(
         bookingType,
         stops,
       });
-      return soho && soho.amount != null ? { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind } : {};
+      if (soho && soho.amount != null) return { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind };
+      const estelle = estelleManorFare({
+        pickup: ends.pickup,
+        destination: ends.destination,
+        vehicleType,
+        bookingType,
+        stops,
+      });
+      return estelle && estelle.amount != null ? { estelleSuggestedFarePounds: estelle.amount, estelleFareKind: estelle.kind } : {};
     })(),
     ...hire.fields,
     depositRequired: false,

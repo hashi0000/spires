@@ -46,6 +46,7 @@ export type ExecutiveAreaId = keyof typeof EXECUTIVE_AREAS;
 const OTHER_AIRPORT =
   /\b(gatwick|stansted|luton|birmingham airport|bristol airport|london city(?: airport)?|east midlands|london oxford airport|lgw|stn|ltn|bhx|brs|lcy|ema)\b/i;
 const HEATHROW = /\b(heathrow|lhr)\b/i;
+const ESTELLE = /\bestelle manor\b|\beynsham hall\b|\box29\s*6pn\b/i;
 
 const SPECIFIC_AREAS: Array<{ id: Exclude<ExecutiveAreaId, "oxford">; pattern: RegExp }> = [
   { id: "abingdon", pattern: /\babingdon\b/i },
@@ -121,6 +122,16 @@ export function classifyExecutiveJourney(input: ExecutiveJourneyInput): Executiv
     return { ok: false, error: EXECUTIVE_HEATHROW_ONLY_MESSAGE };
   }
   if (OTHER_AIRPORT.test(text)) {
+    return {
+      ok: true,
+      airport: "heathrow",
+      area: null,
+      fareStatus: "quote_required",
+      oneWay: null,
+      returnFare: null,
+    };
+  }
+  if (ESTELLE.test(text)) {
     return {
       ok: true,
       airport: "heathrow",

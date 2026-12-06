@@ -1976,6 +1976,26 @@ h3 + .included-list {
 
 .form-row .form-field--wide { grid-column: 1 / -1; }
 
+.journey-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: 0.85rem;
+  align-items: end;
+}
+
+.journey-fields .form-field { margin-bottom: 0; }
+
+.journey-swap { white-space: nowrap; }
+
+@media (max-width: 700px) {
+  .journey-fields { grid-template-columns: 1fr; row-gap: 0.75rem; }
+  .journey-swap { width: 100%; }
+}
+
+#regular-travel .btn-group { justify-content: center; }
+
+#regular-travel .form-help { text-align: center; }
+
 @media (max-width: 600px) {
   .form-row { grid-template-columns: 1fr; }
 }

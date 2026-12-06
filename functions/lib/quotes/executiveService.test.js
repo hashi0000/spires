@@ -96,6 +96,7 @@ const emails_1 = require("./emails");
             ["Didcot", "Heathrow"],
             ["Bicester", "Heathrow"],
             ["Witney", "Heathrow"],
+            ["Estelle Manor, Witney", "Heathrow"],
             ["Kidlington", "Heathrow"],
             ["Oxford", "Gatwick"],
         ];

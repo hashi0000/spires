@@ -353,7 +353,7 @@
 
       <div id="soho-journey">
         <h3>Choose the journey</h3>
-        <div class="form-row">
+        <div class="journey-fields">
           <div class="form-field">
             <label for="soho-from">From</label>
             <select id="soho-from">
@@ -368,6 +368,7 @@
               <option value="Bristol Airport">Bristol</option>
             </select>
           </div>
+          <button type="button" class="btn btn--outline journey-swap" id="soho-swap">Reverse the journey</button>
           <div class="form-field">
             <label for="soho-to">To</label>
             <select id="soho-to">
@@ -382,9 +383,6 @@
               <option value="Bristol Airport">Bristol</option>
             </select>
           </div>
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn btn--outline" id="soho-swap">Reverse the journey</button>
         </div>
         <div id="soho-return" hidden>
           <label class="check-line" for="soho-return-check">

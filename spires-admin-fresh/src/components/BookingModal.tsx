@@ -24,6 +24,7 @@ import { paymentSummary } from '../utils/farePayment';
 import { getExpiryStatus } from '../utils/driverExpiry';
 import { generateSpiresBookingNumber } from '../utils/bookingNumber';
 import { sohoFarmhouseFare } from '../utils/sohoFare';
+import { estelleManorFare } from '../utils/estelleFare';
 import JobEarningsEditor from './JobEarningsEditor';
 import type { StaffEarningInput } from '../utils/staffEarnings';
 import { toDatetimeLocalValue, fromDatetimeLocalValue } from '../utils/bookingDateTime';
@@ -1693,7 +1694,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
                           vehicleType: formData.vehicleType,
                           bookingType: formData.bookingType,
                         });
-                        return suggested == null ? null : <p>Soho Farmhouse published fare £{suggested}. This suggestion does not replace an agreed fare.</p>;
+                        if (suggested != null) return <p>Soho Farmhouse published fare £{suggested}. This suggestion does not replace an agreed fare.</p>;
+                        const estelle = estelleManorFare({
+                          pickup: formData.pickupLocation,
+                          destination: formData.destination,
+                          vehicleType: formData.vehicleType,
+                          bookingType: formData.bookingType,
+                        });
+                        return estelle == null ? null : <p>Estelle Manor published fare £{estelle}. This suggestion does not replace an agreed fare. It is not the Witney airport fare.</p>;
                       })()}
                       </>
                     )}

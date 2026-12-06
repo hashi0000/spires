@@ -450,7 +450,7 @@
 
       <div id="estelle-journey">
         <h3>Book the journey</h3>
-        <div class="form-row">
+        <div class="journey-fields">
           <div class="form-field">
             <label for="estelle-from">From</label>
             <select id="estelle-from">
@@ -461,6 +461,7 @@
               <option>Luton Airport</option>
             </select>
           </div>
+          <button type="button" class="btn btn--outline journey-swap" id="estelle-swap">Reverse the journey</button>
           <div class="form-field">
             <label for="estelle-to">To</label>
             <select id="estelle-to">
@@ -471,9 +472,6 @@
               <option>Luton Airport</option>
             </select>
           </div>
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn btn--outline" id="estelle-swap">Reverse the journey</button>
         </div>
         <label class="check-line" for="estelle-return-check">
           <input type="checkbox" id="estelle-return-check">

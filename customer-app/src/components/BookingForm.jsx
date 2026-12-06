@@ -12,6 +12,7 @@ import {
 } from "../vehicleTypes";
 import { classifyExecutiveJourney } from "../executiveService";
 import { sohoFarmhouseFare } from "../sohoFare";
+import { estelleManorFare } from "../estelleFare";
 import {
   airportWaitingWebsiteBody,
   fixedTimeAcknowledgement,
@@ -895,7 +896,14 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 vehicleType: formData.vehicleType,
                 bookingType: formData.bookingType,
               });
-              return suggested == null ? null : <p>Soho Farmhouse fare £{suggested}. We confirm this before you travel. It is not the Oxford airport rate.</p>;
+              if (suggested != null) return <p>Soho Farmhouse fare £{suggested}. We confirm this before you travel. It is not the Oxford airport rate.</p>;
+              const estelle = estelleManorFare({
+                pickup: formData.pickup,
+                destination: formData.destination,
+                vehicleType: formData.vehicleType,
+                bookingType: formData.bookingType,
+              });
+              return estelle == null ? null : <p>Estelle Manor fare £{estelle}. The same price applies in either direction. We confirm this before you travel.</p>;
             })()}
             <span style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' }}>
               Vehicle class *

@@ -49,6 +49,8 @@ const bookingTerms_1 = require("./bookingTerms");
 const placeRecord_1 = require("../locations/placeRecord");
 const journeyStops_1 = require("../bookings/journeyStops");
 const executiveService_1 = require("../quotes/executiveService");
+const sohoFare_1 = require("../quotes/sohoFare");
+const estelleFare_1 = require("../quotes/estelleFare");
 const db = () => admin.firestore();
 function httpsError(code, message) {
     return new functions.https.HttpsError(code, message);
@@ -206,6 +208,13 @@ exports.createCustomerBooking = functions.https.onCall(async (data, context) => 
         adminStatus: "pending",
         revision: 1,
         ...(executive && executive.ok ? executive.fields : {}),
+        ...(() => {
+            const soho = (0, sohoFare_1.sohoFarmhouseFare)({ pickup: ends.pickup, destination: ends.destination, vehicleType, bookingType, stops });
+            if (soho && soho.amount != null)
+                return { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind };
+            const estelle = (0, estelleFare_1.estelleManorFare)({ pickup: ends.pickup, destination: ends.destination, vehicleType, bookingType, stops });
+            return estelle && estelle.amount != null ? { estelleSuggestedFarePounds: estelle.amount, estelleFareKind: estelle.kind } : {};
+        })(),
         ...hire.fields,
         ...collection.fields,
         termsAccepted: true,
