@@ -1,7 +1,7 @@
 {
-  "name": "Spires Taxis",
+  "name": "Spires Taxis Oxford",
   "short_name": "Spires Taxis",
-  "description": "Oxford private hire and airport transfers",
+  "description": "Oxford-based private hire operator serving Oxfordshire, England",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

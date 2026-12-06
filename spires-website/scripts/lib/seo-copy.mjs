@@ -4,9 +4,9 @@
  */
 export const SEO_BY_FILE = {
   "index.html": {
-    title: "Oxford Airport Transfers and Private Hire | Spires Taxis",
+    title: "Spires Taxis Oxford | Airport Transfers & Private Hire",
     description:
-      "Pre booked Oxford taxis for airport transfers, local journeys and longer trips. Standard Car or 8 Seater, with the fare agreed before you travel. Book by phone or WhatsApp.",
+      "Oxford-based private hire company specialising in pre-booked airport transfers, long-distance journeys and 8-seater transport across Oxfordshire. Request a fixed fare online.",
   },
   "rates.html": {
     title: "Oxford Taxi Prices and Airport Fares | Spires Taxis",

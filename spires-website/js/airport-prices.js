@@ -438,6 +438,115 @@
     }
   }
 
+  var ESTELLE_ONE_WAY_SUPPLEMENT = 5;
+  var ESTELLE_RETURN_SUPPLEMENT = 10;
+
+  function roundToNearestFive(amount) {
+    return Math.round(Number(amount) / 5) * 5;
+  }
+
+  function estelleLeg(prices) {
+    if (!prices || !isFiniteNumber(prices.oneWay)) return null;
+    return {
+      oneWay: roundToNearestFive(prices.oneWay + ESTELLE_ONE_WAY_SUPPLEMENT),
+      return: isFiniteNumber(prices.return) ? roundToNearestFive(prices.return + ESTELLE_RETURN_SUPPLEMENT) : null,
+    };
+  }
+
+  function isEstelleAddress(value) {
+    var text = String(value || "");
+    return /\bestelle manor\b/i.test(text) || /\beynsham hall\b/i.test(text) || /\box29\s*6pn\b/i.test(text);
+  }
+
+  function estelleAirportIds() {
+    var preferred = REGIONAL_ORDER.concat(["birmingham", "bristol", "londonCity"]);
+    var witneyRoutes = (REGIONAL.witney && REGIONAL.witney.routes) || {};
+    var ids = [];
+    var seen = {};
+    function add(id) {
+      if (!id || seen[id] || !witneyRoutes[id]) return;
+      var standard = estelleLeg(witneyRoutes[id].standardCar);
+      var eight = estelleLeg(witneyRoutes[id].vito);
+      if (!standard || !eight || !isFiniteNumber(standard.oneWay) || !isFiniteNumber(eight.oneWay)) return;
+      seen[id] = true;
+      ids.push(id);
+    }
+    for (var i = 0; i < preferred.length; i++) add(preferred[i]);
+    var extra = Object.keys(witneyRoutes);
+    for (var j = 0; j < extra.length; j++) add(extra[j]);
+    return ids;
+  }
+
+  function estelleRouteMap() {
+    var witneyRoutes = REGIONAL.witney.routes;
+    var ids = estelleAirportIds();
+    var routes = {};
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var source = witneyRoutes[id];
+      routes[id] = {
+        id: id,
+        name: source.name,
+        slug: null,
+        featured: id === "heathrow",
+        published: true,
+        standardCar: estelleLeg(source.standardCar),
+        vito: estelleLeg(source.vito),
+        executive: EXECUTIVE_UNAVAILABLE,
+      };
+    }
+    return { order: ids, routes: routes };
+  }
+
+  function estelleFareTable() {
+    var built = estelleRouteMap();
+    var table = {};
+    for (var i = 0; i < built.order.length; i++) {
+      var id = built.order[i];
+      var route = built.routes[id];
+      table[id] = { name: route.name, standard: route.standardCar, eight: route.vito };
+    }
+    return table;
+  }
+
+  function estelleVehicle(value) {
+    var key = String(value || "").toLowerCase().replace(/[\s-]+/g, "_");
+    if (key === "8_seater" || key === "eight" || key === "vito" || key === "8seater") return "eight";
+    if (key === "standard" || key === "standard_car" || key === "standardcar") return "standard";
+    return "";
+  }
+
+  function estellePlace(value) {
+    var text = String(value || "");
+    if (isEstelleAddress(text)) return "estelle";
+    if (/\b(heathrow|lhr)\b/i.test(text)) return "heathrow";
+    if (/\b(gatwick|lgw)\b/i.test(text)) return "gatwick";
+    if (/\b(stansted|stn)\b/i.test(text)) return "stansted";
+    if (/\bluton airport\b|\bltn\b/i.test(text)) return "luton";
+    if (/\bbirmingham airport\b|\bbhx\b/i.test(text)) return "birmingham";
+    if (/\bbristol airport\b|\bbrs\b/i.test(text)) return "bristol";
+    if (/\blondon city airport\b|\blcy\b/i.test(text)) return "londonCity";
+    return "";
+  }
+
+  function estelleFare(journey) {
+    var stops = (journey && journey.stops) || [];
+    if (stops.length > 2) return null;
+    var from = estellePlace(journey && journey.pickup);
+    var to = estellePlace(journey && journey.destination);
+    var vehicle = estelleVehicle(journey && (journey.vehicle || journey.vehicleType));
+    if (!from || !to || from === to || (from !== "estelle" && to !== "estelle")) return null;
+    var other = from === "estelle" ? to : from;
+    var row = estelleFareTable()[other];
+    if (!row || !vehicle) return null;
+    var prices = row[vehicle];
+    var wantReturn = Boolean(journey && (journey.bookingType === "return" || journey.returnJourney === true));
+    if (wantReturn) {
+      return prices.return == null ? { route: other, vehicle: vehicle, amount: null, kind: "return_unavailable" } : { route: other, vehicle: vehicle, amount: prices.return, kind: "return" };
+    }
+    return { route: other, vehicle: vehicle, amount: prices.oneWay, kind: "one_way" };
+  }
+
   function routesForOrigin(originId, onlyId) {
     var list = [];
     if (originId === "oxford") {
@@ -445,6 +554,11 @@
         var oxfordRoute = DATA.routes[PUBLISHED_ORDER[i]];
         if (!oxfordRoute || oxfordRoute.published === false) continue;
         list.push(oxfordRoute);
+      }
+    } else if (originId === "estelle") {
+      var estelleBuilt = estelleRouteMap();
+      for (var e = 0; e < estelleBuilt.order.length; e++) {
+        list.push(estelleBuilt.routes[estelleBuilt.order[e]]);
       }
     } else if (REGIONAL[originId]) {
       var origin = REGIONAL[originId];
@@ -560,9 +674,11 @@
     var mounts = document.querySelectorAll("[data-spires-fare-table]");
     for (var i = 0; i < mounts.length; i++) {
       var el = mounts[i];
+      var executiveAttr = el.getAttribute("data-spires-fare-executive");
       var rendered = renderFareBlock(
         el.getAttribute("data-spires-fare-table"),
-        el.getAttribute("data-spires-fare-route")
+        el.getAttribute("data-spires-fare-route"),
+        executiveAttr === "false" ? { executive: false } : undefined
       );
       var head = el.querySelector("[data-spires-fare-head]");
       var body = el.querySelector("[data-spires-fare-body]");
@@ -607,6 +723,9 @@
       return { ok: false, error: "Executive Car is available for Heathrow transfers and Cotswolds private trips. Choose the Cotswolds journey type for timed hire." };
     }
     if (OTHER_AIRPORT.test(text)) {
+      return { ok: true, airport: "heathrow", area: null, fareStatus: "quote_required", oneWay: null, returnFare: null };
+    }
+    if (isEstelleAddress(text)) {
       return { ok: true, airport: "heathrow", area: null, fareStatus: "quote_required", oneWay: null, returnFare: null };
     }
     var specific = [];
@@ -805,6 +924,8 @@
 
   window.SPIRES_SOHO_FARES = SOHO_FARES;
   window.SPIRES_sohoFare = sohoFarmhouseFare;
+  window.SPIRES_ESTELLE_FARES = estelleFareTable();
+  window.SPIRES_estelleFare = estelleFare;
   window.SPIRES_EXECUTIVE_SERVICE_ENABLED = EXECUTIVE_SERVICE_ENABLED;
   window.SPIRES_EXECUTIVE_FARES = EXECUTIVE_FARES;
   window.SPIRES_executiveServiceEnabled = executiveReviewEnabled;

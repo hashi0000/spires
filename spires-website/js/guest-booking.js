@@ -170,7 +170,10 @@
         toggleAirport();
       }
     }
-    field.addEventListener("input", followOutbound);
+    field.addEventListener("input", function () {
+      followOutbound();
+      showSohoFare();
+    });
     field.addEventListener("change", followOutbound);
   });
   ["return-pickup", "return-destination"].forEach(function (id) {
@@ -253,15 +256,27 @@
     showSohoFare();
   }
   function showSohoFare() {
-    if (!window.SPIRES_sohoFare) return;
     var pickupField = document.getElementById("pickup");
     var destinationField = document.getElementById("destination");
-    var fare = window.SPIRES_sohoFare({
+    var journeyInput = {
       pickup: pickupField && pickupField.value,
       destination: destinationField && destinationField.value,
       vehicle: selectedVehicle(),
       bookingType: journey && journey.value,
-    });
+    };
+    var fare = null;
+    var label = "";
+    if (window.SPIRES_estelleFare) {
+      fare = window.SPIRES_estelleFare(journeyInput);
+      label = "Estelle Manor";
+    }
+    if ((!fare || fare.amount == null) && window.SPIRES_sohoFare) {
+      var sohoFare = window.SPIRES_sohoFare(journeyInput);
+      if (sohoFare && sohoFare.amount != null) {
+        fare = sohoFare;
+        label = "Soho Farmhouse";
+      }
+    }
     var slot = document.getElementById("soho-fare-note");
     if (!slot) {
       slot = document.createElement("p");
@@ -276,24 +291,29 @@
     }
     slot.hidden = false;
     slot.textContent = fare.kind === "return"
-      ? "Soho Farmhouse return total £" + fare.amount + ". This is the price for both journeys, not two one way fares."
-      : "Soho Farmhouse one way fare £" + fare.amount + ". The same price applies in either direction.";
+      ? label + " return total £" + fare.amount + ". This is the price for both journeys, not two one way fares."
+      : label + " one way fare £" + fare.amount + ". The same price applies in either direction.";
   }
   function applyRequestedVehicle() {
     var allowed = { executive: true, "8_seater": true, standard: true };
     if (!allowed[requestedVehicle]) return;
     var input = form.querySelector("input[name='vehicleType'][value='" + requestedVehicle + "']");
-    if (!input || input.closest("[hidden]") || input.checked) return;
-    input.checked = true;
-    syncPassengers();
-    showSohoFare();
-    if (requestedVehicle === "executive" && window.SpiresMeasurement && window.SpiresMeasurement.engagement) {
-      window.SpiresMeasurement.engagement("executive_option_selected", { service_type: "executive", airport: "heathrow" });
+    if (!input || input.closest("[hidden]")) return;
+    if (!input.checked) {
+      input.checked = true;
+      syncPassengers();
+      if (requestedVehicle === "executive" && window.SpiresMeasurement && window.SpiresMeasurement.engagement) {
+        window.SpiresMeasurement.engagement("executive_option_selected", { service_type: "executive", airport: "heathrow" });
+      }
     }
+    showSohoFare();
   }
   applyRoutePrefill();
   applyRequestedVehicle();
-  document.addEventListener("spires-prices-ready", applyRequestedVehicle);
+  document.addEventListener("spires-prices-ready", function () {
+    applyRequestedVehicle();
+    showSohoFare();
+  });
   toggleJourney();
   toggleAirport();
   syncPassengers();
