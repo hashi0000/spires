@@ -397,6 +397,34 @@
   <section class="section section--soft" id="airport-fares">
     <div class="container">
       <div class="section__header">
+        <p class="section__eyebrow">Each way</p>
+        <h2>Oxford City Centre</h2>
+        <p>The same fare applies in either direction between Oxford City Centre, including the railway station, and Estelle Manor. Prices are per vehicle. This journey does not have a separate return fare, and it does not apply to the rest of Oxford.</p>
+      </div>
+      <div class="service-rate-table" role="region" aria-label="Oxford and Estelle Manor prices" tabindex="0">
+        <table>
+          <caption>Each way between Oxford City Centre (including Railway Station) and Estelle Manor. Per vehicle.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Journey</th>
+              <th scope="col">Standard Car</th>
+              <th scope="col">8 Seater</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Oxford City Centre (including Railway Station)</th>
+              <td>£45</td>
+              <td>£65</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="btn-group">
+        <button type="button" class="btn btn--outline" data-estelle-airport="Oxford City Centre (including Railway Station)">Estelle Manor to Oxford</button>
+        <button type="button" class="btn btn--outline" data-estelle-airport="Oxford City Centre (including Railway Station)" data-estelle-direction="from-airport">Oxford to Estelle Manor</button>
+      </div>
+      <div class="section__header">
         <h2>Fixed airport fares</h2>
         <p>Prices are per vehicle and include the standard airport pickup or drop off charge. A return price is the total for both journeys. The same fare applies in either direction.</p>
       </div>
@@ -455,6 +483,7 @@
             <label for="estelle-from">From</label>
             <select id="estelle-from">
               <option selected>Estelle Manor, Eynsham Park, North Leigh, Witney, OX29 6PN</option>
+              <option>Oxford City Centre (including Railway Station)</option>
               <option>Heathrow Airport</option>
               <option>Gatwick Airport</option>
               <option>Stansted Airport</option>
@@ -466,6 +495,7 @@
             <label for="estelle-to">To</label>
             <select id="estelle-to">
               <option>Estelle Manor, Eynsham Park, North Leigh, Witney, OX29 6PN</option>
+              <option>Oxford City Centre (including Railway Station)</option>
               <option selected>Heathrow Airport</option>
               <option>Gatwick Airport</option>
               <option>Stansted Airport</option>
@@ -473,7 +503,7 @@
             </select>
           </div>
         </div>
-        <label class="check-line" for="estelle-return-check">
+        <label class="check-line" id="estelle-return" for="estelle-return-check">
           <input type="checkbox" id="estelle-return-check">
           <span>Book the return as well</span>
         </label>
@@ -512,7 +542,7 @@
         </article>
         <article class="card">
           <h3>Other journeys</h3>
-          <p>London, Oxford station and longer trips are quoted from the address. <a href="/long-distance-taxis">Long-distance private hire</a>.</p>
+          <p>Oxford City Centre, including the railway station, is £45 for a Standard Car and £65 for an 8 Seater, each way. London and longer trips are quoted. <a href="/long-distance-taxis">Long-distance private hire</a>.</p>
         </article>
       </div>
       <p>Airport guides, with Oxford fares that do not apply to Estelle Manor: <a href="/oxford-to-heathrow-taxi">Heathrow</a>, <a href="/heathrow-to-oxford-taxi">Heathrow to Oxford</a>, <a href="/oxford-to-gatwick-taxi">Gatwick</a>, <a href="/oxford-to-stansted-taxi">Stansted</a>, <a href="/oxford-to-luton-taxi">Luton</a>, <a href="/oxford-to-birmingham-airport-taxi">Birmingham</a>, <a href="/oxford-to-bristol-airport-taxi">Bristol</a>, <a href="/oxford-to-london-city-airport-taxi">London City</a>.</p>
@@ -528,7 +558,7 @@
       <div class="grid grid-2">
         <article class="card">
           <h3>Routes you can repeat</h3>
-          <p>Airport transfers use the fixed fares above, in either direction. London transfers, station pickups and longer journeys are agreed before you travel. A return can be booked with the outward journey.</p>
+          <p>Oxford City Centre, including the railway station, uses the each-way fare above. Airport transfers use the fixed fares, in either direction. London and longer journeys are agreed before you travel. A return can be booked with an airport journey.</p>
         </article>
         <article class="card">
           <h3>The same arrangement next time</h3>

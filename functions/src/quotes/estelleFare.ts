@@ -50,9 +50,15 @@ function isEstelle(text: string): boolean {
   return /\bestelle manor\b/i.test(text) || /\beynsham hall\b/i.test(text) || /\box29\s*6pn\b/i.test(text);
 }
 
+const ESTELLE_OXFORD = {
+  standard: { oneWay: 45, return: null },
+  eight: { oneWay: 65, return: null },
+};
+
 function placeKey(value: unknown): string {
   const text = String(value || "");
   if (isEstelle(text)) return "estelle";
+  if (/\boxford (city centre|railway station|rail station|station)\b/i.test(text)) return "oxford";
   if (/\b(heathrow|lhr)\b/i.test(text)) return "heathrow";
   if (/\b(gatwick|lgw)\b/i.test(text)) return "gatwick";
   if (/\b(stansted|stn)\b/i.test(text)) return "stansted";
@@ -78,7 +84,7 @@ export function estelleManorFare(journey: {
   const vehicle = vehicleKey(journey.vehicle || journey.vehicleType);
   if (!from || !to || from === to || (from !== "estelle" && to !== "estelle")) return null;
   const other = from === "estelle" ? to : from;
-  const row = ESTELLE_FARES[other as keyof typeof ESTELLE_FARES];
+  const row = other === "oxford" ? ESTELLE_OXFORD : ESTELLE_FARES[other as keyof typeof ESTELLE_FARES];
   if (!row || !vehicle) return null;
   const prices = row[vehicle];
   const wantReturn = journey.bookingType === "return" || journey.returnJourney === true;

@@ -60,6 +60,11 @@ const expected = {
         strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "Estelle Manor", destination: "Bristol Airport", vehicleType: "8_seater" }), null);
         strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "London City Airport", destination: "Estelle Manor", vehicleType: "standard" }), null);
         strict_1.default.equal(website({ pickup: "Estelle Manor", destination: "Birmingham Airport", vehicle: "standard" }), null);
+        strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "Oxford City Centre (including Railway Station)", destination: "Estelle Manor", vehicleType: "standard" })?.amount, 45);
+        strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "Estelle Manor", destination: "Oxford Railway Station", vehicleType: "8_seater" })?.amount, 65);
+        strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "Oxford City Centre", destination: "Eynsham Hall", vehicleType: "standard", bookingType: "return" })?.kind, "return_unavailable");
+        strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "Oxford", destination: "Estelle Manor", vehicleType: "standard" }), null);
+        strict_1.default.equal(website({ pickup: "Oxford Station", destination: "Estelle Manor, OX29 6PN", vehicle: "8_seater" })?.amount, 65);
         strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "Witney", destination: "Heathrow Airport", vehicleType: "standard" }), null);
         strict_1.default.equal((0, estelleFare_1.estelleManorFare)({ pickup: "Estelle Manor", destination: "Heathrow Airport", vehicleType: "standard", stops: [{}, {}, {}] }), null);
         const page = node_fs_1.default.readFileSync(node_path_1.default.join(__dirname, "../../../spires-website/estelle-manor-taxi.html"), "utf8");

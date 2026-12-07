@@ -516,9 +516,16 @@
     return "";
   }
 
+  var ESTELLE_OXFORD = {
+    name: "Oxford City Centre (including Railway Station)",
+    standard: { oneWay: 45, return: null },
+    eight: { oneWay: 65, return: null },
+  };
+
   function estellePlace(value) {
     var text = String(value || "");
     if (isEstelleAddress(text)) return "estelle";
+    if (/\boxford (city centre|railway station|rail station|station)\b/i.test(text)) return "oxford";
     if (/\b(heathrow|lhr)\b/i.test(text)) return "heathrow";
     if (/\b(gatwick|lgw)\b/i.test(text)) return "gatwick";
     if (/\b(stansted|stn)\b/i.test(text)) return "stansted";
@@ -537,7 +544,7 @@
     var vehicle = estelleVehicle(journey && (journey.vehicle || journey.vehicleType));
     if (!from || !to || from === to || (from !== "estelle" && to !== "estelle")) return null;
     var other = from === "estelle" ? to : from;
-    var row = estelleFareTable()[other];
+    var row = other === "oxford" ? ESTELLE_OXFORD : estelleFareTable()[other];
     if (!row || !vehicle) return null;
     var prices = row[vehicle];
     var wantReturn = Boolean(journey && (journey.bookingType === "return" || journey.returnJourney === true));

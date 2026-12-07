@@ -59,6 +59,11 @@ describe("Estelle Manor fares", () => {
     assert.equal(estelleManorFare({ pickup: "Estelle Manor", destination: "Bristol Airport", vehicleType: "8_seater" }), null);
     assert.equal(estelleManorFare({ pickup: "London City Airport", destination: "Estelle Manor", vehicleType: "standard" }), null);
     assert.equal(website({ pickup: "Estelle Manor", destination: "Birmingham Airport", vehicle: "standard" }), null);
+    assert.equal(estelleManorFare({ pickup: "Oxford City Centre (including Railway Station)", destination: "Estelle Manor", vehicleType: "standard" })?.amount, 45);
+    assert.equal(estelleManorFare({ pickup: "Estelle Manor", destination: "Oxford Railway Station", vehicleType: "8_seater" })?.amount, 65);
+    assert.equal(estelleManorFare({ pickup: "Oxford City Centre", destination: "Eynsham Hall", vehicleType: "standard", bookingType: "return" })?.kind, "return_unavailable");
+    assert.equal(estelleManorFare({ pickup: "Oxford", destination: "Estelle Manor", vehicleType: "standard" }), null);
+    assert.equal(website({ pickup: "Oxford Station", destination: "Estelle Manor, OX29 6PN", vehicle: "8_seater" })?.amount, 65);
     assert.equal(estelleManorFare({ pickup: "Witney", destination: "Heathrow Airport", vehicleType: "standard" }), null);
     assert.equal(estelleManorFare({ pickup: "Estelle Manor", destination: "Heathrow Airport", vehicleType: "standard", stops: [{}, {}, {}] }), null);
     const page = fs.readFileSync(path.join(__dirname, "../../../spires-website/estelle-manor-taxi.html"), "utf8");

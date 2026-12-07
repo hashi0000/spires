@@ -39,10 +39,16 @@ function vehicleKey(value) {
 function isEstelle(text) {
     return /\bestelle manor\b/i.test(text) || /\beynsham hall\b/i.test(text) || /\box29\s*6pn\b/i.test(text);
 }
+const ESTELLE_OXFORD = {
+    standard: { oneWay: 45, return: null },
+    eight: { oneWay: 65, return: null },
+};
 function placeKey(value) {
     const text = String(value || "");
     if (isEstelle(text))
         return "estelle";
+    if (/\boxford (city centre|railway station|rail station|station)\b/i.test(text))
+        return "oxford";
     if (/\b(heathrow|lhr)\b/i.test(text))
         return "heathrow";
     if (/\b(gatwick|lgw)\b/i.test(text))
@@ -68,7 +74,7 @@ function estelleManorFare(journey) {
     if (!from || !to || from === to || (from !== "estelle" && to !== "estelle"))
         return null;
     const other = from === "estelle" ? to : from;
-    const row = exports.ESTELLE_FARES[other];
+    const row = other === "oxford" ? ESTELLE_OXFORD : exports.ESTELLE_FARES[other];
     if (!row || !vehicle)
         return null;
     const prices = row[vehicle];

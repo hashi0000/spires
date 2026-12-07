@@ -6,6 +6,7 @@
 (function () {
   var AD_KEYS = ["gclid", "gbraid", "wbraid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
   var ESTELLE = "Estelle Manor, Eynsham Park, North Leigh, Witney, OX29 6PN";
+  var OXFORD = "Oxford City Centre (including Railway Station)";
   var started = false;
   var repaint = function () {};
 
@@ -112,7 +113,7 @@
       if (!fares[id] || !fares[id].standard) return;
       airports.push(airportName(id, fares[id]));
     });
-    var places = [ESTELLE].concat(airports);
+    var places = [ESTELLE, OXFORD].concat(airports);
     function fillSelect(select, selected) {
       select.innerHTML = places.map(function (place) {
         return "<option" + (place === selected ? " selected" : "") + ">" + place + "</option>";
@@ -122,6 +123,7 @@
     fillSelect(to, airports[0] || ESTELLE);
 
     var swap = document.getElementById("estelle-swap");
+    var returnWrap = document.getElementById("estelle-return");
     var returnBox = document.getElementById("estelle-return-check");
     var note = document.getElementById("estelle-journey-note");
 
@@ -131,10 +133,17 @@
 
     function paint() {
       var same = from.value === to.value;
+      var airportTrip = isAirport(from.value) || isAirport(to.value);
+      if (returnWrap) returnWrap.hidden = !airportTrip;
+      if (returnBox && !airportTrip) returnBox.checked = false;
       var sample = current("standard");
       var fare = same ? null : priced(sample);
       if (note) {
         if (same) note.textContent = "Choose two different places.";
+        else if (!airportTrip && fare && fare.amount != null) {
+          var eight = priced(current("8_seater"));
+          note.textContent = "Oxford City Centre, including the railway station, is £" + fare.amount + " each way for a Standard Car" + (eight && eight.amount != null ? " and £" + eight.amount + " for an 8 Seater" : "") + ". The same fare applies in either direction. There is no separate return fare.";
+        }
         else if (!fare || fare.amount == null) note.textContent = "This journey is quoted individually. Birmingham, Bristol and London City Airport are not on the fixed fare table.";
         else if (sample.returnJourney) note.textContent = "Return total £" + fare.amount + " for a Standard Car. This is the price for both journeys. The same fare applies in either direction.";
         else note.textContent = "Standard Car one way £" + fare.amount + ". The same fare applies in either direction.";
