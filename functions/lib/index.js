@@ -33,8 +33,8 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.spiresShareExpressInterest = exports.spiresShareCustomerAction = exports.spiresShareGetPaymentLink = exports.spiresShareGetMyBookings = exports.spiresShareGetMyBooking = exports.spiresShareProposeOrJoin = exports.spiresShareListDepartures = exports.spiresShareSearch = exports.spiresShareSaveConfig = exports.spiresShareGetState = exports.spiresShareSession = exports.internationalPreview = exports.guestClaimPreview = exports.claimGuestBooking = exports.submitBusinessAccountEnquiry = exports.acceptTermsPublic = exports.createTermsAcceptanceLink = exports.recordStaffTermsAcceptance = exports.createCustomerBooking = exports.processEmailJob = exports.submitWebsiteQuote = exports.quotePublic = exports.recordFlightVerification = exports.recordAdditionalCharge = exports.resendQuoteEmail = exports.listBookingEmails = exports.retryEmailJob = exports.acceptQuote = exports.recordManualAcceptance = exports.recordManualPayment = exports.sendPaymentRequest = exports.savePaymentLink = exports.issueQuote = exports.saveQuoteDraft = exports.sendGeneralInvoiceEmail = exports.saveSchoolInvoiceVault = exports.getSchoolInvoiceVault = exports.sendBookingPdfToCustomer = exports.scheduledFamilyJobPush = exports.onFamilyJobPush = exports.saveFamilyPushSubscription = exports.familyPushPublicKey = exports.unlockFamilyJobs = exports.sendDriverReminderManual = exports.stripeWebhook = exports.confirmPayment = exports.createPaymentIntent = exports.scheduledBookingReminderEmails = exports.onCustomerCreate = exports.onBookingWrite = void 0;
-exports.familyTripAction = exports.driverTripAction = exports.listDriverTrips = exports.unlockDriverJobs = exports.manageDriverAccess = exports.reviewWelcomeEmail = exports.refreshAdvertisingSpend = exports.scheduledAdvertisingSpend = exports.withdrawAccountMeasurement = exports.revokeMeasurementConsent = exports.recordBookingSource = exports.recordCustomerAcquisition = exports.readAdvertisingSpend = exports.deliverBookingMeasurements = exports.queueBookingMeasurement = exports.scheduledJourneyStats = exports.publicJourneyMap = exports.publicJourneyStats = exports.refreshJourneyStats = exports.getJourneyStats = exports.searchLocations = exports.scheduledSpiresShareTick = exports.spiresShareRunTick = exports.spiresSharePublicList = exports.spiresSharePublicAccess = exports.spiresShareAdminAction = exports.spiresShareAcceptWaitlist = exports.spiresSharePreviewInterest = void 0;
+exports.spiresShareGetMyBookings = exports.spiresShareGetMyBooking = exports.spiresShareProposeOrJoin = exports.spiresShareListDepartures = exports.spiresShareSearch = exports.spiresShareSaveConfig = exports.spiresShareGetState = exports.spiresShareSession = exports.internationalPreview = exports.guestClaimPreview = exports.claimGuestBooking = exports.submitBusinessAccountEnquiry = exports.setRav4UpgradeStatus = exports.acceptTermsPublic = exports.createTermsAcceptanceLink = exports.recordStaffTermsAcceptance = exports.createCustomerBooking = exports.processEmailJob = exports.submitWebsiteQuote = exports.quotePublic = exports.recordFlightVerification = exports.recordAdditionalCharge = exports.resendQuoteEmail = exports.listBookingEmails = exports.retryEmailJob = exports.acceptQuote = exports.recordManualAcceptance = exports.completeAndRecordPayment = exports.recordManualPayment = exports.sendPaymentRequest = exports.savePaymentLink = exports.issueQuote = exports.saveQuoteDraft = exports.stampAccountInvoiceBookings = exports.sendGeneralInvoiceEmail = exports.saveSchoolInvoiceVault = exports.getSchoolInvoiceVault = exports.sendBookingPdfToCustomer = exports.scheduledFamilyJobPush = exports.onFamilyJobPush = exports.saveFamilyPushSubscription = exports.familyPushPublicKey = exports.unlockFamilyJobs = exports.sendDriverReminderManual = exports.stripeWebhook = exports.confirmPayment = exports.createPaymentIntent = exports.scheduledBookingReminderEmails = exports.onCustomerCreate = exports.onBookingWrite = void 0;
+exports.attachStaffInvoice = exports.reopenStaffSettlement = exports.recordSettlementPayment = exports.finaliseStaffSettlement = exports.driverOwnEarnings = exports.driverOwnSettlements = exports.familyTripAction = exports.driverTripAction = exports.listDriverTrips = exports.unlockDriverJobs = exports.manageDriverAccess = exports.reviewWelcomeEmail = exports.refreshAdvertisingSpend = exports.scheduledAdvertisingSpend = exports.withdrawAccountMeasurement = exports.revokeMeasurementConsent = exports.recordBookingSource = exports.recordCustomerAcquisition = exports.readAdvertisingSpend = exports.deliverBookingMeasurements = exports.queueBookingMeasurement = exports.scheduledJourneyStats = exports.publicJourneyMap = exports.publicJourneyStats = exports.refreshJourneyStats = exports.getJourneyStats = exports.searchLocations = exports.scheduledSpiresShareTick = exports.spiresShareRunTick = exports.spiresSharePublicList = exports.spiresSharePublicAccess = exports.spiresShareAdminAction = exports.spiresShareAcceptWaitlist = exports.spiresSharePreviewInterest = exports.spiresShareExpressInterest = exports.spiresShareCustomerAction = exports.spiresShareGetPaymentLink = void 0;
 const functions = __importStar(require("firebase-functions/v1"));
 const admin = __importStar(require("firebase-admin"));
 const driverTrips_1 = require("./driverTrips");
@@ -52,6 +52,7 @@ Object.defineProperty(exports, "issueQuote", { enumerable: true, get: function (
 Object.defineProperty(exports, "savePaymentLink", { enumerable: true, get: function () { return callables_1.savePaymentLink; } });
 Object.defineProperty(exports, "sendPaymentRequest", { enumerable: true, get: function () { return callables_1.sendPaymentRequest; } });
 Object.defineProperty(exports, "recordManualPayment", { enumerable: true, get: function () { return callables_1.recordManualPayment; } });
+Object.defineProperty(exports, "completeAndRecordPayment", { enumerable: true, get: function () { return callables_1.completeAndRecordPayment; } });
 Object.defineProperty(exports, "recordManualAcceptance", { enumerable: true, get: function () { return callables_1.recordManualAcceptance; } });
 Object.defineProperty(exports, "acceptQuote", { enumerable: true, get: function () { return callables_1.acceptQuote; } });
 Object.defineProperty(exports, "retryEmailJob", { enumerable: true, get: function () { return callables_1.retryEmailJob; } });
@@ -67,6 +68,7 @@ Object.defineProperty(exports, "createCustomerBooking", { enumerable: true, get:
 Object.defineProperty(exports, "recordStaffTermsAcceptance", { enumerable: true, get: function () { return callables_2.recordStaffTermsAcceptance; } });
 Object.defineProperty(exports, "createTermsAcceptanceLink", { enumerable: true, get: function () { return callables_2.createTermsAcceptanceLink; } });
 Object.defineProperty(exports, "acceptTermsPublic", { enumerable: true, get: function () { return callables_2.acceptTermsPublic; } });
+Object.defineProperty(exports, "setRav4UpgradeStatus", { enumerable: true, get: function () { return callables_2.setRav4UpgradeStatus; } });
 const callables_3 = require("./businessAccounts/callables");
 Object.defineProperty(exports, "submitBusinessAccountEnquiry", { enumerable: true, get: function () { return callables_3.submitBusinessAccountEnquiry; } });
 const guestHandlers_1 = require("./bookings/guestHandlers");
@@ -114,7 +116,9 @@ exports.onBookingWrite = functions.firestore
         after.paymentStatus === "paid" &&
         !after.paymentReceiptEmailSentAt &&
         (after.hirerEmail || after.email) &&
-        !(0, rules_1.skipsTaxisPaymentReceipt)(after)) {
+        !(0, rules_1.skipsTaxisPaymentReceipt)(after) &&
+        // Past journeys: office catch-up (driver, payment status) stays silent. Staff can still email a PDF manually.
+        !(0, quoteWorkflow_1.bookingPickupHasPassed)(after)) {
         const receiptRef = admin.firestore().collection("emailJobs").doc(`payment_receipt__${bookingId}__1`);
         const existingReceipt = await receiptRef.get();
         if (!existingReceipt.exists) {
@@ -165,6 +169,8 @@ Object.defineProperty(exports, "getSchoolInvoiceVault", { enumerable: true, get:
 Object.defineProperty(exports, "saveSchoolInvoiceVault", { enumerable: true, get: function () { return schoolInvoiceVault_1.saveSchoolInvoiceVault; } });
 var sendGeneralInvoiceEmail_1 = require("./sendGeneralInvoiceEmail");
 Object.defineProperty(exports, "sendGeneralInvoiceEmail", { enumerable: true, get: function () { return sendGeneralInvoiceEmail_1.sendGeneralInvoiceEmail; } });
+var stampAccountInvoice_1 = require("./bookings/stampAccountInvoice");
+Object.defineProperty(exports, "stampAccountInvoiceBookings", { enumerable: true, get: function () { return stampAccountInvoice_1.stampAccountInvoiceBookings; } });
 var preview_1 = require("./international/preview");
 Object.defineProperty(exports, "internationalPreview", { enumerable: true, get: function () { return preview_1.internationalPreview; } });
 var callables_4 = require("./spiresShare/callables");
@@ -218,3 +224,11 @@ var driverTrips_2 = require("./driverTrips");
 Object.defineProperty(exports, "listDriverTrips", { enumerable: true, get: function () { return driverTrips_2.listDriverTrips; } });
 Object.defineProperty(exports, "driverTripAction", { enumerable: true, get: function () { return driverTrips_2.driverTripAction; } });
 Object.defineProperty(exports, "familyTripAction", { enumerable: true, get: function () { return driverTrips_2.familyTripAction; } });
+var driverOwnSettlements_1 = require("./driverOwnSettlements");
+Object.defineProperty(exports, "driverOwnSettlements", { enumerable: true, get: function () { return driverOwnSettlements_1.driverOwnSettlements; } });
+Object.defineProperty(exports, "driverOwnEarnings", { enumerable: true, get: function () { return driverOwnSettlements_1.driverOwnEarnings; } });
+var staffSettlements_1 = require("./staffSettlements");
+Object.defineProperty(exports, "finaliseStaffSettlement", { enumerable: true, get: function () { return staffSettlements_1.finaliseStaffSettlement; } });
+Object.defineProperty(exports, "recordSettlementPayment", { enumerable: true, get: function () { return staffSettlements_1.recordSettlementPayment; } });
+Object.defineProperty(exports, "reopenStaffSettlement", { enumerable: true, get: function () { return staffSettlements_1.reopenStaffSettlement; } });
+Object.defineProperty(exports, "attachStaffInvoice", { enumerable: true, get: function () { return staffSettlements_1.attachStaffInvoice; } });

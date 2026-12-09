@@ -61,6 +61,39 @@ const placeRecord_1 = require("./placeRecord");
         assert.equal(postcode?.latitude, 51.75);
         assert.equal((0, places_1.isUkPostcode)("OX1 1HS"), true);
     });
+    (0, node_test_1.it)("keeps a Photon house number only when Photon returned one", () => {
+        const numbered = (0, places_1.photonFeatureToSuggestion)({
+            geometry: { coordinates: [-1.2, 51.7] },
+            properties: { housenumber: "24", street: "High Street", city: "Witney", postcode: "OX28 6HG", countrycode: "GB" },
+        }, 0);
+        assert.equal(numbered?.label.includes("24 High Street"), true);
+        assert.equal(numbered?.needsProperty, false);
+        const street = (0, places_1.photonFeatureToSuggestion)({
+            geometry: { coordinates: [-1.2, 51.7] },
+            properties: { street: "High Street", city: "Witney", countrycode: "GB" },
+        }, 1);
+        assert.equal(street?.label.includes("24"), false);
+        assert.equal(street?.needsProperty, true);
+        const named = (0, places_1.photonFeatureToSuggestion)({
+            geometry: { coordinates: [-1.4, 51.8] },
+            properties: { name: "Soho Farmhouse", city: "Great Tew", countrycode: "GB" },
+        }, 2);
+        assert.equal(named?.label.startsWith("Soho Farmhouse"), true);
+        assert.equal(named?.needsProperty, false);
+    });
+    (0, node_test_1.it)("does not call Google Places", async () => {
+        const urls = [];
+        const fetchImpl = (async (url) => {
+            urls.push(String(url));
+            if (String(url).includes("photon.komoot.io")) {
+                return { ok: true, json: async () => ({ features: [] }) };
+            }
+            return { ok: true, json: async () => ({ result: ["OX7 6AA", "OX7 6AB"] }) };
+        });
+        const result = await (0, places_1.searchLocationSuggestions)({ query: "OX7 6", apiKey: "should-not-be-used", fetchImpl });
+        assert.equal(urls.some((url) => url.includes("googleapis.com")), false);
+        assert.equal(result.suggestions.some((row) => row.label === "OX7 6AA"), true);
+    });
     (0, node_test_1.it)("drops coordinates when the address text changes", () => {
         const selected = (0, placeRecord_1.placeRecord)({ label: "Oxford Station, OX1 1HS", latitude: 51.75, longitude: -1.27, postcode: "OX1 1HS" }, "Oxford Station, OX1 1HS");
         assert.equal(selected?.latitude, 51.75);

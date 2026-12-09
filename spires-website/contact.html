@@ -437,7 +437,7 @@
             </div>
             <label class="check-line" for="airport-collection">
               <input type="checkbox" id="airport-collection" name="airportCollection" value="yes">
-              <span>Airport collection</span>
+              <span>I'm being picked up from an airport</span>
             </label>
             <div id="flight-fields" class="form-row" hidden>
               <div class="form-field">
@@ -524,7 +524,7 @@
               </div>
               <label class="check-line" for="return-airport">
                 <input type="checkbox" id="return-airport" name="returnAirportCollection" value="yes">
-                <span>Airport collection on the return</span>
+                <span>I'm being picked up from an airport</span>
               </label>
               <div id="return-flight-field" hidden>
                 <div class="form-row">
@@ -584,8 +584,17 @@
             <legend>Vehicle</legend>
             <label class="choice-card">
               <input type="radio" name="vehicleType" value="standard" required>
-              <span><strong>Standard Car</strong><br>Up to 4 passengers. Toyota RAV4 or Corolla, or a similar car.</span>
+              <span><strong>Standard Car</strong><br>Up to 4 passengers. Hyundai Ioniq or similar. Luggage space depends on the number and size of your bags.</span>
             </label>
+            <div id="rav4-upgrade" class="form-help" hidden>
+              <p><strong>Need extra boot space?</strong></p>
+              <p>Reserve our Toyota RAV4 Hybrid for extra room for your suitcases and bags.</p>
+              <label class="check-line" for="rav4-upgrade-requested">
+                <input type="checkbox" id="rav4-upgrade-requested" name="rav4UpgradeRequested" value="yes">
+                <span id="rav4-upgrade-label">Reserve the RAV4 for £10 extra</span>
+              </label>
+              <p id="rav4-upgrade-note">RAV4 reservation is subject to confirmation. The upgrade is not taken until we confirm the vehicle.</p>
+            </div>
             <label class="choice-card">
               <input type="radio" name="vehicleType" value="8_seater">
               <span><strong>8 Seater</strong><br>Up to 8 passengers. Mercedes Vito, or a similar vehicle.</span>
@@ -599,7 +608,7 @@
           </fieldset>
 
           <div class="form-field">
-            <label for="payment">How would you like to pay</label>
+            <label for="payment">How would you like to pay?</label>
             <select id="payment" name="paymentMethod" required>
               <option value="">Please choose</option>
               <option value="undecided">Not decided yet</option>
@@ -636,9 +645,9 @@
           <div class="terms-agreement">
             <label class="terms-agreement__line" for="terms-accepted">
               <input type="checkbox" id="terms-accepted" name="termsAccepted" value="yes" required aria-describedby="terms-agreement-error">
-              <span>I agree to the <a href="/terms/2026-11-19" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>
+              <span>I agree to the <a href="/terms/2026-12-09" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>
             </label>
-            <input type="hidden" name="termsVersion" value="2026-11-19">
+            <input type="hidden" name="termsVersion" value="2026-12-09">
             <p id="terms-agreement-error" class="terms-agreement__error" role="alert" hidden>Please agree to the Terms and Conditions before submitting.</p>
           </div>
 

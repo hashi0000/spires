@@ -98,7 +98,7 @@ test('campaign spend rejects duplicates and aggregates by campaign within a date
 
   const filtered = aggregateCampaignSpend('2026-11-11', '2026-11-12', daily);
   assert.deepEqual(filtered, [
-    { campaignId: '111', campaignName: 'Heathrow Standard', costMicros: 2000000, spendPence: 200 },
+    { campaignId: '111', campaignName: 'Heathrow Standard', costMicros: 2000000, spendPence: 200, clicks: null, conversions: null },
   ]);
 
   const accountTotal = aggregateCampaignSpend('2026-11-10', '2026-11-11', daily).reduce((sum, row) => sum + row.spendPence, 0);

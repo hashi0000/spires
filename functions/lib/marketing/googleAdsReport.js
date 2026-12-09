@@ -35,6 +35,14 @@ function streamRows(body) {
         return batch.results || [];
     });
 }
+function optionalCount(raw) {
+    if (raw === undefined || raw === null || raw === '')
+        return undefined;
+    const value = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isFinite(value) || value < 0)
+        throw new Error('Invalid Google Ads campaign metric');
+    return value;
+}
 function parseCostMicros(raw) {
     const text = String(raw ?? '');
     if (!/^\d+$/.test(text) || !Number.isSafeInteger(Number(text))) {
@@ -87,11 +95,15 @@ function normalizeCampaignAdsReport(rows, dates) {
         if (seen.has(key))
             throw new Error('Duplicate Google Ads campaign spend for the same date');
         seen.add(key);
+        const clicks = optionalCount(row.metrics?.clicks);
+        const conversions = optionalCount(row.metrics?.conversions);
         out.push({
             date,
             campaignId,
             campaignName,
             costMicros: parseCostMicros(row.metrics?.costMicros),
+            ...(clicks === undefined ? {} : { clicks }),
+            ...(conversions === undefined ? {} : { conversions }),
         });
     }
     return out;
@@ -105,6 +117,8 @@ function attachCampaignsToDaily(accountRows, campaignRows) {
             campaignId: row.campaignId,
             campaignName: row.campaignName,
             costMicros: row.costMicros,
+            ...(row.clicks === undefined ? {} : { clicks: row.clicks }),
+            ...(row.conversions === undefined ? {} : { conversions: row.conversions }),
         });
         byDate.set(row.date, list);
     }
@@ -127,10 +141,14 @@ function aggregateCampaignSpend(from, to, days) {
                 continue;
             const name = String(campaign.campaignName || '').trim() || id;
             const existing = totals.get(id);
+            const clicks = campaign.clicks;
+            const conversions = campaign.conversions;
             if (existing) {
                 existing.costMicros += campaign.costMicros;
                 existing.campaignName = name;
                 existing.spendPence = Math.round(existing.costMicros / 10000);
+                existing.clicks = existing.clicks === null || clicks === undefined ? null : existing.clicks + clicks;
+                existing.conversions = existing.conversions === null || conversions === undefined ? null : existing.conversions + conversions;
             }
             else {
                 totals.set(id, {
@@ -138,6 +156,8 @@ function aggregateCampaignSpend(from, to, days) {
                     campaignName: name,
                     costMicros: campaign.costMicros,
                     spendPence: Math.round(campaign.costMicros / 10000),
+                    clicks: clicks === undefined ? null : clicks,
+                    conversions: conversions === undefined ? null : conversions,
                 });
             }
         }

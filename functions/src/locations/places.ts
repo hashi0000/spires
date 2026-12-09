@@ -46,6 +46,21 @@ export const CURATED_PLACES: CuratedPlace[] = [
   { id: "estelle-manor", label: "Estelle Manor, Eynsham Park, North Leigh, Witney", postcode: "OX29 6PN", kind: "place", group: "Venues" },
   { id: "twickenham", label: "Allianz Stadium, Twickenham", postcode: "TW2 7BA", kind: "place", group: "Venues" },
   { id: "silverstone", label: "Silverstone Circuit", postcode: "NN12 8TN", kind: "place", group: "Venues" },
+  { id: "randolph-hotel", label: "The Randolph Hotel, Beaumont Street, Oxford", postcode: "OX1 2LN", kind: "place", group: "Oxford" },
+  { id: "old-parsonage-hotel", label: "Old Parsonage Hotel, Banbury Road, Oxford", postcode: "OX2 6NN", kind: "place", group: "Oxford" },
+  { id: "gloucester-green", label: "Gloucester Green Coach Station, Oxford", postcode: "OX1 2BU", kind: "place", group: "Oxford" },
+  { id: "westgate-oxford", label: "Westgate Oxford", postcode: "OX1 1TR", kind: "place", group: "Oxford" },
+  { id: "burford", label: "Burford", postcode: "OX18 4QF", kind: "place", group: "Cotswolds" },
+  { id: "bibury", label: "Bibury", postcode: "GL7 5NR", kind: "place", group: "Cotswolds" },
+  { id: "bourton-on-the-water", label: "Bourton on the Water", postcode: "GL54 2AP", kind: "place", group: "Cotswolds" },
+  { id: "upper-slaughter", label: "Upper Slaughter", postcode: "GL54 2JF", kind: "place", group: "Cotswolds" },
+  { id: "lower-slaughter", label: "Lower Slaughter", postcode: "GL54 2HS", kind: "place", group: "Cotswolds" },
+  { id: "stow-on-the-wold", label: "Stow on the Wold", postcode: "GL54 1AF", kind: "place", group: "Cotswolds" },
+  { id: "broadway", label: "Broadway", postcode: "WR12 7AA", kind: "place", group: "Cotswolds" },
+  { id: "chipping-norton", label: "Chipping Norton", postcode: "OX7 5DD", kind: "place", group: "Cotswolds" },
+  { id: "moreton-in-marsh", label: "Moreton in Marsh", postcode: "GL56 0AF", kind: "place", group: "Cotswolds" },
+  { id: "cirencester", label: "Cirencester", postcode: "GL7 2AE", kind: "place", group: "Cotswolds" },
+  { id: "tetbury", label: "Tetbury", postcode: "GL8 8AA", kind: "place", group: "Cotswolds" }
 ];
 
 const POPULAR_IDS = ["heathrow-t2", "heathrow-t3", "heathrow-t4", "heathrow-t5", "gatwick-south", "gatwick-north", "oxford-station", "london-oxford"];

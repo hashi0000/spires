@@ -363,7 +363,7 @@ function initBookingTerms() {
       wrap.innerHTML =
         '<label class="terms-agreement__line">' +
         '<input type="checkbox" name="termsAccepted" value="yes" required aria-describedby="terms-agreement-error">' +
-        '<span>' + copy.termsLead + ' <a href="/terms/2026-11-19" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>' +
+        '<span>' + copy.termsLead + ' <a href="/terms/2026-12-09" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>' +
         "</label>" +
         '<p class="terms-agreement__error" role="alert" hidden>' + copy.termsError + '</p>';
       var button = form.querySelector("[type='submit']");
@@ -439,7 +439,7 @@ function bindFormspreeLead(form) {
       time: fieldValue(form, "time"),
       message: note,
       termsAccepted: true,
-      termsVersion: "2026-11-19",
+      termsVersion: "2026-12-09",
       submissionId: localeSubmissionId(),
       websiteLandingPath: landing.indexOf("/") === 0 ? landing : String(window.location.pathname || ""),
       websitePageUrl: pageUrl.indexOf("https://www.spires-taxis.com/") === 0 ? pageUrl : "",

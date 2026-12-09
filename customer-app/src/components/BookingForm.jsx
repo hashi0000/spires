@@ -7,6 +7,8 @@ import { SPIRES_BANK_DETAILS, isBankTransferMethod } from "../bankDetails";
 import {
   VEHICLE_TYPES,
   VEHICLE_ALLOCATION_DISCLAIMER,
+  RAV4_UPGRADE,
+  rav4UpgradeFeePounds,
   executiveServicePublic,
   maxPassengersForVehicle,
 } from "../vehicleTypes";
@@ -267,15 +269,18 @@ export default function BookingForm({ onClose, onBookingCreated }) {
     paymentMethod: "",
     flightNumber: "",
     terminal: "",
+    rav4UpgradeRequested: false,
     ...requestedBooking(),
   });
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [selectedPickupAddress, setSelectedPickupAddress] = useState("");
   const [selectedDestinationAddress, setSelectedDestinationAddress] = useState("");
   const [error, setError] = useState("");
+  const [paymentError, setPaymentError] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsError, setTermsError] = useState("");
   const termsCheckboxRef = useRef(null);
+  const paymentSelectRef = useRef(null);
   const submitLock = useRef(false);
   const submissionId = useRef(null);
   const [submitting, setSubmitting] = useState(false);
@@ -367,11 +372,20 @@ export default function BookingForm({ onClose, onBookingCreated }) {
     }
 
     if (!formData.paymentMethod) {
-      setError("Please choose how you would like to pay.");
+      const paymentMessage = "Please choose how you'd like to pay.";
+      setPaymentError(paymentMessage);
+      setError(paymentMessage);
       setSubmitting(false);
       submitLock.current = false;
+      window.setTimeout(() => {
+        const field = paymentSelectRef.current;
+        if (!field) return;
+        field.focus();
+        field.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 0);
       return;
     }
+    setPaymentError("");
 
     if (!formData.vehicleType) {
       setError("Please choose a Standard Car or 8 Seater.");
@@ -506,8 +520,9 @@ export default function BookingForm({ onClose, onBookingCreated }) {
         paymentMethod: formData.paymentMethod,
         vehicleType: formData.vehicleType,
         flightNumber: formData.airportCollection ? formData.flightNumber || "" : "",
-        terminal: formData.terminal || "",
+        terminal: formData.airportCollection ? formData.terminal || "" : "",
         waitingPolicyVersion: formData.airportCollection || (isReturn && formData.returnAirportCollection) ? CURRENT_WAITING_VERSION : "",
+        rav4UpgradeRequested: formData.vehicleType === "standard" && formData.rav4UpgradeRequested === true,
         ...collectionPayload(formData, ""),
         ...collectionPayload(formData, "return"),
         termsAccepted: true,
@@ -725,12 +740,20 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                   setFormData({
                     ...formData,
                     airportCollection: e.target.checked,
-                    flightNumber: e.target.checked ? formData.flightNumber : '',
+                    flightNumber: e.target.checked ? formData.flightNumber : "",
+                    terminal: e.target.checked ? formData.terminal : "",
+                    collectionLocation: e.target.checked ? formData.collectionLocation : "",
+                    arrivalDate: e.target.checked ? formData.arrivalDate : "",
+                    collectionLocationKind: e.target.checked ? formData.collectionLocationKind || "terminal" : "terminal",
+                    collectionArrangement: e.target.checked ? formData.collectionArrangement || "flight_monitored" : "flight_monitored",
+                    precedingFlight: e.target.checked ? formData.precedingFlight : false,
+                    travellingIndependently: e.target.checked ? formData.travellingIndependently : false,
+                    fixedTimeAcknowledged: e.target.checked ? formData.fixedTimeAcknowledged : false,
                   })
                 }
                 style={{ width: '18px', height: '18px', cursor: 'pointer', marginBottom: 0 }}
               />
-              Airport collection
+              I'm being picked up from an airport
             </label>
             {formData.airportCollection && (
               <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.5rem' }}>
@@ -817,12 +840,17 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                     setFormData({
                       ...formData,
                       returnAirportCollection: e.target.checked,
-                      returnFlightNumber: e.target.checked ? formData.returnFlightNumber : '',
+                      returnFlightNumber: e.target.checked ? formData.returnFlightNumber : "",
+                      returnCollectionLocation: e.target.checked ? formData.returnCollectionLocation : "",
+                      returnArrivalDate: e.target.checked ? formData.returnArrivalDate : "",
+                      returnCollectionLocationKind: e.target.checked ? formData.returnCollectionLocationKind || "terminal" : "terminal",
+                      returnCollectionArrangement: e.target.checked ? formData.returnCollectionArrangement || "flight_monitored" : "flight_monitored",
+                      returnFixedTimeAcknowledged: e.target.checked ? formData.returnFixedTimeAcknowledged : false,
                     })
                   }
                   style={{ width: '18px', height: '18px', cursor: 'pointer', marginBottom: 0 }}
                 />
-                Airport collection
+                I'm being picked up from an airport
               </label>
               {formData.returnAirportCollection && (
                 <div style={{ display: "grid", gap: "0.75rem" }}>
@@ -929,6 +957,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                           ...formData,
                           vehicleType: opt.value,
                           passengers: String(Math.min(pax, maxPax)),
+                          rav4UpgradeRequested: opt.value === "standard" ? formData.rav4UpgradeRequested : false,
                         });
                         if (opt.value === "executive" && window.SpiresMeasurement && window.SpiresMeasurement.engagement) {
                           window.SpiresMeasurement.engagement("executive_option_selected", { service_type: "executive", airport: "heathrow" });
@@ -943,6 +972,26 @@ export default function BookingForm({ onClose, onBookingCreated }) {
               })}
             </div>
             <p className="vehicle-disclaimer">{VEHICLE_ALLOCATION_DISCLAIMER}</p>
+            {formData.vehicleType === "standard" && (
+              <div style={{ marginTop: "0.85rem", padding: "0.85rem 1rem", borderRadius: 8, border: "1px solid #e8e4da", background: "#fbfaf7" }}>
+                <div style={{ fontWeight: 600, marginBottom: "0.35rem" }}>{RAV4_UPGRADE.heading}</div>
+                <p style={{ margin: "0 0 0.65rem", fontSize: "0.875rem" }}>{RAV4_UPGRADE.description}</p>
+                <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", fontSize: "0.875rem", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={formData.rav4UpgradeRequested === true}
+                    onChange={(event) => setFormData({ ...formData, rav4UpgradeRequested: event.target.checked })}
+                    style={{ width: 18, height: 18, marginTop: 2 }}
+                  />
+                  <span>{formData.bookingType === "return" ? RAV4_UPGRADE.returnLabel : RAV4_UPGRADE.oneWayLabel}</span>
+                </label>
+                {formData.rav4UpgradeRequested ? (
+                  <p style={{ margin: "0.65rem 0 0", fontSize: "0.85rem", color: "#555" }}>
+                    {RAV4_UPGRADE.pendingNote} Extra £{rav4UpgradeFeePounds(formData.bookingType)} shown separately until confirmed.
+                  </p>
+                ) : null}
+              </div>
+            )}
             {formData.vehicleType === "executive" && (
               <p className="vehicle-disclaimer">Mercedes E Class or equivalent. Advance booking required, subject to availability. Heathrow journeys only. A partner operator may provide the car. Sending this form does not confirm a vehicle or take payment.</p>
             )}
@@ -954,31 +1003,44 @@ export default function BookingForm({ onClose, onBookingCreated }) {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' }}>
+            <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' }} htmlFor="payment-method">
               How would you like to pay? *
             </label>
             <select
+              ref={paymentSelectRef}
+              id="payment-method"
               name="paymentMethod"
               value={formData.paymentMethod}
-              onChange={handleChange}
+              onChange={(event) => {
+                setPaymentError("");
+                handleChange(event);
+              }}
               required
+              aria-invalid={paymentError ? "true" : "false"}
+              aria-describedby={paymentError ? "payment-method-error" : undefined}
               style={{
                 width: '100%',
                 padding: '0.75rem',
                 borderRadius: '8px',
-                border: '1px solid #d1d5db',
+                border: paymentError ? '2px solid #b91c1c' : '1px solid #d1d5db',
+                boxShadow: paymentError ? '0 0 0 3px rgba(185, 28, 28, 0.15)' : 'none',
                 fontSize: '1rem',
                 color: '#0b1c3d',
                 background: '#fff',
               }}
             >
-              <option value="">Select payment method</option>
+              <option value="">Please choose</option>
               {PAYMENT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
             </select>
+            {paymentError ? (
+              <p id="payment-method-error" role="alert" style={{ margin: "0.5rem 0 0", color: "#b91c1c", fontSize: "0.875rem" }}>
+                {paymentError}
+              </p>
+            ) : null}
             {isBankTransferMethod(formData.paymentMethod) && (
               <div
                 style={{
@@ -1025,6 +1087,33 @@ export default function BookingForm({ onClose, onBookingCreated }) {
             rows="3"
             className="form-textarea"
           />
+          <div
+            style={{
+              padding: "0.9rem 1rem",
+              borderRadius: 8,
+              border: "1px solid #e8e4da",
+              background: "#fbfaf7",
+              fontSize: "0.875rem",
+              lineHeight: 1.5,
+              color: "#0b1c3d",
+            }}
+          >
+            <div style={{ fontWeight: 600, marginBottom: "0.35rem" }}>Before you confirm</div>
+            <p style={{ margin: "0 0 0.5rem" }}>
+              Agreed pickup time: {formData.dateTime ? new Date(formData.dateTime).toLocaleString("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) + " (UK)" : "Set your pickup date and time above"}.
+            </p>
+            <p style={{ margin: "0 0 0.5rem" }}>
+              Please contact us as soon as possible to change a pickup time. Changes need driver availability and stay at the original time until we confirm the new time in writing. Allow 5 minutes after your confirmed pickup time before contacting us if your driver has not arrived. There is no charge while waiting for the driver.
+            </p>
+            {formData.vehicleType === "standard" && formData.rav4UpgradeRequested ? (
+              <p style={{ margin: "0 0 0.5rem" }}>
+                RAV4 Hybrid upgrade requested (+£{rav4UpgradeFeePounds(formData.bookingType)}, subject to confirmation).
+              </p>
+            ) : null}
+            <p style={{ margin: 0 }}>
+              Full terms: <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">Terms and Conditions version {TERMS_VERSION}</a>.
+            </p>
+          </div>
           <div className="terms-submit-row">
             <div className="terms-agreement">
               <label className="terms-agreement__line" htmlFor="terms-accepted">

@@ -183,7 +183,8 @@ export function checkAllocation(input: {
     wheelchairCarriage?: boolean;
   };
   const conflict = allocationConflict(input.booking, input.leg, driverId, vehicleId, input.bookings);
-  const fit = vehicleSuitability(input.vehicle, input.booking.vehicleType, details.passengers);
+  const rav4Required = Boolean((input.booking as { rav4Upgrade?: { status?: string } }).rav4Upgrade?.status === "confirmed");
+  const fit = vehicleSuitability(input.vehicle, input.booking.vehicleType, details.passengers, rav4Required);
   if (fit.block) return { block: fit.warning, warnings: [] };
   const warnings: string[] = [];
   if (fit.warning) warnings.push(fit.warning);

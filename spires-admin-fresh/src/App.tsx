@@ -11,6 +11,10 @@ import { generateBookingConfirmationPDF } from './utils/pdfGenerator';
 import { isPendingIncomingRequest } from './utils/bookingMapper';
 import { countUpcomingWithinMs } from './utils/bookingSchedule';
 import { buildCustomerSuggestionsFromBookings } from './utils/customerSuggestions';
+import { buildBillingAccountSuggestions } from './utils/billingAccounts';
+import type { AccountInvoiceDraftHandoff } from './utils/accountBilling';
+import { loadGeneralInvoiceVault } from './utils/generalInvoiceStorage';
+import type { SavedInvoiceClient } from './utils/generalInvoiceTypes';
 import { isAdminEmail } from './utils/staffAccess';
 import Login from './components/Login';
 import Header from './components/Header';
@@ -21,11 +25,13 @@ import Vehicles from './components/Vehicles';
 import Bookings from './components/Bookings';
 import LinkBookings from './components/LinkBookings';
 import Customers from './components/Customers';
+import AccountTrips from './components/AccountTrips';
+import CompanyPlacesSettings from './components/CompanyPlacesSettings';
 import SchoolInvoices from './components/SchoolInvoices';
 import GeneralInvoices from './components/GeneralInvoices';
-import Finance from './components/Finance';
 import SpiresShareAdmin from './components/SpiresShareAdmin';
 import AdvertisingResults from './components/AdvertisingResults';
+import BusinessReports from './components/BusinessReports';
 import CustomerCommunications from './components/CustomerCommunications';
 import Loading from './components/Loading';
 import DriverModal from './components/DriverModal';
@@ -33,22 +39,30 @@ import VehicleModal from './components/VehicleModal';
 import BookingModal from './components/BookingModal';
 import ReturnJourneyPreview from './components/ReturnJourneyPreview';
 import ReportingPreview from './components/ReportingPreview';
+import {
+  companyPlaceSuggestionLabel,
+  loadCompanyPlaces,
+  type CompanyPlace,
+} from './utils/companyPlaces';
 import './styles.css';
 
 const DESKTOP_REMINDERS_KEY = 'spires_admin_desktop_reminders';
 const UPCOMING_SOON_MS = 48 * 60 * 60 * 1000;
 const LAST_TAB_KEY = 'spires_admin_last_tab';
 const PAGE_TITLES: Record<string, string> = {
-  dashboard: 'Dashboard',
+  dashboard: 'Today',
   bookings: 'Bookings',
   customers: 'Customers',
-  drivers: 'Drivers',
-  vehicles: 'Vehicles',
-  finance: 'Finance',
+  'account-trips': 'Billing',
+  fleet: 'Fleet',
+  drivers: 'Fleet',
+  vehicles: 'Fleet',
   invoices: 'Invoices',
   'school-invoices': 'School invoices',
   'spires-share': 'Spires Share',
   'link-bookings': 'Maintenance: link bookings',
+  'company-places': 'Company places',
+  reports: 'Business reports',
   advertising: 'Advertising results',
   communications: 'Offers and Messages',
 };
@@ -69,6 +83,7 @@ const App: React.FC = () => {
   const [advertisingStartedOn, setAdvertisingStartedOn] = useState<string | null>(null);
   const [advertisingStartConfirmed, setAdvertisingStartConfirmed] = useState(false);
   const [headerNow, setHeaderNow] = useState(() => new Date());
+  const [companyPlaces, setCompanyPlaces] = useState<CompanyPlace[]>([]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -105,6 +120,24 @@ const App: React.FC = () => {
     sessionStorage.setItem(LAST_TAB_KEY, activeTab);
   }, [activeTab]);
 
+  useEffect(() => {
+    if (!user) {
+      setCompanyPlaces([]);
+      return undefined;
+    }
+    let cancelled = false;
+    loadCompanyPlaces()
+      .then((places) => {
+        if (!cancelled) setCompanyPlaces(places);
+      })
+      .catch(() => {
+        if (!cancelled) setCompanyPlaces([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   const driversHook = useDrivers();
   const vehiclesHook = useVehicles();
   const bookingsHook = useBookings();
@@ -119,9 +152,38 @@ const App: React.FC = () => {
     return Array.from(seen).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   }, [bookingsHook.bookings]);
 
+  const placeSuggestions = useMemo(
+    () =>
+      companyPlaces.map((place) => ({
+        id: place.id,
+        label: companyPlaceSuggestionLabel(place),
+      })),
+    [companyPlaces]
+  );
+
   const customerSuggestions = useMemo(
     () => buildCustomerSuggestionsFromBookings(bookingsHook.bookings),
     [bookingsHook.bookings]
+  );
+
+  const [invoiceClients, setInvoiceClients] = useState<SavedInvoiceClient[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    loadGeneralInvoiceVault()
+      .then((vault) => {
+        if (!cancelled) setInvoiceClients(vault.clients || []);
+      })
+      .catch(() => {
+        if (!cancelled) setInvoiceClients([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const billingAccountSuggestions = useMemo(
+    () => buildBillingAccountSuggestions(bookingsHook.bookings, invoiceClients),
+    [bookingsHook.bookings, invoiceClients]
   );
 
   const upcomingSoonCount = useMemo(
@@ -136,7 +198,7 @@ const App: React.FC = () => {
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [bookingModalInitialDraft, setBookingModalInitialDraft] = useState<Partial<ExtendedBooking> | null>(null);
-  const [bookingView, setBookingView] = useState<'today' | 'tomorrow' | 'week' | 'month' | 'unassigned' | 'awaiting_confirmation' | null>(null);
+  const [invoiceDraftFromBilling, setInvoiceDraftFromBilling] = useState<AccountInvoiceDraftHandoff | null>(null);
 
   const handleLogout = async () => {
     try {
@@ -441,35 +503,46 @@ const App: React.FC = () => {
             onOpenAdvertising={() => setActiveTab('advertising')}
             advertisingStartedOn={advertisingStartedOn}
             advertisingStartConfirmed={advertisingStartConfirmed}
-            drivers={driversHook.drivers}
-            vehicles={vehiclesHook.vehicles}
-            actorUid={user.uid}
-            onOpenBooking={(booking) => handleEditBooking(booking)}
-            onOpenBookings={(view) => {
-              setBookingView(view);
-              setActiveTab('bookings');
+            onOpenBooking={(booking) => {
+              handleEditBooking(booking);
             }}
           />
         );
+      case 'fleet':
       case 'drivers':
-        return (
-          <Drivers
-            drivers={driversHook.drivers}
-            vehicles={vehiclesHook.vehicles}
-            onAddDriver={openDriverModal}
-            onEditDriver={handleEditDriver}
-            onDeleteDriver={handleDeleteDriver}
-          />
-        );
       case 'vehicles':
         return (
-          <Vehicles
-            vehicles={vehiclesHook.vehicles}
-            onAddVehicle={openVehicleModal}
-            onEditVehicle={handleEditVehicle}
-            onDeleteVehicle={handleDeleteVehicle}
+          <div className="space-y-8">
+            <Drivers
+              drivers={driversHook.drivers}
+              onAddDriver={openDriverModal}
+              onEditDriver={handleEditDriver}
+              onDeleteDriver={handleDeleteDriver}
+            />
+            <Vehicles
+              vehicles={vehiclesHook.vehicles}
+              onAddVehicle={openVehicleModal}
+              onEditVehicle={handleEditVehicle}
+              onDeleteVehicle={handleDeleteVehicle}
+            />
+          </div>
+        );
+      case 'account-trips':
+        return (
+          <AccountTrips
+            bookings={bookingsHook.bookings}
+            onUpdateBooking={bookingsHook.updateBooking}
+            onOpenBooking={(booking) => {
+              handleEditBooking(booking);
+            }}
+            onCreateInvoiceDraft={(draft) => {
+              setInvoiceDraftFromBilling(draft);
+              setActiveTab('invoices');
+            }}
           />
         );
+      case 'company-places':
+        return <CompanyPlacesSettings />;
       case 'bookings':
         return (
           <Bookings
@@ -483,7 +556,6 @@ const App: React.FC = () => {
             onGeneratePDF={handleGeneratePDF}
             onDuplicateBooking={handleDuplicateBooking}
             onCreateReturnBooking={handleCreateReturnTrip}
-            requestedView={bookingView}
           />
         );
       case 'customers':
@@ -497,17 +569,29 @@ const App: React.FC = () => {
             }}
           />
         );
-      case 'finance':
-        if (!isAdminEmail(user.email)) return <div>Office admin access is required.</div>;
-        return <Finance bookings={bookingsHook.bookings} drivers={driversHook.drivers} email={user.email} />;
       case 'invoices':
-        return <GeneralInvoices bookings={bookingsHook.bookings} />;
+        return (
+          <GeneralInvoices
+            bookings={bookingsHook.bookings}
+            invoiceDraft={invoiceDraftFromBilling}
+            onDraftConsumed={() => setInvoiceDraftFromBilling(null)}
+          />
+        );
       case 'school-invoices':
         return <SchoolInvoices />;
       case 'spires-share':
         return <SpiresShareAdmin />;
       case 'link-bookings':
         return <LinkBookings />;
+      case 'reports':
+        return (
+          <BusinessReports
+            bookings={bookingsHook.bookings}
+            drivers={driversHook.drivers}
+            vehicles={vehiclesHook.vehicles}
+            onOpenBooking={(booking) => handleEditBooking(booking)}
+          />
+        );
       case 'advertising':
         return (
           <AdvertisingResults
@@ -555,7 +639,7 @@ const App: React.FC = () => {
         Licensed private hire operator, Oxford City Council. Private hire operator number 55.
       </footer>
       </div>
-      {showDriverModal && (<DriverModal isOpen={showDriverModal} onClose={closeDriverModal} onSubmit={editingItem ? handleUpdateDriver : handleAddDriver} editingDriver={editingItem} vehicles={vehiclesHook.vehicles} />)}
+      {showDriverModal && (<DriverModal isOpen={showDriverModal} onClose={closeDriverModal} onSubmit={editingItem ? handleUpdateDriver : handleAddDriver} editingDriver={editingItem} />)}
       {showVehicleModal && (<VehicleModal isOpen={showVehicleModal} onClose={closeVehicleModal} onSubmit={editingItem ? handleUpdateVehicle : handleAddVehicle} editingVehicle={editingItem} />)}
       {showBookingModal && (
         <BookingModal
@@ -566,8 +650,10 @@ const App: React.FC = () => {
           activeDrivers={activeDrivers}
           availableVehicles={availableVehicles}
           locationSuggestions={bookingLocationSuggestions}
-          bookings={bookingsHook.bookings}
+          placeSuggestions={placeSuggestions}
           customerSuggestions={customerSuggestions}
+          billingAccountSuggestions={billingAccountSuggestions}
+          savedInvoiceClients={invoiceClients}
           initialDraft={bookingModalInitialDraft}
         />
       )}

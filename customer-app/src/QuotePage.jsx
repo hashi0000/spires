@@ -150,6 +150,12 @@ export default function QuotePage() {
             <p>Your booking will be confirmed once payment has been received.</p>
           ) : null}
           {quote.substatus === "awaiting_payment" ? <p><strong>Quote accepted — awaiting payment</strong></p> : null}
+          <div style={{ margin: "1rem 0", padding: "0.85rem 1rem", border: "1px solid #e4e9ef", borderRadius: 8, background: "#fbfaf7" }}>
+            <p style={{ margin: "0 0 0.5rem", fontWeight: 600 }}>Before you confirm or pay a deposit</p>
+            <p style={{ margin: "0 0 0.5rem" }}>Agreed pickup time: {quote.dateTime || "As shown on this quote"}.</p>
+            <p style={{ margin: "0 0 0.5rem" }}>Contact us as soon as possible to change a pickup time. Changes need driver availability and stay at the original time until we confirm the new time in writing. Allow 5 minutes after your confirmed pickup time before contacting us if your driver has not arrived.</p>
+            <p style={{ margin: 0 }}>Full terms: <a href="https://www.spires-taxis.com/terms/2026-12-09" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</p>
+          </div>
           <p>{quote.terms}</p>
           {quote.paymentUrl ? (
             <p><a href={quote.paymentUrl} target="_blank" rel="noopener noreferrer">Pay securely</a></p>

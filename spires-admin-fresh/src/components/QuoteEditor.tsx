@@ -24,12 +24,17 @@ export type FareForm = {
   returnPickupTime: string;
   passengers?: number | string;
   status: string;
+  jobKind?: string;
+  invoiceStatus?: string;
 };
 
 type Props = {
   bookingId: string;
   form: FareForm;
-  onChange: (patch: Partial<Omit<FareForm, "passengers" | "status">>) => void;
+  onChange: (patch: Partial<Omit<FareForm, "passengers" | "status">> & {
+    jobKind?: string;
+    invoiceStatus?: string;
+  }) => void;
   onWorkflowStatus?: (status: string) => void;
 };
 
@@ -42,6 +47,7 @@ const recordManualPaymentFn = httpsCallable(functions, "recordManualPayment");
 const resendQuoteEmailFn = httpsCallable(functions, "resendQuoteEmail");
 const retryEmailJobFn = httpsCallable(functions, "retryEmailJob");
 const listBookingEmailsFn = httpsCallable(functions, "listBookingEmails");
+const setRav4UpgradeStatusFn = httpsCallable(functions, "setRav4UpgradeStatus");
 
 const EMAIL_LABELS: Record<string, string> = {
   quote: "Quote",
@@ -187,7 +193,19 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
           </select>
         </label>
         <label className="text-sm">Payment method
-          <select className="form-input" value={form.paymentMethod || "cash"} onChange={(e) => onChange({ paymentMethod: e.target.value })}>
+          <select
+            className="form-input"
+            value={form.paymentMethod || "cash"}
+            onChange={(e) => {
+              const paymentMethod = e.target.value;
+              onChange({
+                paymentMethod,
+                ...(paymentMethod === "account"
+                  ? { jobKind: "account", invoiceStatus: "unbilled" }
+                  : {}),
+              });
+            }}
+          >
             {paymentMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
           </select>
         </label>
@@ -216,6 +234,64 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
               : ""}
           {" "}Do not send a quote, request payment, or record payment until availability is accepted on the booking.
         </p>
+      ) : null}
+      {booking?.rav4Upgrade?.requested ? (
+        <div className="text-sm mb-3" style={{ padding: "0.75rem", border: "1px solid #C5A572", background: "#faf8f4" }}>
+          <p style={{ margin: "0 0 0.5rem", fontWeight: 600 }}>
+            RAV4 upgrade £{Number(booking.rav4Upgrade.feePounds || 0).toFixed(0)} · {String(booking.rav4Upgrade.status || "requested").replace(/_/g, " ")}
+          </p>
+          <p style={{ margin: "0 0 0.5rem" }}>
+            {booking.rav4Upgrade.status === "confirmed"
+              ? "Included in the payable total. Reserve the RAV4 for every applicable leg."
+              : booking.rav4Upgrade.status === "substituted_refunded"
+                ? "Upgrade fee refund path recorded. Record the payment refund separately if money was taken."
+                : "Not in the payable total until confirmed. Customer requested subject to confirmation."}
+          </p>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={Boolean(busy) || booking.rav4Upgrade.status === "confirmed"}
+              onClick={async () => {
+                setBusy("rav4-confirm");
+                setError("");
+                try {
+                  await setRav4UpgradeStatusFn({ bookingId, action: "confirm" });
+                  setMessage("RAV4 reservation confirmed.");
+                } catch (err) {
+                  setError(getCallableErrorMessage(err) || "Could not confirm the RAV4 upgrade.");
+                } finally {
+                  setBusy("");
+                }
+              }}
+            >
+              Confirm RAV4 reservation
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={Boolean(busy) || booking.rav4Upgrade.status !== "confirmed"}
+              onClick={async () => {
+                setBusy("rav4-refund");
+                setError("");
+                try {
+                  await setRav4UpgradeStatusFn({
+                    bookingId,
+                    action: "substitution_refund",
+                    note: "Different suitable vehicle used after RAV4 confirmation. Refund the upgrade fee.",
+                  });
+                  setMessage("RAV4 substitution refund recorded. Record any payment refund separately.");
+                } catch (err) {
+                  setError(getCallableErrorMessage(err) || "Could not record the RAV4 refund path.");
+                } finally {
+                  setBusy("");
+                }
+              }}
+            >
+              Record substitution refund
+            </button>
+          </div>
+        </div>
       ) : null}
       <details className="quote-section">
         <summary>Fare guidance</summary>

@@ -454,14 +454,14 @@ const FamilyJobs: React.FC<Props> = ({
               label="Pickup location"
               value={draft.pickupLocation}
               required
-              privateSuggestions={locationSuggestions}
+              extraSuggestions={(locationSuggestions || []).map((label, index) => ({ id: `local-${index}`, label }))}
               onChange={(value) => updateDraft({ pickupLocation: value })}
             />
             <LocationField
               label="Drop off location"
               value={draft.destination}
               required
-              privateSuggestions={locationSuggestions}
+              extraSuggestions={(locationSuggestions || []).map((label, index) => ({ id: `local-${index}`, label }))}
               onChange={(value) => updateDraft({ destination: value })}
             />
             <div className="family-jobs-split">

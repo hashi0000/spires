@@ -118,6 +118,21 @@ export interface Booking {
   allocatedTime?: string;
   actualFare?: number;
   paymentMethod?: 'cash' | 'card' | 'bank transfer' | 'account' | 'tbc' | 'undecided';
+  /** enquiry | agreed | account — account jobs bill to a saved invoice client. */
+  jobKind?: 'enquiry' | 'agreed' | 'account';
+  /** Saved invoice client id used to group bookings and invoices. */
+  billingAccountId?: string;
+  /** Display name for the billing account (may lag a rename of the saved client). */
+  billingAccountName?: string;
+  /** Traveller name when different from the billing account. */
+  passengerName?: string;
+  invoiceStatus?: 'unbilled' | 'invoiced' | 'partial';
+  invoiceReference?: string;
+  /** Vault invoice document id when issued through Invoices. */
+  invoiceId?: string;
+  /** Billable unit keys already linked to an issued invoice (booking id or bookingId:leg). */
+  invoicedBillingKeys?: string[];
+  invoiceLinks?: Array<{ key: string; invoiceId: string; invoiceNumber: string }>;
   amountReceivedPence?: number;
   amountRequestedPence?: number;
   outstandingPence?: number;
@@ -125,6 +140,7 @@ export interface Booking {
   paymentLinkEmailStatus?: string;
   quoteIssuedVersion?: number;
   paymentStatus?: 'pending' | 'paid' | 'partial' | 'refunded';
+  paymentEntries?: Array<{ clientRequestId?: string; mode?: string; kind?: string; amountPence?: number; paidOn?: string; at?: string; method?: string; note?: string }>;
   vehicleType?: 'standard' | '8_seater' | string;
   depositRequired?: boolean;
   depositAmount?: number;
@@ -179,6 +195,8 @@ export interface Booking {
   websiteEnquiryRef?: string;
   /** What the customer told the office. This is not tracked advertising. */
   customerReportedSource?: '' | 'google_advert' | 'google_search' | 'recommendation' | 'repeat' | 'other';
+  /** Outbound leg is an airport drop off (not a collection). */
+  airportDropOff?: boolean;
 }
 
 // Extended booking interface for form handling
@@ -223,6 +241,16 @@ export interface ExtendedBooking extends Omit<Booking, 'actualFare' | 'depositAm
   returnLandingTime?: string;
   paymentLinkUrl?: string;
   airportDropOff?: boolean;
+  returnAirportDropOff?: boolean;
+  jobKind?: 'enquiry' | 'agreed' | 'account';
+  billingAccountId?: string;
+  billingAccountName?: string;
+  passengerName?: string;
+  invoiceStatus?: 'unbilled' | 'invoiced' | 'partial';
+  invoiceReference?: string;
+  invoiceId?: string;
+  invoicedBillingKeys?: string[];
+  invoiceLinks?: Array<{ key: string; invoiceId: string; invoiceNumber: string }>;
   customerStatus?: 'pending' | 'awaiting_customer_confirmation' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
   returnTrip?: boolean;
   returnDateTime?: string;

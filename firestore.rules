@@ -186,7 +186,7 @@ service cloud.firestore {
         && (!('vehicleType' in request.resource.data) || request.resource.data.vehicleType != 'executive')
         && (!('serviceType' in request.resource.data) || request.resource.data.serviceType != 'executive')
         && request.resource.data.termsAccepted == true
-        && request.resource.data.termsVersion == '2026-11-19'
+        && request.resource.data.termsVersion == '2026-12-09'
         && request.resource.data.acceptanceMethod == 'customer_portal'
         && request.resource.data.termsAcceptedAt == request.time
         && (!('paymentStatus' in request.resource.data) || request.resource.data.paymentStatus == 'pending');
@@ -240,6 +240,10 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /companyPlaces/{placeId} {
+      allow read, write: if isStaff();
+    }
+
     // School invoice vault: ciphertext only, written by Cloud Functions (Admin SDK).
     match /schoolInvoiceVault/{docId} {
       allow read, write: if false;
@@ -281,6 +285,10 @@ service cloud.firestore {
     }
     match /spiresShareInterestEntries/{docId} {
       allow read, write: if false;
+    }
+
+    match /operatingExpenses/{expenseId} {
+      allow read, write: if isStaff();
     }
 
     match /marketingSpend/{entryId} {

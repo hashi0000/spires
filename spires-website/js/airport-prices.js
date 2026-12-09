@@ -23,8 +23,8 @@
       id: "standardCar",
       bookingValue: "standard",
       name: "Standard Car",
-      examples: "Toyota RAV4 / Corolla or similar",
-      tableExamples: "RAV4 / Corolla or&nbsp;similar",
+      examples: "Hyundai Ioniq or similar",
+      tableExamples: "Hyundai Ioniq or&nbsp;similar",
       capacity: "Up to 4 passengers",
       maxPassengers: 4,
     },
@@ -829,15 +829,18 @@
       var prices = EXECUTIVE_FARES[area];
       var note = document.createElement("aside");
       note.id = "executive";
-      note.className = "executive-card";
+      note.className = "executive-panel";
       note.setAttribute("data-executive-option", area);
       note.innerHTML =
         "<h2>Executive Car</h2>" +
-        "<p>Mercedes E Class or equivalent. Advance booking required, subject to availability.</p>" +
-        "<p>Heathrow from " + executivePickupName(area) + ": " +
-        formatMoney(prices.oneWay) + " one way or " + formatMoney(prices.return) + " return.</p>" +
-        '<p><a class="btn btn--primary" href="' + executiveBookHref(area) + '">Book Executive online</a></p>';
-      el.parentNode.insertBefore(note, el);
+        '<p class="executive-panel__vehicle">Mercedes E Class or equivalent. Advance booking required, subject to availability.</p>' +
+        '<dl class="executive-fares">' +
+          "<div><dt>One way</dt><dd>" + formatMoney(prices.oneWay) + "</dd></div>" +
+          "<div><dt>Return</dt><dd>" + formatMoney(prices.return) + "</dd></div>" +
+        "</dl>" +
+        '<p class="executive-panel__meta">Heathrow from ' + executivePickupName(area) + ", per vehicle, either direction.</p>" +
+        '<p class="executive-panel__action"><a class="btn btn--primary" href="' + executiveBookHref(area) + '">Book Executive online</a></p>';
+      el.insertAdjacentElement("afterend", note);
       return;
     }
   }

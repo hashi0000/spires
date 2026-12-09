@@ -396,10 +396,28 @@ describe("booking reliability regressions", () => {
     }
   });
 
-  it("sends the first confirmation when a recipient is added later, but never resends a sent confirmation", () => {
-    assert.equal(shouldSendConfirmation({ status: "confirmed" }, { status: "confirmed", email: "test@example.com" }), true);
+  it("stays silent when contact is added to an already confirmed booking, and never resends a sent confirmation", () => {
+    // Profile merge / contact correction on an old confirmed job must not queue mail.
+    assert.equal(shouldSendConfirmation({ status: "confirmed" }, { status: "confirmed", email: "test@example.com" }), false);
     assert.equal(shouldSendConfirmation({ status: "confirmed", email: "test@example.com" }, { status: "confirmed", email: "test@example.com" }), false);
     assert.equal(shouldSendConfirmation({ status: "confirmed" }, { status: "confirmed", email: "test@example.com", confirmationEmailSentAt: "sent" }), false);
+    // A genuine new confirmation still sends when the journey is still ahead.
+    const future = "2099-06-01T12:00:00Z";
+    assert.equal(shouldSendConfirmation({ status: "pending", pickupTime: future }, { status: "confirmed", email: "test@example.com", pickupTime: future }), true);
+    assert.equal(shouldSendConfirmation(null, { status: "confirmed", email: "test@example.com", pickupTime: future }), true);
+  });
+
+  it("stays silent when confirming or updating a journey whose pickup has already passed", () => {
+    const past = "2020-01-15T10:00:00Z";
+    assert.equal(shouldSendConfirmation({ status: "pending", pickupTime: past }, { status: "confirmed", email: "a@example.invalid", pickupTime: past }), false);
+    assert.equal(
+      shouldSendConfirmation(
+        { status: "confirmed", pickupTime: past },
+        { status: "confirmed", email: "a@example.invalid", pickupTime: past }
+      ),
+      false
+    );
+    assert.equal(shouldSendConfirmation(null, { status: "confirmed", email: "a@example.invalid", pickupTime: past }), false);
   });
 
   it("allows the actual Shift4 payment host and rejects lookalikes", () => {

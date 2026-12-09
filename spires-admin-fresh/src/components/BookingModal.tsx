@@ -1,9 +1,7 @@
 // components/BookingModal.tsx - FIXED CLEAN VERSION
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Minus, Clock } from 'lucide-react';
-import { ExtendedBooking, TripExpense, Driver, Vehicle, Booking } from '../types/types';
-import { allocationConflict } from '../utils/quickBookingWrite';
-import { suggestVehicleForDriver, vehicleOptionLabel, vehicleSuitability } from '../utils/allocation';
+import { ExtendedBooking, TripExpense, Driver, Vehicle } from '../types/types';
 import CotswoldsFields from './CotswoldsFields';
 import JourneyAssistance from './JourneyAssistance';
 import CollectionChoices from './CollectionChoices';
@@ -23,10 +21,6 @@ import { airportCollectionNotes, vehicleClassRequiredMessage } from '../utils/bo
 import { paymentSummary } from '../utils/farePayment';
 import { getExpiryStatus } from '../utils/driverExpiry';
 import { generateSpiresBookingNumber } from '../utils/bookingNumber';
-import { sohoFarmhouseFare } from '../utils/sohoFare';
-import { estelleManorFare } from '../utils/estelleFare';
-import JobEarningsEditor from './JobEarningsEditor';
-import type { StaffEarningInput } from '../utils/staffEarnings';
 import { toDatetimeLocalValue, fromDatetimeLocalValue } from '../utils/bookingDateTime';
 import {
   combineLocalDateTime,
@@ -46,10 +40,23 @@ import {
   normaliseCustomerEmail,
   type CustomerProfile,
 } from '../utils/customerSuggestions';
+import type { BillingAccountSuggestion } from '../utils/billingAccounts';
+import type { SavedInvoiceClient } from '../utils/generalInvoiceTypes';
 import QuoteEditor from './QuoteEditor';
 import JourneyStopsEditor from './JourneyStopsEditor';
+import { CompleteJobActions } from './CompleteJobActions';
 import { hasExtraStops, keepStoredItinerary, normaliseStops, OPEN_RETURN_NOTICE, validateStops } from '../utils/journeyStops';
 import TermsAcceptance from './TermsAcceptance';
+import {
+  airportModeLabel,
+  emptyAirportCollectionFields,
+  inferAirportMode,
+  parseKnownTerminal,
+  syncOutboundAirportFromAddresses,
+  syncReturnAirportFromAddresses,
+  terminalSuggestionsFor,
+  type AirportMode,
+} from '../utils/airportLegFields';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -60,12 +67,19 @@ interface BookingModalProps {
   availableVehicles: Vehicle[];
   /** Unique pickup/destination strings from existing bookings (datalist autocomplete) */
   locationSuggestions?: string[];
-  bookings?: Booking[];
   /** Past customers from bookings — name autocomplete + phone/address fill */
   customerSuggestions?: CustomerProfile[];
+  /** Companies already invoiced or used as billing accounts (legacy names for display only) */
+  billingAccountSuggestions?: BillingAccountSuggestion[];
+  /** Saved invoice clients — explicit bill to picker for account jobs */
+  savedInvoiceClients?: SavedInvoiceClient[];
+  /** Company or recent places for address fields (label = Name, postcode) */
+  placeSuggestions?: Array<string | { id: string; label: string }>;
   /** Pre-fill a new booking (e.g. return trip); ignored when editing */
   initialDraft?: Partial<ExtendedBooking> | null;
 }
+
+type CreateMode = 'choose' | 'enquiry' | 'agreed' | 'account';
 
 const AirportWaitingAdminNote: React.FC = () => {
   const [minutes, setMinutes] = useState('');
@@ -138,10 +152,23 @@ const BookingModal: React.FC<BookingModalProps> = ({
   activeDrivers,
   availableVehicles,
   locationSuggestions = [],
-  bookings = [],
   customerSuggestions = [],
+  billingAccountSuggestions = [],
+  savedInvoiceClients = [],
+  placeSuggestions = [],
   initialDraft = null
 }) => {
+  const placeSuggestionRows = placeSuggestions.map((row, index) =>
+    typeof row === 'string'
+      ? { id: `place-${index}`, label: row.trim() }
+      : { id: row.id || `place-${index}`, label: String(row.label || '').trim() }
+  ).filter((row) => row.label);
+  const locationDatalist = Array.from(
+    new Set([
+      ...placeSuggestionRows.map((row) => row.label),
+      ...locationSuggestions.map((s) => s.trim()),
+    ].filter(Boolean))
+  );
   const applyKnownCustomer = (rawName: string) => {
     const match = matchCustomerSuggestion(rawName, customerSuggestions);
     if (!match) return;
@@ -157,10 +184,35 @@ const BookingModal: React.FC<BookingModalProps> = ({
       uid: match.uid || prev.uid || '',
     }));
   };
+  const applySavedInvoiceClient = (clientId: string) => {
+    const client = savedInvoiceClients.find((row) => row.id === clientId);
+    if (!client) {
+      setFormData((prev) => ({
+        ...prev,
+        billingAccountId: '',
+      }));
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      billingAccountId: client.id,
+      billingAccountName: client.name,
+      hirerPhone: prev.hirerPhone || client.phone || '',
+      hirerAddress: prev.hirerAddress || client.address || '',
+      email: prev.email || client.email || '',
+      hirerEmail: prev.hirerEmail || client.email || '',
+    }));
+  };
+
   const [formError, setFormError] = useState('');
   const [undoBusy, setUndoBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
+  const [createMode, setCreateMode] = useState<CreateMode>('choose');
+  const [airportManualOverride, setAirportManualOverride] = useState(false);
+  const [returnAirportManualOverride, setReturnAirportManualOverride] = useState(false);
+  const [terminalUnlocked, setTerminalUnlocked] = useState(false);
+  const [returnTerminalUnlocked, setReturnTerminalUnlocked] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const moreOptionsRef = useRef<HTMLDetailsElement>(null);
   const [formData, setFormData] = useState<ExtendedBooking>({
@@ -177,7 +229,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
     destination: '',
     driverId: '',
     returnDriverId: '',
-    returnVehicleId: '',
     vehicleId: '',
     subContract: '',
     status: 'pending',
@@ -193,14 +244,19 @@ const BookingModal: React.FC<BookingModalProps> = ({
     depositStatus: 'not_required',
     bookingType: 'one_way',
     airportCollection: false,
+    airportDropOff: false,
     flightNumber: '',
     returnPickupTime: '',
     returnPickupLocation: '',
     returnDestination: '',
     returnAirportCollection: false,
+    returnAirportDropOff: false,
     returnFlightNumber: '',
     dueOnOutbound: '',
     dueOnReturn: '',
+    jobKind: undefined,
+    billingAccountName: '',
+    passengerName: '',
     stops: normaliseStops(undefined, '', ''),
     returnStops: normaliseStops(undefined, '', ''),
     openReturn: false,
@@ -218,10 +274,22 @@ const BookingModal: React.FC<BookingModalProps> = ({
     description: ''
   });
 
+  const linkedInvoiceClient =
+    savedInvoiceClients.find((row) => row.id === String(formData.billingAccountId || '').trim()) || null;
+  const legacyBillingName = String(formData.billingAccountName || '').trim();
+  const unmatchedLegacyName =
+    legacyBillingName && !linkedInvoiceClient ? legacyBillingName : '';
+
   // ✅ Pre-fill form for editing or default new booking
   useEffect(() => {
     setDirty(false);
+    setAirportManualOverride(false);
+    setReturnAirportManualOverride(false);
+    setTerminalUnlocked(false);
+    setReturnTerminalUnlocked(false);
+    setMoreOptionsOpen(false);
     if (editingBooking) {
+      setCreateMode('choose');
       // Map customer booking fields to admin format if needed
       const mappedBooking: any = {
         ...editingBooking,
@@ -270,11 +338,18 @@ const BookingModal: React.FC<BookingModalProps> = ({
         returnPickupLocation: editingBooking.returnPickupLocation || '',
         returnDestination: editingBooking.returnDestination || '',
         returnAirportCollection: editingBooking.returnAirportCollection === true,
+        returnAirportDropOff: (editingBooking as { returnAirportDropOff?: boolean }).returnAirportDropOff === true,
         returnFlightNumber: editingBooking.returnFlightNumber || '',
         returnTerminal: (editingBooking as { returnTerminal?: string }).returnTerminal || '',
         returnLandingTime: (editingBooking as { returnLandingTime?: string }).returnLandingTime || '',
         passengers: editingBooking.passengers,
         luggage: (editingBooking as { luggage?: number | string }).luggage ?? '',
+        jobKind: (editingBooking as { jobKind?: ExtendedBooking['jobKind'] }).jobKind,
+        billingAccountName: (editingBooking as { billingAccountName?: string }).billingAccountName || '',
+        billingAccountId: (editingBooking as { billingAccountId?: string }).billingAccountId || '',
+        passengerName: (editingBooking as { passengerName?: string }).passengerName || '',
+        invoiceStatus: (editingBooking as { invoiceStatus?: ExtendedBooking['invoiceStatus'] }).invoiceStatus,
+        invoiceReference: (editingBooking as { invoiceReference?: string }).invoiceReference || '',
         stops: normaliseStops((editingBooking as any).stops, editingBooking.pickupLocation || (editingBooking as any).pickup || '', editingBooking.destination || ''),
         returnStops: normaliseStops((editingBooking as any).returnStops, editingBooking.returnPickupLocation || '', editingBooking.returnDestination || ''),
         openReturn: (editingBooking as any).openReturn === true,
@@ -294,6 +369,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       setFormError('');
       setFormData(mappedBooking);
     } else {
+      setCreateMode('choose');
       const now = new Date();
       now.setMinutes(now.getMinutes() + 30);
       const defaultLocal = toDatetimeLocalValue(now);
@@ -323,14 +399,19 @@ const BookingModal: React.FC<BookingModalProps> = ({
         depositStatus: 'not_required',
         bookingType: 'one_way',
         airportCollection: false,
+        airportDropOff: false,
         flightNumber: '',
         returnPickupTime: '',
         returnPickupLocation: '',
         returnDestination: '',
         returnAirportCollection: false,
+        returnAirportDropOff: false,
         returnFlightNumber: '',
         dueOnOutbound: '',
         dueOnReturn: '',
+        jobKind: undefined,
+        billingAccountName: '',
+        passengerName: '',
         stops: normaliseStops(undefined, '', ''),
         returnStops: normaliseStops(undefined, '', ''),
         openReturn: false,
@@ -366,12 +447,17 @@ const BookingModal: React.FC<BookingModalProps> = ({
           depositStatus: (d as any).depositStatus || empty.depositStatus,
           bookingType: resolveBookingType(d as any),
           airportCollection: (d as any).airportCollection === true,
+          airportDropOff: (d as any).airportDropOff === true,
           flightNumber: (d as any).flightNumber || '',
           returnPickupTime: (d as any).returnPickupTime ? toDatetimeLocalValue(String((d as any).returnPickupTime)) : '',
           returnPickupLocation: (d as any).returnPickupLocation || '',
           returnDestination: (d as any).returnDestination || '',
           returnAirportCollection: (d as any).returnAirportCollection === true,
+          returnAirportDropOff: (d as any).returnAirportDropOff === true,
           returnFlightNumber: (d as any).returnFlightNumber || '',
+          jobKind: (d as any).jobKind,
+          billingAccountName: (d as any).billingAccountName || '',
+          passengerName: (d as any).passengerName || '',
           stops: normaliseStops((d as any).stops, d.pickupLocation || '', d.destination || ''),
           returnStops: normaliseStops((d as any).returnStops, (d as any).returnPickupLocation || '', (d as any).returnDestination || ''),
           openReturn: (d as any).openReturn === true,
@@ -423,22 +509,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
       ? parseFloat(formData.actualFare) || 0
       : formData.actualFare || 0;
   const netIncome = actualFareNum - totalExpenses;
-  const scheduleDeposit = parseFloat(String(formData.depositAmount || '')) || 0;
-  const scheduleOutbound = parseFloat(String(formData.dueOnOutbound || '')) || 0;
-  const scheduleReturn = parseFloat(String(formData.dueOnReturn || '')) || 0;
-  const scheduleTotal = Math.round((scheduleDeposit + scheduleOutbound + scheduleReturn) * 100) / 100;
-  const scheduleRemaining = Math.round((actualFareNum - scheduleTotal) * 100) / 100;
-  const scheduleStarted = String(formData.depositAmount || '') !== '' || String(formData.dueOnOutbound || '') !== '' || String(formData.dueOnReturn || '') !== '';
-  const splitScheduleRemainder = () => {
-    if (scheduleRemaining <= 0) return;
-    const outboundShare = Math.round((scheduleRemaining / 2) * 100) / 100;
-    const returnShare = Math.round((scheduleRemaining - outboundShare) * 100) / 100;
-    setFormData({
-      ...formData,
-      dueOnOutbound: (scheduleOutbound + outboundShare).toFixed(2),
-      dueOnReturn: (scheduleReturn + returnShare).toFixed(2),
-    });
-  };
 
   // ✅ Submit booking (create or update)
   const handleSubmit = async (e: React.FormEvent) => {
@@ -526,6 +596,28 @@ const BookingModal: React.FC<BookingModalProps> = ({
       skipAutomaticEmailMatch: guestUnclaimed,
     });
 
+    const isOutboundCollection = formData.airportCollection === true;
+    const isOutboundDropOff = !isOutboundCollection && formData.airportDropOff === true;
+    const isReturnCollection = isReturn && formData.returnAirportCollection === true;
+    const isReturnDropOff = isReturn && !isReturnCollection && formData.returnAirportDropOff === true;
+    const outboundArrangement =
+      formData.collectionLocationKind === 'hotel'
+        ? 'fixed_time'
+        : (formData.collectionArrangement || 'flight_monitored');
+    const returnArrangement =
+      formData.returnCollectionLocationKind === 'hotel'
+        ? 'fixed_time'
+        : (formData.returnCollectionArrangement || 'flight_monitored');
+    const effectiveJobKind: ExtendedBooking['jobKind'] =
+      formData.jobKind
+      || (createMode === 'enquiry' || createMode === 'agreed' || createMode === 'account' ? createMode : undefined)
+      || (formData.paymentMethod === 'account' ? 'account' : undefined);
+    const isAccountJob = effectiveJobKind === 'account' || formData.paymentMethod === 'account';
+    if (isAccountJob && !String(formData.billingAccountId || '').trim()) {
+      failValidation('Choose a saved invoice client for this account job.', 'booking-section-customer');
+      return;
+    }
+
     const bookingData: any = {
       ...formData,
       ...(formData.journeyType === 'cotswolds' ? { timedHire: {
@@ -541,15 +633,15 @@ const BookingModal: React.FC<BookingModalProps> = ({
         typeof formData.actualFare === 'string'
           ? (formData.actualFare.trim() ? parseFloat(formData.actualFare) : undefined)
           : formData.actualFare,
-      depositRequired: formData.depositRequired === true,
+      depositRequired: isAccountJob ? false : formData.depositRequired === true,
       depositAmount:
-        formData.depositRequired === true && formData.depositAmount !== undefined && formData.depositAmount !== ''
+        !isAccountJob && formData.depositRequired === true && formData.depositAmount !== undefined && formData.depositAmount !== ''
           ? (typeof formData.depositAmount === 'string'
               ? parseFloat(formData.depositAmount)
               : formData.depositAmount)
           : undefined,
       depositStatus:
-        formData.depositRequired === true
+        !isAccountJob && formData.depositRequired === true
           ? (formData.depositStatus === 'paid' ? 'paid' : 'pending')
           : 'not_required',
       dateTime: dateTimeIso,
@@ -563,17 +655,39 @@ const BookingModal: React.FC<BookingModalProps> = ({
       bookingNumber: newBookingNumber,
       bookingType: isReturn ? 'return' : 'one_way',
       returnTrip: isReturn,
-      waitingPolicyVersion: editingBooking ? (formData.waitingPolicyVersion || editingBooking.waitingPolicyVersion || "") : ((formData.airportCollection || formData.returnAirportCollection) ? CURRENT_WAITING_VERSION : ""),
-      airportCollection: formData.airportCollection === true,
-      collectionArrangement: formData.collectionLocationKind === 'hotel' ? 'fixed_time' : formData.collectionArrangement || 'flight_monitored',
-      collectionLocationKind: formData.collectionLocationKind || 'terminal',
-      collectionLocation: formData.collectionLocation || formData.pickupLocation,
-      arrivalDate: formData.arrivalDate || String(pickupIso).slice(0,10),
-      returnCollectionArrangement: formData.returnCollectionLocationKind === 'hotel' ? 'fixed_time' : formData.returnCollectionArrangement || 'flight_monitored',
-      returnCollectionLocationKind: formData.returnCollectionLocationKind || 'terminal',
-      returnCollectionLocation: formData.returnCollectionLocation || formData.returnPickupLocation || '',
-      returnArrivalDate: formData.returnArrivalDate || String(formData.returnPickupTime || '').slice(0,10),
-      flightNumber: formData.airportCollection === true ? String(formData.flightNumber || '').trim() : '',
+      jobKind: effectiveJobKind || '',
+      billingAccountName: String(formData.billingAccountName || '').trim(),
+      billingAccountId: String(formData.billingAccountId || '').trim(),
+      passengerName: String(formData.passengerName || '').trim(),
+      invoiceStatus: formData.invoiceStatus || (isAccountJob ? 'unbilled' : undefined),
+      invoiceReference: String(formData.invoiceReference || '').trim(),
+      waitingPolicyVersion: editingBooking
+        ? (formData.waitingPolicyVersion || editingBooking.waitingPolicyVersion || '')
+        : ((isOutboundCollection || isReturnCollection) ? CURRENT_WAITING_VERSION : ''),
+      airportCollection: isOutboundCollection,
+      airportDropOff: isOutboundDropOff,
+      collectionArrangement: isOutboundCollection ? outboundArrangement : '',
+      collectionLocationKind: isOutboundCollection ? (formData.collectionLocationKind || 'terminal') : '',
+      collectionLocation: isOutboundCollection
+        ? (String(formData.collectionLocation || '').trim() || String(formData.pickupLocation || '').trim())
+        : '',
+      arrivalDate: isOutboundCollection
+        ? (formData.arrivalDate || String(pickupIso).slice(0, 10))
+        : '',
+      terminal: isOutboundCollection ? String(formData.terminal || '').trim() : '',
+      landingTime: isOutboundCollection && outboundArrangement === 'flight_monitored'
+        ? String(formData.landingTime || '').trim()
+        : '',
+      fixedTimeAcknowledged: isOutboundCollection ? formData.fixedTimeAcknowledged === true : false,
+      returnCollectionArrangement: isReturnCollection ? returnArrangement : '',
+      returnCollectionLocationKind: isReturnCollection ? (formData.returnCollectionLocationKind || 'terminal') : '',
+      returnCollectionLocation: isReturnCollection
+        ? (String(formData.returnCollectionLocation || '').trim() || String(formData.returnPickupLocation || '').trim())
+        : '',
+      returnArrivalDate: isReturnCollection
+        ? (formData.returnArrivalDate || String(formData.returnPickupTime || '').slice(0, 10))
+        : '',
+      flightNumber: isOutboundCollection ? String(formData.flightNumber || '').trim() : '',
       returnPickupTime: isReturn && !formData.openReturn ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : (isReturn && formData.returnPickupTime ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : ''),
       returnDate: isReturn ? (String(formData.returnDate || '').slice(0, 10) || String(formData.returnPickupTime || '').slice(0, 10)) : '',
       openReturn: isReturn && formData.openReturn === true,
@@ -586,16 +700,26 @@ const BookingModal: React.FC<BookingModalProps> = ({
       destination: outboundStops[outboundStops.length - 1]?.address || formData.destination,
       returnPickupLocation: isReturn ? (returnStops[0]?.address || '') : '',
       returnDestination: isReturn ? (returnStops[returnStops.length - 1]?.address || '') : '',
-      returnAirportCollection: isReturn && formData.returnAirportCollection === true,
-      returnFlightNumber:
-        isReturn && formData.returnAirportCollection === true
-          ? String(formData.returnFlightNumber || '').trim()
-          : '',
+      returnAirportCollection: isReturnCollection,
+      returnAirportDropOff: isReturnDropOff,
+      returnFlightNumber: isReturnCollection ? String(formData.returnFlightNumber || '').trim() : '',
+      returnTerminal: isReturnCollection ? String(formData.returnTerminal || '').trim() : '',
+      returnLandingTime: isReturnCollection && returnArrangement === 'flight_monitored'
+        ? String(formData.returnLandingTime || '').trim()
+        : '',
+      returnFixedTimeAcknowledged: isReturnCollection ? formData.returnFixedTimeAcknowledged === true : false,
       returnDateTime: isReturn && formData.returnPickupTime ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : '',
       dueOnOutbound: isReturn && dueOnOutbound != null ? dueOnOutbound : '',
       dueOnReturn: isReturn && dueOnReturn != null ? dueOnReturn : '',
       hirerName,
+      paymentMethod: isAccountJob ? 'account' : formData.paymentMethod,
     };
+    if (!effectiveJobKind) delete bookingData.jobKind;
+    if (!bookingData.billingAccountName) delete bookingData.billingAccountName;
+    if (!bookingData.billingAccountId) delete bookingData.billingAccountId;
+    if (!bookingData.passengerName) delete bookingData.passengerName;
+    if (!bookingData.invoiceStatus) delete bookingData.invoiceStatus;
+    if (!bookingData.invoiceReference) delete bookingData.invoiceReference;
     if (link.email) {
       bookingData.email = link.email;
       bookingData.hirerEmail = link.email;
@@ -659,9 +783,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
       if (!bookingData.source) bookingData.source = 'admin';
     }
 
-    if (!Array.isArray(bookingData.staffEarnings) || bookingData.staffEarnings.length === 0) delete bookingData.staffEarnings;
-    else bookingData.staffIds = Array.from(new Set(bookingData.staffEarnings.map((row: { staffId?: string }) => row.staffId).filter(Boolean)));
-    delete bookingData.earningsLocks;
     const executiveHold = String(bookingData._executiveHold || '');
     delete bookingData._executiveHold;
     try {
@@ -722,13 +843,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
           cleanedUpdateData.customerStatus = bookingData.status;
         }
         if (String(formData.actualFare || '') === String(editingBooking.actualFare || '')) delete cleanedUpdateData.actualFare;
-        delete cleanedUpdateData.earningsLocks;
-        const earningsLocked = editingBooking.earningsLocks && Object.keys(editingBooking.earningsLocks).length > 0;
-        const earningsUnchanged = JSON.stringify(cleanedUpdateData.staffEarnings || null) === JSON.stringify(editingBooking.staffEarnings || null);
-        if (earningsLocked || earningsUnchanged) delete cleanedUpdateData.staffEarnings;
-        else if (Array.isArray(cleanedUpdateData.staffEarnings)) {
-          cleanedUpdateData.staffIds = Array.from(new Set(cleanedUpdateData.staffEarnings.map((row: { staffId?: string }) => row.staffId).filter(Boolean)));
-        }
         if (formData.paymentStatus === editingBooking.paymentStatus || editingBooking.quoteIssuedVersion) delete cleanedUpdateData.paymentStatus;
         if (formData.paymentMethod === editingBooking.paymentMethod) delete cleanedUpdateData.paymentMethod;
         cleanedUpdateData.name = hirerName;
@@ -739,14 +853,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
         // Drop empty optional assignment fields
         if (!cleanedUpdateData.driverId) delete cleanedUpdateData.driverId;
-        if (!cleanedUpdateData.vehicleId) {
-          if (editingBooking.vehicleId && String(formData.driverId || '') !== String(editingBooking.driverId || '')) cleanedUpdateData.vehicleId = deleteField();
-          else delete cleanedUpdateData.vehicleId;
-        }
-        if (!cleanedUpdateData.returnVehicleId) {
-          if (editingBooking.returnVehicleId && String(formData.returnDriverId || '') !== String(editingBooking.returnDriverId || '')) cleanedUpdateData.returnVehicleId = deleteField();
-          else delete cleanedUpdateData.returnVehicleId;
-        }
+        if (!cleanedUpdateData.vehicleId) delete cleanedUpdateData.vehicleId;
         if (cleanedUpdateData.allocatedTime === undefined) delete cleanedUpdateData.allocatedTime;
         
         // Ensure required fields are preserved from original booking
@@ -973,6 +1080,56 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isAccountMode =
+    (!editingBooking && createMode === 'account')
+    || formData.jobKind === 'account'
+    || formData.paymentMethod === 'account';
+  const showCreateChooser = !editingBooking && createMode === 'choose';
+
+  const pickCreateMode = (mode: 'enquiry' | 'agreed' | 'account') => {
+    setCreateMode(mode);
+    setDirty(true);
+    setFormData((prev) => {
+      if (mode === 'enquiry') {
+        return {
+          ...prev,
+          jobKind: 'enquiry',
+          status: 'pending',
+          paymentMethod: 'undecided',
+          actualFare: '',
+          depositRequired: false,
+          depositAmount: '',
+          depositStatus: 'not_required',
+        };
+      }
+      if (mode === 'account') {
+        return {
+          ...prev,
+          jobKind: 'account',
+          status: 'confirmed',
+          paymentMethod: 'account',
+          depositRequired: false,
+          depositAmount: '',
+          depositStatus: 'not_required',
+          invoiceStatus: prev.invoiceStatus || 'unbilled',
+        };
+      }
+      return {
+        ...prev,
+        jobKind: 'agreed',
+        status: 'confirmed',
+      };
+    });
+  };
+
+  const saveButtonLabel = (() => {
+    if (editingBooking) return 'Save booking';
+    if (createMode === 'enquiry' || formData.jobKind === 'enquiry') return 'Save enquiry';
+    if (createMode === 'account' || formData.jobKind === 'account') return 'Save account job';
+    if (createMode === 'agreed' || formData.jobKind === 'agreed') return 'Book agreed trip';
+    return 'Save booking';
+  })();
+
   const requestClose = () => {
     if (dirty && !window.confirm('You have unsaved changes. Close without saving?')) return;
     onClose();
@@ -1017,27 +1174,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
     hasReturn: formData.bookingType === 'return',
   });
   const selectedVehicle = availableVehicles.find((vehicle) => vehicle.id === formData.vehicleId);
-  const selectedReturnVehicle = availableVehicles.find((vehicle) => vehicle.id === formData.returnVehicleId);
-  const outboundFit = vehicleSuitability(selectedVehicle, formData.vehicleType, formData.passengers);
-  const returnFit = vehicleSuitability(selectedReturnVehicle, formData.vehicleType, formData.passengers);
-  const outboundOverlap = allocationConflict(formData as Booking, "booking", formData.driverId || "", formData.vehicleId || "", bookings);
-  const returnOverlap = allocationConflict(formData as Booking, "return", formData.returnDriverId || "", formData.returnVehicleId || "", bookings);
-  const assignDriver = (driverId: string, leg: "outbound" | "return") => {
-    const previousDriverId = leg === "return" ? (formData.returnDriverId || "") : (formData.driverId || "");
-    const driver = activeDrivers.find((row) => row.id === driverId);
-    const suggestion = suggestVehicleForDriver({
-      previousDriverId,
-      nextDriverId: driverId,
-      currentVehicleId: leg === "return" ? (formData.returnVehicleId || "") : (formData.vehicleId || ""),
-      defaultVehicleId: driver?.defaultVehicleId || "",
-      secondaryVehicleId: driver?.secondaryVehicleId || "",
-      bookedType: formData.vehicleType,
-      vehicles: availableVehicles,
-    });
-    setFormData(leg === "return"
-      ? { ...formData, returnDriverId: driverId, returnVehicleId: suggestion.vehicleId }
-      : { ...formData, driverId, vehicleId: suggestion.vehicleId });
-  };
   const vehicleDateNotes = selectedVehicle
     ? ([['MOT', selectedVehicle.compliance?.motExpiry], ['insurance', selectedVehicle.compliance?.insuranceExpiry], ['PH licence', selectedVehicle.compliance?.phLicenceExpiry], ['road tax', selectedVehicle.compliance?.taxExpiry]] as const)
       .filter(([, value]) => getExpiryStatus(value) === 'expired')
@@ -1067,14 +1203,30 @@ const BookingModal: React.FC<BookingModalProps> = ({
         <div className="modal-header">
           <button className="modal-close" type="button" onClick={requestClose} aria-label="Close booking">×</button>
           <h3 className="modal-title" id="booking-panel-title">
-            {editingBooking ? 'Edit Booking' : 'Create New Booking'}
+            {editingBooking ? 'Edit Booking' : showCreateChooser ? 'New booking' : (
+              createMode === 'enquiry' ? 'New enquiry' : createMode === 'account' ? 'New account job' : 'New agreed booking'
+            )}
           </h3>
           <p className="modal-subtitle">
-            {editingBooking ? editingBooking.bookingNumber : 'New booking'}
-            {' · '}
-            {formData.pickupLocation || 'Pickup not set'} to {formData.destination || 'destination not set'}
+            {editingBooking ? editingBooking.bookingNumber : (showCreateChooser ? 'Choose how to record this job' : 'New booking')}
+            {showCreateChooser ? null : (
+              <>
+                {' · '}
+                {formData.pickupLocation || 'Pickup not set'} to {formData.destination || 'destination not set'}
+              </>
+            )}
           </p>
             <p className="booking-summary">{editingBooking ? `Outstanding £${(money.outstandingPence / 100).toFixed(2)}. ` : ''}Saving does not email the customer. Confirm the journey separately when needed.</p>
+          {editingBooking && !['completed', 'cancelled'].includes(String(formData.status || '')) ? (
+            <div className="booking-header-complete">
+              <CompleteJobActions
+                booking={{ ...formData, id: editingBooking.id, revision: editingBooking.revision, paymentEntries: (editingBooking as any).paymentEntries || (formData as any).paymentEntries } as any}
+                leg={hasTimedReturn(formData as any) && String(formData.outboundStatus || '') === 'completed' ? 'return' : 'outbound'}
+                onDone={(text) => window.alert(text)}
+              />
+            </div>
+          ) : null}
+          {!showCreateChooser ? (
           <nav className="booking-section-nav" aria-label="Booking sections">
             <button type="button" onClick={() => showSection('booking-section-customer')}>Customer</button>
             <button type="button" onClick={() => showSection('booking-section-journey')}>Journey</button>
@@ -1083,9 +1235,47 @@ const BookingModal: React.FC<BookingModalProps> = ({
             {editingBooking ? <button type="button" onClick={() => showSection('booking-section-documents')}>Communications</button> : null}
             {editingBooking ? <button type="button" onClick={() => showSection('booking-section-history')}>History</button> : null}
           </nav>
+          ) : null}
         </div>
 
-        <form onSubmit={handleSubmit} onChange={() => setDirty(true)}>
+        {showCreateChooser ? (
+          <div className="modal-body">
+            <section className="booking-panel" aria-label="Choose booking type">
+              <h4 className="booking-panel__title">What are you recording?</h4>
+              <div className="grid grid-cols-1 gap-3">
+                <button
+                  type="button"
+                  className="btn btn-secondary text-left"
+                  style={{ display: 'block', padding: '1rem', borderColor: '#b8956a' }}
+                  onClick={() => pickCreateMode('enquiry')}
+                >
+                  <strong style={{ color: '#002147' }}>Enquiry</strong>
+                  <span className="block text-sm text-gray-600 mt-1">Price or availability request. No confirmed fare yet.</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary text-left"
+                  style={{ display: 'block', padding: '1rem', borderColor: '#b8956a' }}
+                  onClick={() => pickCreateMode('agreed')}
+                >
+                  <strong style={{ color: '#002147' }}>Agreed booking</strong>
+                  <span className="block text-sm text-gray-600 mt-1">Customer has agreed the trip. You can change status later if needed.</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary text-left"
+                  style={{ display: 'block', padding: '1rem', borderColor: '#b8956a' }}
+                  onClick={() => pickCreateMode('account')}
+                >
+                  <strong style={{ color: '#002147' }}>Account job</strong>
+                  <span className="block text-sm text-gray-600 mt-1">Charge to a billing account. No deposit or payment request from this screen.</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : null}
+
+        <form onSubmit={handleSubmit} onChange={() => setDirty(true)} style={showCreateChooser ? { display: 'none' } : undefined}>
           <div className="modal-body">
             {customerSuggestions.length > 0 && (
               <datalist id="booking-past-customers">
@@ -1096,10 +1286,74 @@ const BookingModal: React.FC<BookingModalProps> = ({
             )}
 
             <section id="booking-section-customer" className="booking-panel" aria-label="Customer">
-            <h4 className="booking-panel__title">Customer</h4>
+            <h4 className="booking-panel__title">{isAccountMode ? 'Account and passenger' : 'Customer'}</h4>
+            {!editingBooking && createMode !== 'choose' ? (
+              <p className="text-xs text-gray-500 mb-3">
+                {createMode === 'enquiry' ? 'Enquiry · pending until you agree the trip.' : null}
+                {createMode === 'agreed' ? 'Agreed booking · starts as confirmed. Change status in More options if needed.' : null}
+                {createMode === 'account' ? 'Account job · billed to the account, not an individual card or deposit.' : null}
+                {' '}
+                <button type="button" className="text-xs underline" style={{ color: '#002147' }} onClick={() => setCreateMode('choose')}>Change type</button>
+              </p>
+            ) : null}
+            {isAccountMode ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Bill to invoice client *</label>
+                  <select
+                    value={formData.billingAccountId || ''}
+                    onChange={(e) => applySavedInvoiceClient(e.target.value)}
+                    required
+                    className="form-input"
+                  >
+                    <option value="">Choose saved invoice client</option>
+                    {savedInvoiceClients.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.name}
+                        {client.invoicePrefix ? ` · ${client.invoicePrefix}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {unmatchedLegacyName ? (
+                    <p className="text-xs text-amber-800 mt-1">
+                      Legacy account name on this booking: {unmatchedLegacyName}. Choose the matching saved client explicitly. Names are never merged automatically.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Saved clients come from Invoices. Passenger stays separate from the bill to customer.
+                    </p>
+                  )}
+                  {editingBooking && (formData.invoiceStatus === 'invoiced' || formData.invoiceStatus === 'partial' || formData.invoiceReference) ? (
+                    <p className="text-xs text-gray-700 mt-1">
+                      Invoice state: {formData.invoiceStatus || 'unbilled'}
+                      {formData.invoiceReference ? ` · ${formData.invoiceReference}` : ''}
+                      . Payment status stays separate ({formData.paymentStatus || 'pending'}).
+                    </p>
+                  ) : null}
+                  {savedInvoiceClients.length === 0 ? (
+                    <p className="text-xs text-amber-800 mt-1">No saved invoice clients yet. Add EDUGUARD, DCRB or others under Invoices first.</p>
+                  ) : null}
+                  {billingAccountSuggestions.some((row) => row.source === 'booking') ? (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Older account names still appear on past jobs until you link each one to a saved client from Billing.
+                    </p>
+                  ) : null}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Passenger name</label>
+                  <input
+                    type="text"
+                    value={formData.passengerName || ''}
+                    onChange={(e) => setFormData({ ...formData, passengerName: e.target.value })}
+                    className="form-input"
+                    placeholder="Traveller if different from the account"
+                  />
+                </div>
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{isAccountMode ? 'Contact name *' : 'Customer Name *'}</label>
                 <input
                   type="text"
                   value={formData.hirerName}
@@ -1158,9 +1412,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
             </div>
             </section>
 
-            {locationSuggestions.length > 0 && (
+            {locationDatalist.length > 0 && (
               <datalist id="booking-past-locations">
-                {locationSuggestions.map((loc) => (
+                {locationDatalist.map((loc) => (
                   <option key={loc} value={loc} />
                 ))}
               </datalist>
@@ -1235,19 +1489,35 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       </div>
                     </div>
                     <JourneyStopsEditor
-                      addresses={locationSuggestions}
                       addressesRequired={formData.status !== 'cancelled'}
+                      placeSuggestions={placeSuggestionRows}
                       extraStopsIncluded={Boolean((formData as { extraStopsIncludedInFare?: boolean }).extraStopsIncludedInFare)}
                       onExtraStopsIncluded={(included) => setFormData((prev) => ({ ...prev, extraStopsIncludedInFare: included }))}
                       stops={formData.stops?.length ? formData.stops : normaliseStops(undefined, formData.pickupLocation, formData.destination || '')}
-                      onChange={(stops) => setFormData((prev) => ({
-                        ...prev,
-                        stops,
-                        pickupLocation: stops[0]?.address || '',
-                        destination: stops[stops.length - 1]?.address || '',
-                        pickupPlace: (stops[0]?.place as ExtendedBooking['pickupPlace']) || null,
-                        destinationPlace: (stops[stops.length - 1]?.place as ExtendedBooking['destinationPlace']) || null,
-                      }))}
+                      onChange={(stops) => {
+                        const pickupLocation = stops[0]?.address || '';
+                        const destination = stops[stops.length - 1]?.address || '';
+                        if (!airportManualOverride && parseKnownTerminal(pickupLocation)) {
+                          setTerminalUnlocked(false);
+                        }
+                        setFormData((prev) => {
+                          const airportPatch = syncOutboundAirportFromAddresses(
+                            pickupLocation,
+                            destination,
+                            prev,
+                            { manualOverride: airportManualOverride }
+                          );
+                          return {
+                            ...prev,
+                            ...airportPatch,
+                            stops,
+                            pickupLocation,
+                            destination,
+                            pickupPlace: (stops[0]?.place as ExtendedBooking['pickupPlace']) || null,
+                            destinationPlace: (stops[stops.length - 1]?.place as ExtendedBooking['destinationPlace']) || null,
+                          };
+                        });
+                      }}
                     />
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                       <div>
@@ -1281,41 +1551,144 @@ const BookingModal: React.FC<BookingModalProps> = ({
                     {formData.vehicleType === 'executive' ? (
                       <p className="text-sm text-gray-700 mb-3">Mercedes E Class or equivalent for Heathrow or Cotswolds trips. Availability must be confirmed.</p>
                     ) : null}
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Airport</label>
-                    <select
-                      className="form-input mb-3"
-                      value={formData.airportCollection ? 'collection' : formData.airportDropOff ? 'dropoff' : 'none'}
-                      onChange={(e) => setFormData({
-                        ...formData,
-                        airportCollection: e.target.value === 'collection',
-                        airportDropOff: e.target.value === 'dropoff',
-                        flightNumber: e.target.value === 'collection' ? formData.flightNumber : '',
-                        terminal: e.target.value === 'collection' ? formData.terminal : '',
-                        landingTime: e.target.value === 'collection' ? formData.landingTime : '',
-                      })}
-                    >
-                      <option value="none">No airport details</option>
-                      <option value="dropoff">Airport drop off</option>
-                      <option value="collection">Airport collection</option>
-                    </select>
-                    {formData.airportCollection && <div className="mb-4">{editingBooking && !formData.waitingPolicyVersion ? <p>{airportWaitingTextForBooking(editingBooking)} Existing agreed terms are retained.</p> : <CollectionChoices formData={formData} setFormData={setFormData} />}</div>}
-                  {formData.airportCollection && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-3">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Flight number</label>
-                          <input type="text" value={formData.flightNumber || ''} onChange={(e) => setFormData({ ...formData, flightNumber: e.target.value })} className="form-input" placeholder="BA123" />
+                    {(() => {
+                      const outboundMode: AirportMode = formData.airportCollection
+                        ? 'collection'
+                        : formData.airportDropOff
+                          ? 'dropoff'
+                          : inferAirportMode(formData.pickupLocation, formData.destination);
+                      const knownPickup = parseKnownTerminal(formData.pickupLocation);
+                      const knownDest = parseKnownTerminal(formData.destination);
+                      const knownForLabel = outboundMode === 'dropoff' ? knownDest : knownPickup;
+                      const arrangement = formData.collectionLocationKind === 'hotel'
+                        ? 'fixed_time'
+                        : (formData.collectionArrangement || 'flight_monitored');
+                      const terminalSuggestions = !knownPickup && outboundMode === 'collection'
+                        ? terminalSuggestionsFor(formData.pickupLocation)
+                        : [];
+                      const applyOutboundMode = (mode: AirportMode) => {
+                        setAirportManualOverride(true);
+                        if (mode === 'none') {
+                          setFormData({
+                            ...formData,
+                            airportCollection: false,
+                            airportDropOff: false,
+                            ...emptyAirportCollectionFields(),
+                            collectionLocationKind: 'terminal',
+                          });
+                          return;
+                        }
+                        if (mode === 'dropoff') {
+                          setFormData({
+                            ...formData,
+                            airportCollection: false,
+                            airportDropOff: true,
+                            ...emptyAirportCollectionFields(),
+                            collectionLocationKind: 'terminal',
+                          });
+                          return;
+                        }
+                        const known = parseKnownTerminal(formData.pickupLocation);
+                        setTerminalUnlocked(!known);
+                        setFormData({
+                          ...formData,
+                          airportCollection: true,
+                          airportDropOff: false,
+                          terminal: known?.terminal || formData.terminal || '',
+                          collectionLocation: known?.label || formData.collectionLocation || formData.pickupLocation || '',
+                          collectionLocationKind: formData.collectionLocationKind === 'hotel' ? 'hotel' : 'terminal',
+                          collectionArrangement: formData.collectionArrangement || 'flight_monitored',
+                        });
+                      };
+                      return (
+                        <div className="mb-4">
+                          <p className="text-sm text-gray-800 mb-2">{airportModeLabel(outboundMode, knownForLabel)}</p>
+                          {!airportManualOverride ? (
+                            <button type="button" className="btn btn-secondary btn-sm mb-3" onClick={() => setAirportManualOverride(true)}>
+                              Change airport details
+                            </button>
+                          ) : (
+                            <>
+                              <label className="block text-sm font-medium text-gray-700 mb-1">Airport</label>
+                              <select
+                                className="form-input mb-3"
+                                value={outboundMode}
+                                onChange={(e) => applyOutboundMode(e.target.value as AirportMode)}
+                              >
+                                <option value="none">No airport details</option>
+                                <option value="dropoff">Airport drop off</option>
+                                <option value="collection">Airport collection</option>
+                              </select>
+                            </>
+                          )}
+                          {outboundMode === 'dropoff' ? (
+                            <p className="text-xs text-gray-600">Drop off only. Flight and waiting fields are not used.</p>
+                          ) : null}
+                          {outboundMode === 'collection' ? (
+                            <>
+                              <div className="mb-4">
+                                {editingBooking && !formData.waitingPolicyVersion
+                                  ? <p>{airportWaitingTextForBooking(editingBooking)} Existing agreed terms are retained.</p>
+                                  : <CollectionChoices formData={formData} setFormData={setFormData} />}
+                              </div>
+                              {knownPickup && !terminalUnlocked ? (
+                                <p className="text-sm text-gray-700 mb-3">
+                                  Terminal: {knownPickup.terminal} (from address)
+                                  {' '}
+                                  <button type="button" className="underline text-xs" style={{ color: '#002147' }} onClick={() => setTerminalUnlocked(true)}>Edit</button>
+                                </p>
+                              ) : (
+                                <div className="mb-3 max-w-xs">
+                                  <label className="block text-sm font-medium text-gray-700 mb-1">Terminal</label>
+                                  <input type="text" value={formData.terminal || ''} onChange={(e) => setFormData({ ...formData, terminal: e.target.value })} className="form-input" />
+                                </div>
+                              )}
+                              {terminalSuggestions.length > 0 ? (
+                                <div className="mb-3 flex flex-wrap gap-2">
+                                  {terminalSuggestions.map((row) => (
+                                    <button
+                                      key={row.label}
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      onClick={() => setFormData((prev) => {
+                                        const stops = [...(prev.stops?.length ? prev.stops : normaliseStops(undefined, prev.pickupLocation, prev.destination || ''))];
+                                        if (stops[0]) stops[0] = { ...stops[0], address: row.label, place: null };
+                                        return {
+                                          ...prev,
+                                          stops,
+                                          pickupLocation: row.label,
+                                          terminal: row.terminal,
+                                          collectionLocation: row.label,
+                                          airportCollection: true,
+                                          airportDropOff: false,
+                                        };
+                                      })}
+                                    >
+                                      {row.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {arrangement === 'flight_monitored' ? (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+                                  <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Flight number</label>
+                                    <input type="text" value={formData.flightNumber || ''} onChange={(e) => setFormData({ ...formData, flightNumber: e.target.value })} className="form-input" placeholder="BA123" />
+                                  </div>
+                                  <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Scheduled landing time</label>
+                                    <input type="time" value={formData.landingTime || ''} onChange={(e) => setFormData({ ...formData, landingTime: e.target.value })} className="form-input" />
+                                    <p className="text-xs text-gray-600 mt-1">Scheduled landing time. The pickup time above is when the driver should arrive.</p>
+                                  </div>
+                                </div>
+                              ) : (
+                                <p className="text-xs text-gray-600 mb-3">Fixed time collection uses the pickup time above. Add meeting instructions in the collection location if needed.</p>
+                              )}
+                            </>
+                          ) : null}
                         </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Terminal</label>
-                          <input type="text" value={formData.terminal || ''} onChange={(e) => setFormData({ ...formData, terminal: e.target.value })} className="form-input" />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Scheduled landing time</label>
-                          <input type="time" value={formData.landingTime || ''} onChange={(e) => setFormData({ ...formData, landingTime: e.target.value })} className="form-input" />
-                          <p className="text-xs text-gray-600 mt-1">Scheduled landing time. The pickup time above is when the driver should arrive.</p>
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </section>
 
                   {formData.bookingType === 'return' && (
@@ -1376,50 +1749,183 @@ const BookingModal: React.FC<BookingModalProps> = ({
                         </>
                       ) : null}
                       <JourneyStopsEditor
-                        addresses={locationSuggestions}
                         addressesRequired={formData.status !== 'cancelled' && formData.returnStatus !== 'cancelled'}
+                        placeSuggestions={placeSuggestionRows}
                         extraStopsIncluded={Boolean((formData as { returnExtraStopsIncludedInFare?: boolean }).returnExtraStopsIncludedInFare)}
                         onExtraStopsIncluded={(included) => setFormData((prev) => ({ ...prev, returnExtraStopsIncludedInFare: included }))}
                         stops={formData.returnStops?.length ? formData.returnStops : normaliseStops(undefined, formData.returnPickupLocation || '', formData.returnDestination || '')}
-                        onChange={(stops) => setFormData((prev) => ({
-                          ...prev,
-                          returnStops: stops,
-                          returnPickupLocation: stops[0]?.address || '',
-                          returnDestination: stops[stops.length - 1]?.address || '',
-                        }))}
+                        onChange={(stops) => {
+                          const returnPickupLocation = stops[0]?.address || '';
+                          const returnDestination = stops[stops.length - 1]?.address || '';
+                          if (!returnAirportManualOverride && parseKnownTerminal(returnPickupLocation)) {
+                            setReturnTerminalUnlocked(false);
+                          }
+                          setFormData((prev) => {
+                            const airportPatch = syncReturnAirportFromAddresses(
+                              returnPickupLocation,
+                              returnDestination,
+                              prev,
+                              { manualOverride: returnAirportManualOverride }
+                            ) as Partial<ExtendedBooking>;
+                            return {
+                              ...prev,
+                              ...airportPatch,
+                              returnStops: stops,
+                              returnPickupLocation,
+                              returnDestination,
+                            };
+                          });
+                        }}
                       />
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Airport</label>
-                      <select
-                        className="form-input mb-3"
-                        value={formData.returnAirportCollection ? 'collection' : 'none'}
-                        onChange={(e) => setFormData({
-                          ...formData,
-                          returnAirportCollection: e.target.value === 'collection',
-                          returnFlightNumber: e.target.value === 'collection' ? formData.returnFlightNumber : '',
-                          returnTerminal: e.target.value === 'collection' ? formData.returnTerminal : '',
-                          returnLandingTime: e.target.value === 'collection' ? formData.returnLandingTime : '',
-                        })}
-                      >
-                        <option value="none">Airport drop off or no flight</option>
-                        <option value="collection">Airport collection</option>
-                      </select>
-                      {formData.returnAirportCollection && <div className="mb-4">{editingBooking && !formData.waitingPolicyVersion ? <p>Existing return waiting terms are retained.</p> : <CollectionChoices formData={formData} setFormData={setFormData} prefix="return" />}</div>}
-                  {formData.returnAirportCollection && (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Flight number</label>
-                            <input type="text" value={formData.returnFlightNumber || ''} onChange={(e) => setFormData({ ...formData, returnFlightNumber: e.target.value })} className="form-input" />
+                      {(() => {
+                        const returnMode: AirportMode = formData.returnAirportCollection
+                          ? 'collection'
+                          : formData.returnAirportDropOff
+                            ? 'dropoff'
+                            : inferAirportMode(formData.returnPickupLocation, formData.returnDestination);
+                        const knownPickup = parseKnownTerminal(formData.returnPickupLocation);
+                        const knownDest = parseKnownTerminal(formData.returnDestination);
+                        const knownForLabel = returnMode === 'dropoff' ? knownDest : knownPickup;
+                        const arrangement = formData.returnCollectionLocationKind === 'hotel'
+                          ? 'fixed_time'
+                          : (formData.returnCollectionArrangement || 'flight_monitored');
+                        const terminalSuggestions = !knownPickup && returnMode === 'collection'
+                          ? terminalSuggestionsFor(formData.returnPickupLocation)
+                          : [];
+                        const applyReturnMode = (mode: AirportMode) => {
+                          setReturnAirportManualOverride(true);
+                          if (mode === 'none') {
+                            setFormData({
+                              ...formData,
+                              returnAirportCollection: false,
+                              returnAirportDropOff: false,
+                              returnTerminal: '',
+                              returnFlightNumber: '',
+                              returnLandingTime: '',
+                              returnCollectionLocation: '',
+                              returnCollectionArrangement: 'flight_monitored',
+                              returnArrivalDate: '',
+                              returnFixedTimeAcknowledged: false,
+                              returnCollectionLocationKind: 'terminal',
+                            });
+                            return;
+                          }
+                          if (mode === 'dropoff') {
+                            setFormData({
+                              ...formData,
+                              returnAirportCollection: false,
+                              returnAirportDropOff: true,
+                              returnTerminal: '',
+                              returnFlightNumber: '',
+                              returnLandingTime: '',
+                              returnCollectionLocation: '',
+                              returnCollectionArrangement: 'flight_monitored',
+                              returnArrivalDate: '',
+                              returnFixedTimeAcknowledged: false,
+                              returnCollectionLocationKind: 'terminal',
+                            });
+                            return;
+                          }
+                          const known = parseKnownTerminal(formData.returnPickupLocation);
+                          setReturnTerminalUnlocked(!known);
+                          setFormData({
+                            ...formData,
+                            returnAirportCollection: true,
+                            returnAirportDropOff: false,
+                            returnTerminal: known?.terminal || formData.returnTerminal || '',
+                            returnCollectionLocation: known?.label || formData.returnCollectionLocation || formData.returnPickupLocation || '',
+                            returnCollectionLocationKind: formData.returnCollectionLocationKind === 'hotel' ? 'hotel' : 'terminal',
+                            returnCollectionArrangement: formData.returnCollectionArrangement || 'flight_monitored',
+                          });
+                        };
+                        return (
+                          <div className="mt-4">
+                            <p className="text-sm text-gray-800 mb-2">{airportModeLabel(returnMode, knownForLabel)}</p>
+                            {!returnAirportManualOverride ? (
+                              <button type="button" className="btn btn-secondary btn-sm mb-3" onClick={() => setReturnAirportManualOverride(true)}>
+                                Change airport details
+                              </button>
+                            ) : (
+                              <>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Airport</label>
+                                <select
+                                  className="form-input mb-3"
+                                  value={returnMode}
+                                  onChange={(e) => applyReturnMode(e.target.value as AirportMode)}
+                                >
+                                  <option value="none">No airport details</option>
+                                  <option value="dropoff">Airport drop off</option>
+                                  <option value="collection">Airport collection</option>
+                                </select>
+                              </>
+                            )}
+                            {returnMode === 'dropoff' ? (
+                              <p className="text-xs text-gray-600">Return drop off only. Flight and waiting fields are not used.</p>
+                            ) : null}
+                            {returnMode === 'collection' ? (
+                              <>
+                                <div className="mb-4">
+                                  {editingBooking && !formData.waitingPolicyVersion
+                                    ? <p>Existing return waiting terms are retained.</p>
+                                    : <CollectionChoices formData={formData} setFormData={setFormData} prefix="return" />}
+                                </div>
+                                {knownPickup && !returnTerminalUnlocked ? (
+                                  <p className="text-sm text-gray-700 mb-3">
+                                    Terminal: {knownPickup.terminal} (from address)
+                                    {' '}
+                                    <button type="button" className="underline text-xs" style={{ color: '#002147' }} onClick={() => setReturnTerminalUnlocked(true)}>Edit</button>
+                                  </p>
+                                ) : (
+                                  <div className="mb-3 max-w-xs">
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Terminal</label>
+                                    <input type="text" value={formData.returnTerminal || ''} onChange={(e) => setFormData({ ...formData, returnTerminal: e.target.value })} className="form-input" />
+                                  </div>
+                                )}
+                                {terminalSuggestions.length > 0 ? (
+                                  <div className="mb-3 flex flex-wrap gap-2">
+                                    {terminalSuggestions.map((row) => (
+                                      <button
+                                        key={`return-${row.label}`}
+                                        type="button"
+                                        className="btn btn-secondary btn-sm"
+                                        onClick={() => setFormData((prev) => {
+                                          const stops = [...(prev.returnStops?.length ? prev.returnStops : normaliseStops(undefined, prev.returnPickupLocation || '', prev.returnDestination || ''))];
+                                          if (stops[0]) stops[0] = { ...stops[0], address: row.label, place: null };
+                                          return {
+                                            ...prev,
+                                            returnStops: stops,
+                                            returnPickupLocation: row.label,
+                                            returnTerminal: row.terminal,
+                                            returnCollectionLocation: row.label,
+                                            returnAirportCollection: true,
+                                            returnAirportDropOff: false,
+                                          };
+                                        })}
+                                      >
+                                        {row.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : null}
+                                {arrangement === 'flight_monitored' ? (
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                      <label className="block text-sm font-medium text-gray-700 mb-1">Flight number</label>
+                                      <input type="text" value={formData.returnFlightNumber || ''} onChange={(e) => setFormData({ ...formData, returnFlightNumber: e.target.value })} className="form-input" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-sm font-medium text-gray-700 mb-1">Scheduled landing time</label>
+                                      <input type="time" value={formData.returnLandingTime || ''} onChange={(e) => setFormData({ ...formData, returnLandingTime: e.target.value })} className="form-input" />
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <p className="text-xs text-gray-600">Fixed time collection uses the return pickup time. Add meeting instructions in the collection location if needed.</p>
+                                )}
+                              </>
+                            ) : null}
                           </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Terminal</label>
-                            <input type="text" value={formData.returnTerminal || ''} onChange={(e) => setFormData({ ...formData, returnTerminal: e.target.value })} className="form-input" />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Scheduled landing time</label>
-                            <input type="time" value={formData.returnLandingTime || ''} onChange={(e) => setFormData({ ...formData, returnLandingTime: e.target.value })} className="form-input" />
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   )}
                 </>
@@ -1487,7 +1993,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 <label className="block text-sm font-medium text-gray-700 mb-1">Driver</label>
                 <select
                   value={formData.driverId || ''}
-                  onChange={(e) => assignDriver(e.target.value, "outbound")}
+                  onChange={(e) => setFormData({ ...formData, driverId: e.target.value })}
                   className="form-input"
                 >
                   <option value="">Not assigned</option>
@@ -1505,13 +2011,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 >
                   <option value="">Not assigned</option>
                   {availableVehicles.map(vehicle => (
-                    <option key={vehicle.id} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
+                    <option key={vehicle.id} value={vehicle.id}>{vehicle.registration}</option>
                   ))}
                 </select>
-                {selectedVehicle ? <p className="text-xs text-gray-600 mt-1">{vehicleOptionLabel(selectedVehicle)}</p> : null}
-                {!formData.vehicleId && activeDrivers.some((driver) => driver.id === formData.driverId && driver.defaultVehicleId && driver.secondaryVehicleId && driver.secondaryVehicleId !== driver.defaultVehicleId) ? <p className="text-xs text-amber-800 mt-1">This driver has two vehicles. Choose which one for this journey.</p> : null}
-                {outboundFit.warning ? <p className="text-xs text-amber-800 mt-1">{outboundFit.warning}</p> : null}
-                {outboundOverlap ? <p className="text-xs text-amber-800 mt-1">{outboundOverlap}</p> : null}
                 {vehicleDateNotes.map((note) => <p key={note} className="text-xs text-amber-800 mt-1">{note}</p>)}
               </div>
               {hasTimedReturn({ ...formData, returnPickupTime: formData.openReturn ? '' : formData.returnPickupTime }) ? (
@@ -1519,7 +2021,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   <label className="block text-sm font-medium text-gray-700 mb-1">Return driver</label>
                   <select
                     value={formData.returnDriverId || ''}
-                    onChange={(e) => assignDriver(e.target.value, "return")}
+                    onChange={(e) => setFormData({ ...formData, returnDriverId: e.target.value })}
                     className="form-input"
                   >
                     <option value="">Driver not confirmed</option>
@@ -1527,20 +2029,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       <option key={`return-${driver.id}`} value={driver.id}>{driver.name}</option>
                     ))}
                   </select>
-                  <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">Return vehicle</label>
-                  <select
-                    value={formData.returnVehicleId || ''}
-                    onChange={(e) => setFormData({ ...formData, returnVehicleId: e.target.value })}
-                    className="form-input"
-                  >
-                    <option value="">Choose a vehicle</option>
-                    {availableVehicles.map(vehicle => (
-                      <option key={`return-vehicle-${vehicle.id}`} value={vehicle.id}>{vehicleOptionLabel(vehicle)}</option>
-                    ))}
-                  </select>
-                  {!formData.returnVehicleId && activeDrivers.some((driver) => driver.id === formData.returnDriverId && driver.defaultVehicleId && driver.secondaryVehicleId && driver.secondaryVehicleId !== driver.defaultVehicleId) ? <p className="text-xs text-amber-800 mt-1">This driver has two vehicles. Choose which one for this journey.</p> : null}
-                  {returnFit.warning ? <p className="text-xs text-amber-800 mt-1">{returnFit.warning}</p> : null}
-                  {returnOverlap ? <p className="text-xs text-amber-800 mt-1">{returnOverlap}</p> : null}
                   <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">Return status</label>
                   <select
                     value={formData.returnStatus || ''}
@@ -1632,20 +2120,27 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
             <section id="booking-section-fare" className="booking-panel booking-panel--fare">
               <h4 className="booking-panel__title">Fare</h4>
-              <details className="mb-4">
-                <summary className="text-sm font-medium text-gray-800">Staff earnings</summary>
-                {editingBooking?.earningsLocks && Object.keys(editingBooking.earningsLocks).length > 0 ? (
-                  <p className="text-sm text-gray-700 mt-2">These earnings are included in a finalised settlement. Record a correction from Monthly settlements.</p>
-                ) : (
-                  <JobEarningsEditor
-                    farePounds={actualFareNum}
-                    staff={activeDrivers}
-                    rows={Array.isArray((formData as unknown as { staffEarnings?: StaffEarningInput[] }).staffEarnings) ? (formData as unknown as { staffEarnings: StaffEarningInput[] }).staffEarnings : []}
-                    onChange={(rows) => setFormData((prev) => ({ ...prev, staffEarnings: rows } as ExtendedBooking))}
-                  />
-                )}
-              </details>
-              {editingBooking?.id ? (
+              {isAccountMode ? (
+                <>
+                  <p className="text-sm text-gray-800 mb-3">Account job. Fare is optional here. Quotes, deposits and payment requests are not used for account billing.</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Agreed fare (£), optional</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={formData.actualFare || ''}
+                        onChange={(e) => setFormData({ ...formData, actualFare: e.target.value })}
+                        className="form-input"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Payment method</label>
+                      <input className="form-input" value="Account" disabled />
+                    </div>
+                  </div>
+                </>
+              ) : editingBooking?.id ? (
                 <QuoteEditor
                   bookingId={editingBooking.id}
                   form={{
@@ -1669,7 +2164,11 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 />
               ) : (
               <>
-              <p className="text-sm text-gray-800 mb-3">This agreed total covers {formData.bookingType === 'return' ? 'both journeys.' : 'the one way journey.'}</p>
+              <p className="text-sm text-gray-800 mb-3">
+                {createMode === 'enquiry'
+                  ? 'Leave the fare blank until a price is agreed.'
+                  : `This agreed total covers ${formData.bookingType === 'return' ? 'both journeys.' : 'the one way journey.'}`}
+              </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Actual Fare (£)</label>
@@ -1685,25 +2184,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                     {formData.vehicleType === 'executive' ? (
                       <p>Executive Heathrow fares are per vehicle, either direction. Oxford £150 one way or £290 return. Abingdon £165 or £320. Didcot, Bicester and Witney £170 or £330. Other areas are an individual fixed quote. Other airports are not available. The fare stays a proposal until availability is accepted. Do not change a fare that has already been agreed.</p>
                     ) : (
-                      <>
                       <p>Published airport prices are for Oxford only. Quote Abingdon, Kidlington, Witney, Bicester, Didcot and other towns separately. Do not change a fare that has already been agreed.</p>
-                      {(() => {
-                        const suggested = sohoFarmhouseFare({
-                          pickup: formData.pickupLocation,
-                          destination: formData.destination,
-                          vehicleType: formData.vehicleType,
-                          bookingType: formData.bookingType,
-                        });
-                        if (suggested != null) return <p>Soho Farmhouse published fare £{suggested}. This suggestion does not replace an agreed fare.</p>;
-                        const estelle = estelleManorFare({
-                          pickup: formData.pickupLocation,
-                          destination: formData.destination,
-                          vehicleType: formData.vehicleType,
-                          bookingType: formData.bookingType,
-                        });
-                        return estelle == null ? null : <p>Estelle Manor published fare £{estelle}. This suggestion does not replace an agreed fare. It is not the Witney airport fare.</p>;
-                      })()}
-                      </>
                     )}
                   </details>
                 </div>
@@ -1743,6 +2224,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               )}
 
+              {createMode !== 'enquiry' ? (
+                <>
               <label className="block text-sm font-medium text-gray-700 mb-1">Shift4 payment link, optional</label>
               <input className="form-input mb-4" value={(formData as { paymentLinkUrl?: string }).paymentLinkUrl || ''} placeholder="https://" onChange={(e) => setFormData({ ...formData, paymentLinkUrl: e.target.value } as ExtendedBooking)} />
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
@@ -1794,7 +2277,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       value={formData.depositStatus === 'paid' ? 'paid' : 'pending'}
                       onChange={(e) => setFormData({ ...formData, depositStatus: e.target.value })}
                       className="form-input"
-                    >
+                  >
                       <option value="pending">Pending</option>
                       <option value="paid">Paid</option>
                     </select>
@@ -1815,17 +2298,17 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   />
                 </div>
               )}
+                </>
+              ) : null}
               </>
               )}
 
-              {formData.bookingType === 'return' && (
-                <details className="booking-panel">
-                  <summary className="booking-panel__title">Payment schedule{scheduleStarted ? ` · £${scheduleRemaining.toFixed(2)} left to allocate` : ''}</summary>
+              {formData.bookingType === 'return' && !isAccountMode && (
+                <div className="mb-4 p-3 rounded-md border border-gray-200 bg-white">
+                  <div className="font-semibold text-gray-900 mb-1">Payment schedule (optional)</div>
                   <p className="text-xs text-gray-500 mb-3">
-                    This is the plan for the fare. It is separate from money already received. Leave it closed when the booking is paid in one amount.
+                    Leave blank if the booking is paid in full. If used, deposit + outbound + return should equal the total fare.
                   </p>
-                  <p className="text-sm mb-3">Remaining to allocate: £{scheduleRemaining.toFixed(2)}{scheduleStarted && scheduleRemaining !== 0 ? '. The schedule does not match the total fare yet.' : ''}</p>
-                  {scheduleRemaining > 0 ? <button type="button" className="btn btn-secondary btn-sm mb-3" onClick={splitScheduleRemainder}>Split remaining between outbound and return</button> : null}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Deposit</label>
@@ -1870,39 +2353,38 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       />
                     </div>
                   </div>
-                </details>
+                </div>
               )}
 
               {actualFareNum > 0 && (
-                <div className="quote-money-summary">
-                  <div>
-                    <span>Fare</span>
-                    <strong>£{actualFareNum.toFixed(2)}</strong>
+                <div className="bg-white p-3 rounded border">
+                  <div className="flex justify-between text-sm">
+                    <span>Fare:</span>
+                    <span className="font-semibold">£{actualFareNum.toFixed(2)}</span>
                   </div>
-                  <div>
-                    <span>Listed expenses</span>
-                    <strong className="is-due">£{totalExpenses.toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span>Fare after listed expenses</span>
-                    <strong className={netIncome >= 0 ? 'is-paid' : 'is-due'}>£{netIncome.toFixed(2)}</strong>
+                  {totalExpenses > 0 && (
+                    <div className="flex justify-between text-sm mt-1">
+                      <span>Expenses:</span>
+                      <span className="font-semibold text-red-600">-£{totalExpenses.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm mt-2 pt-2 border-t font-semibold">
+                    <span>Net Income:</span>
+                    <span className={netIncome >= 0 ? 'text-green-600' : 'text-red-600'}>
+                      £{netIncome.toFixed(2)}
+                    </span>
                   </div>
                 </div>
               )}
-              {actualFareNum > 0 ? <p className="text-sm" style={{ color: '#5c6b7a', marginTop: '-0.5rem' }}>Driver earnings are not deducted here unless they are saved as an expense. This figure is not the job profit.</p> : null}
             </section>
 
             {editingBooking ? <div className="booking-panel">
               <h4 className="booking-panel__title">Expenses</h4>
-              <p className="text-sm mb-3">Listed expenses £{totalExpenses.toFixed(2)}. Driver pay belongs here only when it is not already saved as driver earnings.</p>
-              <details className="mb-3">
-                <summary className="btn btn-secondary btn-sm">Add expense</summary>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3" style={{ marginTop: '0.75rem' }}>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
                 <select
-                  aria-label="Expense type"
                   value={newExpense.type}
                   onChange={(e) => setNewExpense({ ...newExpense, type: e.target.value as any })}
-                  className="form-input"
+                  className="p-2 border rounded"
                 >
                   {expenseTypes.map(type => (
                     <option key={type.value} value={type.value}>{type.label}</option>
@@ -1911,29 +2393,26 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  aria-label="Expense amount"
                   placeholder="Amount"
                   value={newExpense.amount}
                   onChange={(e) => setNewExpense({ ...newExpense, amount: e.target.value })}
-                  className="form-input"
+                  className="p-2 border rounded"
                 />
                 <input
                   type="text"
-                  aria-label="Expense description"
                   placeholder="Description"
                   value={newExpense.description}
                   onChange={(e) => setNewExpense({ ...newExpense, description: e.target.value })}
-                  className="form-input"
+                  className="p-2 border rounded"
                 />
                 <button
                   type="button"
                   onClick={addExpense}
-                  className="btn btn-primary btn-sm"
+                  className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 flex items-center justify-center"
                 >
                   <Plus className="h-4 w-4 mr-1" /> Add
                 </button>
               </div>
-              </details>
               {formData.expenses && formData.expenses.length > 0 && (
                 <div className="space-y-2">
                   {formData.expenses.map((exp: TripExpense) => (
@@ -1990,10 +2469,15 @@ const BookingModal: React.FC<BookingModalProps> = ({
               type="submit"
               className="btn btn-primary"
             >
-              {editingBooking ? 'Save booking' : 'Save booking'}
+              {saveButtonLabel}
             </button>
           </div>
         </form>
+        {showCreateChooser ? (
+          <div className="modal-footer">
+            <button type="button" onClick={requestClose} className="btn btn-secondary">Cancel</button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
