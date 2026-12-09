@@ -11,6 +11,10 @@ import { generateBookingConfirmationPDF } from './utils/pdfGenerator';
 import { isPendingIncomingRequest } from './utils/bookingMapper';
 import { countUpcomingWithinMs } from './utils/bookingSchedule';
 import { buildCustomerSuggestionsFromBookings } from './utils/customerSuggestions';
+import { buildBillingAccountSuggestions } from './utils/billingAccounts';
+import type { AccountInvoiceDraftHandoff } from './utils/accountBilling';
+import { loadGeneralInvoiceVault } from './utils/generalInvoiceStorage';
+import type { SavedInvoiceClient } from './utils/generalInvoiceTypes';
 import { isAdminEmail } from './utils/staffAccess';
 import Login from './components/Login';
 import Header from './components/Header';
@@ -21,6 +25,7 @@ import Vehicles from './components/Vehicles';
 import Bookings from './components/Bookings';
 import LinkBookings from './components/LinkBookings';
 import Customers from './components/Customers';
+import AccountTrips from './components/AccountTrips';
 import SchoolInvoices from './components/SchoolInvoices';
 import GeneralInvoices from './components/GeneralInvoices';
 import Finance from './components/Finance';
@@ -42,6 +47,7 @@ const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Dashboard',
   bookings: 'Bookings',
   customers: 'Customers',
+  'account-trips': 'Account jobs',
   drivers: 'Drivers',
   vehicles: 'Vehicles',
   finance: 'Finance',
@@ -124,6 +130,26 @@ const App: React.FC = () => {
     [bookingsHook.bookings]
   );
 
+  const [invoiceClients, setInvoiceClients] = useState<SavedInvoiceClient[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    loadGeneralInvoiceVault()
+      .then((vault) => {
+        if (!cancelled) setInvoiceClients(vault.clients || []);
+      })
+      .catch(() => {
+        if (!cancelled) setInvoiceClients([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const billingAccountSuggestions = useMemo(
+    () => buildBillingAccountSuggestions(bookingsHook.bookings, invoiceClients),
+    [bookingsHook.bookings, invoiceClients]
+  );
+
   const upcomingSoonCount = useMemo(
     () => countUpcomingWithinMs(bookingsHook.bookings, headerNow, UPCOMING_SOON_MS),
     [bookingsHook.bookings, headerNow]
@@ -136,6 +162,7 @@ const App: React.FC = () => {
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [bookingModalInitialDraft, setBookingModalInitialDraft] = useState<Partial<ExtendedBooking> | null>(null);
+  const [invoiceDraftFromBilling, setInvoiceDraftFromBilling] = useState<AccountInvoiceDraftHandoff | null>(null);
   const [bookingView, setBookingView] = useState<'today' | 'tomorrow' | 'week' | 'month' | 'unassigned' | 'awaiting_confirmation' | null>(null);
 
   const handleLogout = async () => {
@@ -497,11 +524,31 @@ const App: React.FC = () => {
             }}
           />
         );
+      case 'account-trips':
+        return (
+          <AccountTrips
+            bookings={bookingsHook.bookings}
+            onUpdateBooking={bookingsHook.updateBooking}
+            onOpenBooking={(booking) => {
+              handleEditBooking(booking);
+            }}
+            onCreateInvoiceDraft={(draft) => {
+              setInvoiceDraftFromBilling(draft);
+              setActiveTab('invoices');
+            }}
+          />
+        );
       case 'finance':
         if (!isAdminEmail(user.email)) return <div>Office admin access is required.</div>;
         return <Finance bookings={bookingsHook.bookings} drivers={driversHook.drivers} email={user.email} />;
       case 'invoices':
-        return <GeneralInvoices bookings={bookingsHook.bookings} />;
+        return (
+          <GeneralInvoices
+            bookings={bookingsHook.bookings}
+            invoiceDraft={invoiceDraftFromBilling}
+            onDraftConsumed={() => setInvoiceDraftFromBilling(null)}
+          />
+        );
       case 'school-invoices':
         return <SchoolInvoices />;
       case 'spires-share':
@@ -568,6 +615,8 @@ const App: React.FC = () => {
           locationSuggestions={bookingLocationSuggestions}
           bookings={bookingsHook.bookings}
           customerSuggestions={customerSuggestions}
+          billingAccountSuggestions={billingAccountSuggestions}
+          savedInvoiceClients={invoiceClients}
           initialDraft={bookingModalInitialDraft}
         />
       )}

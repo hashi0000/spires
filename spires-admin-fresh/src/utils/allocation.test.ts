@@ -43,6 +43,8 @@ describe("driver vehicle suggestion", () => {
     expect(result.notice).toMatch(/8-seater/);
     expect(vehicleSuitability(standard, "8_seater", 6).block).toBe(true);
     expect(vehicleSuitability(eight, "8_seater", 6).block).toBe(false);
+    expect(vehicleSuitability(standard, "standard", 2, true).block).toBe(true);
+    expect(vehicleSuitability({ id: "rav", make: "Toyota", model: "RAV4 Hybrid", seats: 5 }, "standard", 2, true).block).toBe(false);
   });
 
   it("asks which vehicle when the driver has two", () => {

@@ -89,7 +89,8 @@ export function BookingRowMenu({
       return;
     }
     const chosen = vehicles.find((vehicle) => vehicle.id === nextVehicle);
-    const fit = vehicleSuitability(chosen, booking.vehicleType, (booking as { passengers?: number }).passengers);
+    const rav4Required = Boolean((booking as { rav4Upgrade?: { status?: string } }).rav4Upgrade?.status === "confirmed");
+    const fit = vehicleSuitability(chosen, booking.vehicleType, (booking as { passengers?: number }).passengers, rav4Required);
     if (fit.block) {
       setMessage(fit.warning);
       return;

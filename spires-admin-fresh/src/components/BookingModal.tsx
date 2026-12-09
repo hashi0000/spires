@@ -46,6 +46,8 @@ import {
   normaliseCustomerEmail,
   type CustomerProfile,
 } from '../utils/customerSuggestions';
+import type { BillingAccountSuggestion } from '../utils/billingAccounts';
+import type { SavedInvoiceClient } from '../utils/generalInvoiceTypes';
 import QuoteEditor from './QuoteEditor';
 import JourneyStopsEditor from './JourneyStopsEditor';
 import { hasExtraStops, keepStoredItinerary, normaliseStops, OPEN_RETURN_NOTICE, validateStops } from '../utils/journeyStops';
@@ -63,6 +65,10 @@ interface BookingModalProps {
   bookings?: Booking[];
   /** Past customers from bookings — name autocomplete + phone/address fill */
   customerSuggestions?: CustomerProfile[];
+  /** Companies already invoiced or used as billing accounts */
+  billingAccountSuggestions?: BillingAccountSuggestion[];
+  /** Saved invoice clients — explicit bill-to picker for account jobs */
+  savedInvoiceClients?: SavedInvoiceClient[];
   /** Pre-fill a new booking (e.g. return trip); ignored when editing */
   initialDraft?: Partial<ExtendedBooking> | null;
 }
@@ -140,6 +146,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
   locationSuggestions = [],
   bookings = [],
   customerSuggestions = [],
+  billingAccountSuggestions = [],
+  savedInvoiceClients = [],
   initialDraft = null
 }) => {
   const applyKnownCustomer = (rawName: string) => {
@@ -155,6 +163,27 @@ const BookingModal: React.FC<BookingModalProps> = ({
       email: match.email || prev.email || '',
       hirerEmail: match.email || prev.hirerEmail || '',
       uid: match.uid || prev.uid || '',
+    }));
+  };
+  const applySavedInvoiceClient = (clientId: string) => {
+    const client = savedInvoiceClients.find((row) => row.id === clientId);
+    if (!client) {
+      setFormData((prev) => ({
+        ...prev,
+        billingAccountId: '',
+      }));
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      billingAccountId: client.id,
+      billingAccountName: client.name,
+      jobKind: 'account',
+      paymentMethod: 'account',
+      hirerPhone: prev.hirerPhone || client.phone || '',
+      hirerAddress: prev.hirerAddress || client.address || '',
+      email: prev.email || client.email || '',
+      hirerEmail: prev.hirerEmail || client.email || '',
     }));
   };
   const [formError, setFormError] = useState('');
@@ -201,6 +230,10 @@ const BookingModal: React.FC<BookingModalProps> = ({
     returnFlightNumber: '',
     dueOnOutbound: '',
     dueOnReturn: '',
+    jobKind: undefined,
+    billingAccountId: '',
+    billingAccountName: '',
+    passengerName: '',
     stops: normaliseStops(undefined, '', ''),
     returnStops: normaliseStops(undefined, '', ''),
     openReturn: false,
@@ -290,6 +323,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
             : '',
         email: (editingBooking as any).email || (editingBooking as any).hirerEmail || '',
         hirerEmail: (editingBooking as any).hirerEmail || (editingBooking as any).email || '',
+        jobKind: (editingBooking as { jobKind?: ExtendedBooking['jobKind'] }).jobKind,
+        billingAccountId: (editingBooking as { billingAccountId?: string }).billingAccountId || '',
+        billingAccountName: (editingBooking as { billingAccountName?: string }).billingAccountName || '',
+        passengerName: (editingBooking as { passengerName?: string }).passengerName || '',
+        invoiceStatus: (editingBooking as { invoiceStatus?: ExtendedBooking['invoiceStatus'] }).invoiceStatus,
+        invoiceReference: (editingBooking as { invoiceReference?: string }).invoiceReference || '',
       };
       setFormError('');
       setFormData(mappedBooking);
@@ -331,6 +370,10 @@ const BookingModal: React.FC<BookingModalProps> = ({
         returnFlightNumber: '',
         dueOnOutbound: '',
         dueOnReturn: '',
+        jobKind: undefined,
+        billingAccountId: '',
+        billingAccountName: '',
+        passengerName: '',
         stops: normaliseStops(undefined, '', ''),
         returnStops: normaliseStops(undefined, '', ''),
         openReturn: false,
@@ -372,6 +415,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
           returnDestination: (d as any).returnDestination || '',
           returnAirportCollection: (d as any).returnAirportCollection === true,
           returnFlightNumber: (d as any).returnFlightNumber || '',
+          jobKind: (d as any).jobKind,
+          billingAccountId: (d as any).billingAccountId || '',
+          billingAccountName: (d as any).billingAccountName || '',
+          passengerName: (d as any).passengerName || '',
+          invoiceStatus: (d as any).invoiceStatus,
+          invoiceReference: (d as any).invoiceReference || '',
           stops: normaliseStops((d as any).stops, d.pickupLocation || '', d.destination || ''),
           returnStops: normaliseStops((d as any).returnStops, (d as any).returnPickupLocation || '', (d as any).returnDestination || ''),
           openReturn: (d as any).openReturn === true,
@@ -513,6 +562,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
       failValidation(classError, 'booking-section-journey');
       return;
     }
+    const effectiveJobKind: ExtendedBooking['jobKind'] =
+      formData.jobKind
+      || (formData.paymentMethod === 'account' ? 'account' : undefined);
+    const isAccountJob = effectiveJobKind === 'account' || formData.paymentMethod === 'account';
+    if (isAccountJob && !String(formData.billingAccountId || '').trim()) {
+      failValidation('Choose a saved invoice client for this account job.', 'booking-section-customer');
+      return;
+    }
     setFormError('');
 
     const picked = matchCustomerSuggestion(String(formData.hirerName || ''), customerSuggestions);
@@ -541,17 +598,24 @@ const BookingModal: React.FC<BookingModalProps> = ({
         typeof formData.actualFare === 'string'
           ? (formData.actualFare.trim() ? parseFloat(formData.actualFare) : undefined)
           : formData.actualFare,
-      depositRequired: formData.depositRequired === true,
+      depositRequired: isAccountJob ? false : formData.depositRequired === true,
       depositAmount:
-        formData.depositRequired === true && formData.depositAmount !== undefined && formData.depositAmount !== ''
+        !isAccountJob && formData.depositRequired === true && formData.depositAmount !== undefined && formData.depositAmount !== ''
           ? (typeof formData.depositAmount === 'string'
               ? parseFloat(formData.depositAmount)
               : formData.depositAmount)
           : undefined,
       depositStatus:
-        formData.depositRequired === true
+        !isAccountJob && formData.depositRequired === true
           ? (formData.depositStatus === 'paid' ? 'paid' : 'pending')
           : 'not_required',
+      jobKind: effectiveJobKind || '',
+      billingAccountId: String(formData.billingAccountId || '').trim(),
+      billingAccountName: String(formData.billingAccountName || '').trim(),
+      passengerName: String(formData.passengerName || '').trim(),
+      invoiceStatus: formData.invoiceStatus || (isAccountJob ? 'unbilled' : undefined),
+      invoiceReference: String(formData.invoiceReference || '').trim(),
+      paymentMethod: isAccountJob ? 'account' : formData.paymentMethod,
       dateTime: dateTimeIso,
       pickupTime: pickupIso,
       allocatedTime:
@@ -596,6 +660,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
       dueOnReturn: isReturn && dueOnReturn != null ? dueOnReturn : '',
       hirerName,
     };
+    if (!effectiveJobKind) delete bookingData.jobKind;
+    if (!bookingData.billingAccountName) delete bookingData.billingAccountName;
+    if (!bookingData.billingAccountId) delete bookingData.billingAccountId;
+    if (!bookingData.passengerName) delete bookingData.passengerName;
+    if (!bookingData.invoiceStatus) delete bookingData.invoiceStatus;
+    if (!bookingData.invoiceReference) delete bookingData.invoiceReference;
     if (link.email) {
       bookingData.email = link.email;
       bookingData.hirerEmail = link.email;
@@ -1018,8 +1088,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
   });
   const selectedVehicle = availableVehicles.find((vehicle) => vehicle.id === formData.vehicleId);
   const selectedReturnVehicle = availableVehicles.find((vehicle) => vehicle.id === formData.returnVehicleId);
-  const outboundFit = vehicleSuitability(selectedVehicle, formData.vehicleType, formData.passengers);
-  const returnFit = vehicleSuitability(selectedReturnVehicle, formData.vehicleType, formData.passengers);
+  const rav4Required = Boolean((formData as { rav4Upgrade?: { status?: string } }).rav4Upgrade?.status === "confirmed" || (editingBooking as { rav4Upgrade?: { status?: string } } | null)?.rav4Upgrade?.status === "confirmed");
+  const outboundFit = vehicleSuitability(selectedVehicle, formData.vehicleType, formData.passengers, rav4Required);
+  const returnFit = vehicleSuitability(selectedReturnVehicle, formData.vehicleType, formData.passengers, rav4Required);
   const outboundOverlap = allocationConflict(formData as Booking, "booking", formData.driverId || "", formData.vehicleId || "", bookings);
   const returnOverlap = allocationConflict(formData as Booking, "return", formData.returnDriverId || "", formData.returnVehicleId || "", bookings);
   const assignDriver = (driverId: string, leg: "outbound" | "return") => {
@@ -1043,6 +1114,15 @@ const BookingModal: React.FC<BookingModalProps> = ({
       .filter(([, value]) => getExpiryStatus(value) === 'expired')
       .map(([label]) => `Stored ${label} date needs review. This is the date on file.`)
     : [];
+
+  const isAccountMode =
+    formData.jobKind === 'account'
+    || formData.paymentMethod === 'account';
+  const linkedInvoiceClient =
+    savedInvoiceClients.find((row) => row.id === String(formData.billingAccountId || '').trim()) || null;
+  const legacyBillingName = String(formData.billingAccountName || '').trim();
+  const unmatchedLegacyName =
+    legacyBillingName && !linkedInvoiceClient ? legacyBillingName : '';
 
   return (
     <div
@@ -1096,10 +1176,79 @@ const BookingModal: React.FC<BookingModalProps> = ({
             )}
 
             <section id="booking-section-customer" className="booking-panel" aria-label="Customer">
-            <h4 className="booking-panel__title">Customer</h4>
+            <h4 className="booking-panel__title">{isAccountMode ? 'Account and passenger' : 'Customer'}</h4>
+            {isAccountMode ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Account customer *</label>
+                  <select
+                    value={formData.billingAccountId || ''}
+                    onChange={(e) => applySavedInvoiceClient(e.target.value)}
+                    required
+                    className="form-input"
+                  >
+                    <option value="">Choose saved invoice client</option>
+                    {savedInvoiceClients.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.name}
+                        {client.invoicePrefix ? ` · ${client.invoicePrefix}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {unmatchedLegacyName ? (
+                    <p className="text-xs text-amber-800 mt-1">
+                      Legacy account name on this booking: {unmatchedLegacyName}. Choose the matching saved client explicitly. Names are never merged automatically.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Saved clients come from Invoices. The account ID groups bookings and invoices. Passenger stays separate.
+                    </p>
+                  )}
+                  {editingBooking && (formData.invoiceStatus === 'invoiced' || formData.invoiceStatus === 'partial' || formData.invoiceReference) ? (
+                    <p className="text-xs text-gray-700 mt-1">
+                      Invoice state: {formData.invoiceStatus || 'unbilled'}
+                      {formData.invoiceReference ? ` · ${formData.invoiceReference}` : ''}
+                      . Payment status stays separate ({formData.paymentStatus || 'pending'}).
+                    </p>
+                  ) : null}
+                  {savedInvoiceClients.length === 0 ? (
+                    <p className="text-xs text-amber-800 mt-1">No saved invoice clients yet. Add EDUGUARD, DCRB or others under Invoices first.</p>
+                  ) : null}
+                  {billingAccountSuggestions.some((row) => row.source === 'booking') ? (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Older account names still appear on past jobs until you link each one to a saved client from Account jobs.
+                    </p>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="text-xs underline mt-2"
+                    style={{ color: '#002147' }}
+                    onClick={() => setFormData((prev) => ({
+                      ...prev,
+                      jobKind: undefined,
+                      paymentMethod: 'undecided',
+                      billingAccountId: '',
+                      invoiceStatus: undefined,
+                    }))}
+                  >
+                    Use retail payment instead
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Passenger name</label>
+                  <input
+                    type="text"
+                    value={formData.passengerName || ''}
+                    onChange={(e) => setFormData({ ...formData, passengerName: e.target.value })}
+                    className="form-input"
+                    placeholder="Traveller if different from the account"
+                  />
+                </div>
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{isAccountMode ? 'Day-of-travel contact *' : 'Customer Name *'}</label>
                 <input
                   type="text"
                   value={formData.hirerName}
@@ -1107,16 +1256,19 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   onBlur={(e) => applyKnownCustomer(e.target.value)}
                   list={customerSuggestions.length > 0 ? 'booking-past-customers' : undefined}
                   autoComplete="off"
-                  placeholder="Type or choose a past customer"
+                  placeholder={isAccountMode ? 'Name for the driver on the day' : 'Type or choose a past customer'}
                   required
                   className="form-input"
                 />
-                {customerSuggestions.length > 0 && (
+                {customerSuggestions.length > 0 && !isAccountMode && (
                   <p className="text-xs text-gray-500 mt-1">Choose the customer row that shows their email. That fills the phone, address and email, and puts the job on their account when they have one.</p>
                 )}
+                {isAccountMode ? (
+                  <p className="text-xs text-gray-500 mt-1">Stored on the booking for the driver. Separate from the billed account customer.</p>
+                ) : null}
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{isAccountMode ? 'Day-of-travel phone *' : 'Phone Number *'}</label>
                 <input
                   type="tel"
                   value={formData.hirerPhone}
@@ -1129,7 +1281,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Customer email</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">{isAccountMode ? 'Day-of-travel email' : 'Customer email'}</label>
               <input
                 id="booking-customer-email"
                 type="email"
@@ -1141,13 +1293,15 @@ const BookingModal: React.FC<BookingModalProps> = ({
               />
               {(editingBooking as { guestRequest?: boolean } | null)?.guestRequest && !editingBooking?.uid ? (
                 <p className="text-xs text-gray-500 mt-1">This is a guest website request. Saving it does not add it to a customer account. The customer can claim this request after creating an account with this email. You can quote and confirm it without an account. Leave the email blank if they only gave a phone number.</p>
+              ) : isAccountMode ? (
+                <p className="text-xs text-gray-500 mt-1">Optional contact for the day of travel. Billing stays on the saved account customer.</p>
               ) : (
                 <p className="text-xs text-gray-500 mt-1">The job is added to this email. If it matches an existing account, they will see it when they sign in. A confirmation is emailed here when the job is confirmed.</p>
               )}
             </div>
 
             <div className="mb-0">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Customer address</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">{isAccountMode ? 'Day-of-travel address' : 'Customer address'}</label>
               <textarea
                 value={formData.hirerAddress || ''}
                 onChange={(e) => setFormData({ ...formData, hirerAddress: e.target.value })}
@@ -1645,7 +1799,34 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   />
                 )}
               </details>
-              {editingBooking?.id ? (
+              {isAccountMode ? (
+                <>
+                  <p className="text-sm text-gray-800 mb-3">Account job. Fare is optional here. Quotes, deposits and payment requests are not used for account billing — use the account’s invoice arrangement instead.</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Agreed fare (£), optional</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={formData.actualFare || ''}
+                        onChange={(e) => setFormData({ ...formData, actualFare: e.target.value })}
+                        className="form-input"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Billing arrangement</label>
+                      <input
+                        className="form-input"
+                        value={linkedInvoiceClient
+                          ? `Account · ${linkedInvoiceClient.name}${linkedInvoiceClient.invoicePrefix ? ` · ${linkedInvoiceClient.invoicePrefix}` : ''}`
+                          : 'Account · choose a saved invoice client above'}
+                        disabled
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Retail card/cash/bank options are hidden for account jobs. Bill from Account jobs / Invoices.</p>
+                    </div>
+                  </div>
+                </>
+              ) : editingBooking?.id ? (
                 <QuoteEditor
                   bookingId={editingBooking.id}
                   form={{
@@ -1711,7 +1892,16 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   <label className="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
                   <select
                     value={formData.paymentMethod || 'cash'}
-                    onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value as any })}
+                    onChange={(e) => {
+                      const method = e.target.value as ExtendedBooking['paymentMethod'];
+                      setFormData({
+                        ...formData,
+                        paymentMethod: method,
+                        ...(method === 'account'
+                          ? { jobKind: 'account' as const, invoiceStatus: formData.invoiceStatus || 'unbilled' }
+                          : {}),
+                      });
+                    }}
                     className="form-input"
                   >
                     {paymentMethods.map(method => (

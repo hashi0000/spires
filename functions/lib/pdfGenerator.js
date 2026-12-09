@@ -14,6 +14,7 @@ const bankDetails_1 = require("./bankDetails");
 const airportWaitingPolicy_1 = require("./airportWaitingPolicy");
 const vehicleTypes_1 = require("./vehicleTypes");
 const bookingTerms_1 = require("./terms/bookingTerms");
+const rav4Upgrade_1 = require("./rav4Upgrade");
 const documentTitleMap = {
     confirmation: "Booking Confirmation",
     booking_confirmation: "Booking Confirmation",
@@ -414,6 +415,10 @@ async function generateBookingPDF(booking, type = "booking_confirmation") {
                 });
                 cy = doc.y + 6;
             }
+            const rav4Line = (0, rav4Upgrade_1.rav4UpgradeCustomerLine)(booking.rav4Upgrade);
+            if (rav4Line) {
+                cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "RAV4 upgrade", rav4Line);
+            }
         }
         if (booking.passengers) {
             cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Passengers", String(booking.passengers));
@@ -600,6 +605,18 @@ async function generateBookingPDF(booking, type = "booking_confirmation") {
                 .font("InterBold")
                 .fontSize(10)
                 .text("Terms", leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
+            cy += 14;
+            const pickupWhen = String(booking.pickupTime || booking.dateTime || "").trim();
+            if (pickupWhen) {
+                cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Agreed pickup time", pickupWhen);
+            }
+            const version = typeof booking.termsVersion === "string" && booking.termsVersion ? booking.termsVersion : bookingTerms_1.CURRENT_BOOKING_TERMS.version;
+            const termsUrl = (0, bookingTerms_1.termsUrlForVersion)(version) || bookingTerms_1.CURRENT_BOOKING_TERMS.url;
+            doc
+                .fillColor(SLATE)
+                .font("InterRegular")
+                .fontSize(8)
+                .text(`Terms: ${termsUrl}`, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
             cy += 14;
             const termsHeight = doc.heightOfString(termsLine, { width: contentW - BOX_PAD * 2 });
             doc

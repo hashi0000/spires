@@ -22,6 +22,7 @@ function body(overrides = {}) {
         passengers: "2",
         luggage: "1",
         bookingType: "one_way",
+        paymentMethod: "cash",
         termsAccepted: true,
         termsVersion: bookingTerms_1.CURRENT_BOOKING_TERMS.version,
         submissionId: "submission-00000001",

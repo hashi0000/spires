@@ -118,6 +118,21 @@ export interface Booking {
   allocatedTime?: string;
   actualFare?: number;
   paymentMethod?: 'cash' | 'card' | 'bank transfer' | 'account' | 'tbc' | 'undecided';
+  /** enquiry | agreed | account — account jobs bill to a saved invoice client. */
+  jobKind?: 'enquiry' | 'agreed' | 'account';
+  /** Saved invoice client id used to group bookings and invoices. */
+  billingAccountId?: string;
+  /** Display name for the billing account (may lag a rename of the saved client). */
+  billingAccountName?: string;
+  /** Traveller name when different from the billing account. */
+  passengerName?: string;
+  invoiceStatus?: 'unbilled' | 'invoiced' | 'partial';
+  invoiceReference?: string;
+  /** Vault invoice document id when issued through Invoices. */
+  invoiceId?: string;
+  /** Billable unit keys already linked to an issued invoice (booking id or bookingId:leg). */
+  invoicedBillingKeys?: string[];
+  invoiceLinks?: Array<{ key: string; invoiceId: string; invoiceNumber: string }>;
   amountReceivedPence?: number;
   amountRequestedPence?: number;
   outstandingPence?: number;

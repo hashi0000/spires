@@ -18,15 +18,27 @@ export function isEightSeaterBooking(vehicleType?: string | null): boolean {
   return vehicleType === "8_seater" || vehicleType === "8-seater";
 }
 
+export function isRav4FleetVehicle(vehicle: FleetVehicle | undefined): boolean {
+  const text = [vehicle?.make, vehicle?.model].filter(Boolean).join(" ").toLowerCase();
+  return /\brav4\b/.test(text);
+}
+
 export function vehicleSuitability(
   vehicle: FleetVehicle | undefined,
   vehicleType?: string | null,
-  passengers?: number | null
+  passengers?: number | null,
+  rav4Required?: boolean
 ): { warning: string; block: boolean } {
   if (!vehicle) return { warning: "", block: false };
   const seats = Number(vehicle.seats);
   const knownSeats = Number.isFinite(seats) && seats > 0;
   const pax = Number(passengers || 0);
+  if (rav4Required && !isRav4FleetVehicle(vehicle)) {
+    return {
+      warning: "This booking has a confirmed RAV4 upgrade. Choose a Toyota RAV4, or record a substitution refund if another suitable vehicle must be used.",
+      block: true,
+    };
+  }
   if (isEightSeaterBooking(vehicleType) && knownSeats && seats < 8) {
     return {
       warning: "This vehicle is not an 8-seater. The booking stays an 8-seater until a suitable vehicle is chosen.",

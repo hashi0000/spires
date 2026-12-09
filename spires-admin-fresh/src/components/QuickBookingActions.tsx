@@ -36,7 +36,8 @@ export function QuickBookingActions({
   }, [booking.id, storedDriver, storedVehicle]);
 
   const chosen = vehicles.find((vehicle) => vehicle.id === vehicleId);
-  const fit = vehicleSuitability(chosen, booking.vehicleType, (booking as { passengers?: number }).passengers);
+  const rav4Required = Boolean((booking as { rav4Upgrade?: { status?: string } }).rav4Upgrade?.status === "confirmed");
+  const fit = vehicleSuitability(chosen, booking.vehicleType, (booking as { passengers?: number }).passengers, rav4Required);
   const overlap = allocationConflict(booking, leg, driverId, vehicleId, bookings);
   const driverLabel = leg === "return" ? `Return driver for ${booking.bookingNumber}` : `Driver for ${booking.bookingNumber}`;
   const vehicleLabel = leg === "return" ? `Return vehicle for ${booking.bookingNumber}` : `Vehicle for ${booking.bookingNumber}`;

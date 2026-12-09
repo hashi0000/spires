@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.driverHubTimingField = driverHubTimingField;
 exports.assignedLegs = assignedLegs;
 exports.hasReturnLeg = hasReturnLeg;
 exports.driverPaymentSummary = driverPaymentSummary;
@@ -8,6 +9,18 @@ exports.tripCharge = tripCharge;
 const paymentAmount_1 = require("./paymentAmount");
 const timedHire_1 = require("./timedHire");
 const airportWaitingPolicy_1 = require("./airportWaitingPolicy");
+const staffEarnings_1 = require("./staffEarnings");
+const HUB_TIMING_SUFFIX = {
+    driver_ready: "DriverReadyAt",
+    passenger_ready: "PassengerReadyAt",
+    onboard: "PassengerOnboardAt",
+    departed: "DepartedAt",
+};
+/** Field written by Driver Hub for a collection mark. Empty when the action is not a timing mark. */
+function driverHubTimingField(action, leg) {
+    const suffix = HUB_TIMING_SUFFIX[action];
+    return suffix ? leg + suffix : "";
+}
 function assignedLegs(booking, driverId) {
     return [booking.driverId === driverId ? "outbound" : "", booking.returnDriverId === driverId ? "return" : ""].filter(Boolean);
 }
@@ -151,6 +164,16 @@ function driverBooking(booking, driverId, bookingId) {
         output[leg + "AmountToCollectPence"] = summary.amountToCollectPence;
         output[leg + "CollectUnknown"] = summary.kind === "office";
     }
+    const ownRows = (Array.isArray(booking.staffEarnings) ? booking.staffEarnings : [])
+        .filter((row) => row && row.staffId === driverId);
+    const own = ownRows.length ? (0, staffEarnings_1.jobPosition)({ farePence: output.finalFarePence, staff: ownRows }) : null;
+    output.ownEarnings = {
+        pending: !own || own.pending,
+        earningsPence: own && !own.pending ? own.staffEarningsPence : null,
+        collectedPence: own ? own.lines.reduce((sum, row) => sum + Math.round(row.collectedPence || 0), 0) : 0,
+        owedToStaffPence: own && !own.pending ? own.outstandingStaffPence : null,
+        owedToCompanyPence: own && !own.pending ? own.owedBackPence : null,
+    };
     return output;
 }
 function tripCharge(booking, leg) {

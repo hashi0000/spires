@@ -30,6 +30,7 @@ import {
   recordStaffTermsAcceptance,
   createTermsAcceptanceLink,
   acceptTermsPublic,
+  setRav4UpgradeStatus,
 } from "./terms/callables";
 import { submitBusinessAccountEnquiry } from "./businessAccounts/callables";
 import { claimGuestBooking, guestClaimPreview } from "./bookings/guestHandlers";
@@ -149,6 +150,7 @@ export {
   recordStaffTermsAcceptance,
   createTermsAcceptanceLink,
   acceptTermsPublic,
+  setRav4UpgradeStatus,
 };
 export { submitBusinessAccountEnquiry };
 export { claimGuestBooking, guestClaimPreview };

@@ -204,7 +204,7 @@ Public HTML terms (versioned): `spires-website/terms/`. Live pointer: `spires-we
 | Field | Value |
 | --- | --- |
 | **Status** | Approved as published practice |
-| **Decision** | Standard Car up to **4** passengers (Toyota RAV4/Corolla or similar). 8 Seater up to **8** (Mercedes Vito or similar). Executive: Mercedes E Class or equivalent (partner may provide); suitability confirmed before acceptance. Models may vary; luggage space depends on passenger numbers and bag sizes — customers must say if luggage is large or extra. |
+| **Decision** | Standard Car up to **4** passengers (Hyundai Ioniq or similar; optional Toyota RAV4 Hybrid upgrade £10 one way / £15 return). 8 Seater up to **8** (Mercedes Vito or similar). Executive: Mercedes E Class or equivalent (partner may provide); suitability confirmed before acceptance. Models may vary; luggage space depends on passenger numbers and bag sizes — customers must say if luggage is large or extra. |
 | **Implements** | `functions/src/vehicleTypes.ts`; rates/airport copy; guest and portal vehicle + passenger/luggage fields |
 | **Terms** | Luggage assistance as standard; no bag-count SLA for private hire |
 
@@ -256,7 +256,7 @@ Public HTML terms (versioned): `spires-website/terms/`. Live pointer: `spires-we
 
 | Field | Value |
 | --- | --- |
-| **Status** | Approved mechanism; current version `2026-11-19` |
+| **Status** | Approved mechanism; current version `2026-12-09` |
 | **Applies to** | New online accepts (website, customer portal); staff-reported accepts |
 | **Decision** | New acceptances must match `CURRENT_BOOKING_TERMS.version`. Existing agreements keep their `termsVersion`. Confirmations include acceptance summary + terms URL for that version. |
 | **Implements** | `bookingTerms.ts`; guest form hidden `termsVersion`; portal `BookingForm`; admin staff acceptance; PDF/email confirmation paragraph |
@@ -296,6 +296,7 @@ Do **not** silently pick a side except where Hashim has already confirmed (P3 = 
 | Pre-dated / `previous-public`, `2026-10-25` | Flight waiting **50** minutes; overage **£10 per 30 minutes** | Keep those agreements |
 | **2026-11-15** | Flight waiting **60** minutes; fixed **15**; overage **£5 per started 15**; Cotswolds prices and **£10 / 20** overtime published | Keep `waitingPolicyVersion` / terms `2026-11-15` and Cotswolds snapshots |
 | **2026-11-19** | Flight-monitored allowance set to **50** minutes from actual landing (Hashim confirmed). Fixed-time **15** and overage **£5 / 15** remain as published on this stamp unless later approved otherwise. Terms version bumped to `2026-11-19`. | `2026-11-15` and earlier stamps unchanged |
+| **2026-12-09** | Pickup-time change rules, driver-arrival wait (5 minutes, no charge), optional Standard Car RAV4 upgrade (£10 one way / £15 return), Standard Car customer copy to Hyundai Ioniq or similar, airport collection details behind an explicit pickup checkbox, required customer payment-method choice. Waiting numbers unchanged (`service-policy.json` still `2026-11-19`). | Existing bookings keep prior `termsVersion`, fares, vehicles and payment methods |
 
 Add a row here whenever an approved policy change ships.
 

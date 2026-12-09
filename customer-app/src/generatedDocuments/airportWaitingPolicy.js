@@ -254,7 +254,9 @@ export function additionalChargesPence(booking) {
 export function airportWaitingTextForBooking(booking) {
     if (booking?.acceptedServiceTerms)
         booking = { ...booking, ...booking.acceptedServiceTerms, acceptedServiceTerms: undefined };
-    if (publishedWaiting(booking?.waitingPolicyVersion) && booking.returnAirportCollection) {
+    if (!booking)
+        return airportWaitingDisclaimerBody(AIRPORT_WAITING_POLICY);
+    if (publishedWaiting(booking.waitingPolicyVersion) && booking.returnAirportCollection) {
         const returning = airportWaitingTextForBooking({ waitingPolicyVersion: booking.waitingPolicyVersion,
             collectionArrangement: booking.returnCollectionArrangement, collectionLocationKind: booking.returnCollectionLocationKind });
         if (!booking.airportCollection)

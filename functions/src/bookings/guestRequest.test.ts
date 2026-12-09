@@ -27,6 +27,7 @@ function body(overrides: Record<string, unknown> = {}): Record<string, unknown> 
     passengers: "2",
     luggage: "1",
     bookingType: "one_way",
+    paymentMethod: "cash",
     termsAccepted: true,
     termsVersion: CURRENT_BOOKING_TERMS.version,
     submissionId: "submission-00000001",

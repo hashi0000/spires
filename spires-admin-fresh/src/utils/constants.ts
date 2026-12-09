@@ -5,6 +5,7 @@ export const navigation = [
   { id: 'dashboard', name: 'Dashboard', icon: Calendar, quiet: false, adminOnly: false },
   { id: 'bookings', name: 'Bookings', icon: FileText, quiet: false, adminOnly: false },
   { id: 'customers', name: 'Customers', icon: UserCircle, quiet: false, adminOnly: false },
+  { id: 'account-trips', name: 'Account jobs', icon: DollarSign, quiet: false, adminOnly: false },
   { id: 'drivers', name: 'Drivers', icon: Users, quiet: false, adminOnly: false },
   { id: 'vehicles', name: 'Vehicles', icon: Car, quiet: false, adminOnly: false },
   { id: 'advertising', name: 'Advertising results', icon: TrendingUp, quiet: true, adminOnly: true },
