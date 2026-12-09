@@ -82,7 +82,7 @@
         <li class="site-nav__item">
           <details class="site-nav__details">
             <summary class="site-nav__trigger" data-nav-group="airport">
-              <span class="site-nav__label">Airport transfers</span>
+              <span class="site-nav__label">Airports</span>
               <svg class="site-nav__chevron" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </summary>
             <div class="site-nav__panel site-nav__panel--wide">
@@ -174,12 +174,13 @@
                 <ul class="site-nav__links">
                   <li><a href="/about" data-nav="about"><span class="site-nav__name">About us</span><span class="site-nav__hint">The company</span></a></li>
                   <li><a href="/reviews" data-nav="reviews"><span class="site-nav__name">Reviews</span><span class="site-nav__hint">What customers have written</span></a></li>
-                  <li><a href="/contact" data-nav="contact"><span class="site-nav__name">Contact</span><span class="site-nav__hint">Request a quote</span></a></li>
                 </ul>
               </div>
             </div>
           </details>
         </li>
+        <!-- NAV-CONTACT-TOP: keep Contact as a top-level nav item; never nest under About -->
+        <li><a href="/contact" data-nav="contact"><span class="site-nav__label">Contact</span></a></li>
       </ul>
     </nav>
     <div class="site-header__actions">
@@ -193,7 +194,7 @@
       </div>
       <a href="tel:+447776897772" class="site-header__phone">07776 897772</a>
       <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-      <a href="https://customer.spires-taxis.com" class="btn btn--outline site-header__account" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+      <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
       <button type="button" class="site-menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
         <span></span><span></span><span></span>
       </button>
@@ -222,7 +223,7 @@
     </li>
     <li>
       <details class="site-menu__group">
-        <summary>Airport transfers</summary>
+        <summary>Airports</summary>
         <ul>
           <li><a href="/oxford-to-heathrow-taxi" data-nav="heathrow">Heathrow</a></li>
           <li><a href="/oxford-to-gatwick-taxi" data-nav="gatwick">Gatwick</a></li>
@@ -270,10 +271,11 @@
         <ul>
           <li><a href="/about" data-nav="about">About us</a></li>
           <li><a href="/reviews" data-nav="reviews">Reviews</a></li>
-          <li><a href="/contact" data-nav="contact">Contact</a></li>
         </ul>
       </details>
     </li>
+    <!-- NAV-CONTACT-TOP: keep Contact as a top-level mobile item; never nest under About -->
+    <li><a href="/contact" data-nav="contact">Contact</a></li>
   </ul>
   <div class="lang-menu lang-menu--mobile" data-lang-menu>
     <p class="lang-menu__heading">Language</p>
@@ -289,7 +291,7 @@
     <a href="tel:+447776897772" class="btn btn--outline btn--block">Call us</a>
     <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" class="btn btn--whatsapp btn--block" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
     <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage booking</a>
   </div>
 </aside>
 <!-- /SITE-HEADER -->
@@ -302,10 +304,10 @@
       <h1>How to Get to Soho Farmhouse from Oxford Station</h1>
       <p class="guide-meta">Published by Spires Taxis on 30 November 2026</p>
       
-      <p>Oxford Station and Soho Farmhouse are a private transfer, not a walk to a village bus. Spires Taxis is an independent private hire operator. We are not part of Soho Farmhouse. The published local fare is a <strong>Standard Car at £55 each way</strong> and an <strong>8 Seater at £75 each way</strong>, between Oxford or Oxford Station and Soho Farmhouse. Those figures are on the <a href="/oxford-to-soho-farmhouse-taxi">Soho Farmhouse transfer page</a>. An airport journey is quoted separately.</p>
+      <p>Oxford Station and Soho Farmhouse are a private transfer, not a walk to a village bus. Spires Taxis is an independent private hire operator. We are not part of Soho Farmhouse. The published local fare is a <strong>Standard Car at £55 each way</strong> and an <strong>8 Seater at £75 each way</strong>, between Oxford City Centre, including Oxford Railway Station, and Soho Farmhouse. It does not cover the rest of Oxford. Those figures are on the <a href="/oxford-to-soho-farmhouse-taxi">Soho Farmhouse transfer page</a>. An airport journey is quoted separately.</p>
       <h2>Arranging the station pickup</h2>
       <p>Tell us the train arrival time, the station, and how many people are travelling. Oxford Station has more than one exit. Say which exit you will use, or ask us to suggest one, so the car is not waiting on the other side of the building. Allow a few minutes after the train is due before the pickup time. A late train is easier to handle when we already have your number.</p>
-      <p>The local fare is the same from Oxford Station as from an Oxford address, and the same in either direction. There is no packaged return price on this local route. If you want the car again after the stay, that is a second each way booking.</p>
+      <p>The local fare applies to Oxford City Centre, including Oxford Railway Station, in either direction. There is no packaged return price on this local route. If you want the car again after the stay, that is a second each way booking.</p>
       <h2>Choosing the vehicle</h2>
       <p>A Standard Car takes up to 4 passengers and suits a couple with normal holiday luggage. Choose the 8 Seater, up to 8 passengers, when the group is larger or the cases will not sit comfortably with everyone in a smaller car. Tell us the number of people, how many large cases and cabin bags you have, and whether anyone has a pushchair, golf bag or other bulky item. The car on the day is the class you book. The exact model can vary.</p>
       <h2>Pre book the pickup after the stay</h2>

@@ -1,4 +1,5 @@
 // GENERATED from functions/src. Edit the source, then run tools/sync-document-renderer.cjs.
+import { rav4UpgradePayablePence } from "./rav4Upgrade";
 export function agreedFarePence(booking) {
     const extras = Array.isArray(booking.additionalCharges)
         ? booking.additionalCharges.reduce((sum, row) => sum + Math.max(0, Math.round(Number(row && row.amountPence) || 0)), 0)
@@ -7,7 +8,7 @@ export function agreedFarePence(booking) {
     const base = quote && Number.isFinite(Number(quote.finalFarePence))
         ? Math.max(0, Math.round(Number(quote.finalFarePence)))
         : (Number.isFinite(Number(booking.actualFare)) ? Math.max(0, Math.round(Number(booking.actualFare) * 100)) : 0);
-    return base + extras;
+    return base + extras + rav4UpgradePayablePence(booking);
 }
 export function depositAmountPence(booking) {
     if (booking.depositRequired !== true)

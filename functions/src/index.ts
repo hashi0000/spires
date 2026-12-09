@@ -31,6 +31,7 @@ import {
   recordStaffTermsAcceptance,
   createTermsAcceptanceLink,
   acceptTermsPublic,
+  setRav4UpgradeStatus,
 } from "./terms/callables";
 import { submitBusinessAccountEnquiry } from "./businessAccounts/callables";
 import { claimGuestBooking, guestClaimPreview } from "./bookings/guestHandlers";
@@ -154,6 +155,7 @@ export {
   recordStaffTermsAcceptance,
   createTermsAcceptanceLink,
   acceptTermsPublic,
+  setRav4UpgradeStatus,
 };
 export { submitBusinessAccountEnquiry };
 export { claimGuestBooking, guestClaimPreview };
@@ -189,3 +191,5 @@ export { scheduledAdvertisingSpend, refreshAdvertisingSpend } from "./marketing/
 export { reviewWelcomeEmail } from "./offers/welcomeReview";
 export { manageDriverAccess, unlockDriverJobs } from "./driverAccess";
 export { listDriverTrips, driverTripAction, familyTripAction } from "./driverTrips";
+export { driverOwnSettlements, driverOwnEarnings } from "./driverOwnSettlements";
+export { finaliseStaffSettlement, recordSettlementPayment, reopenStaffSettlement, attachStaffInvoice } from "./staffSettlements";

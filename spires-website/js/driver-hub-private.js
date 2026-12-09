@@ -36,10 +36,22 @@
       "</section>";
   }
 
+  let statements = [], ownJobs = [];
   function render() {
     const today = londonDay(Date.now());
     const tomorrow = londonDay(Date.now() + 86400000);
     const jobs = rows.flatMap(booking => (booking.assignedLegs || []).map(leg => ({ booking, leg })));
+    if (view === "settlements") {
+      const recorded = value => value == null ? "Not recorded" : money(value);
+      document.getElementById("job-list").innerHTML = statements.length
+        ? statements.map(row => '<article class="job-card"><strong>' + esc(row.reference || row.month) + '</strong><p>' + esc(row.month) + ' · ' + esc(row.status) + '</p><p>Agreed earnings ' + recorded(row.earningsPence) + ' · Collected ' + recorded(row.cashCollectedPence) + '</p><p>Amount payable ' + recorded(row.duePence) + ' · Paid ' + money(row.paidPence) + '</p><p>' + (row.selfBilled ? "Self-billed settlement statement." : "Settlement statement. This is not a tax invoice or payslip.") + (row.invoiceUrl ? ' <a href="' + esc(row.invoiceUrl) + '" target="_blank" rel="noopener noreferrer">Invoice</a>' : "") + '</p></article>').join("")
+        : "";
+      const jobCards = ownJobs.map(row => '<article class="job-card"><strong>' + esc(row.bookingNumber) + '</strong><p>' + esc(row.date) + ' · ' + esc(row.description) + '</p><p>' + (row.pending ? "Earnings pending review" : ("Agreed earnings " + money(row.earningsPence) + " · Collected " + money(row.collectedPence) + " · Outstanding " + money(row.owedToStaffPence))) + '</p></article>').join("");
+      document.getElementById("job-list").innerHTML += jobCards;
+      document.getElementById("app-empty").hidden = statements.length + ownJobs.length > 0;
+      document.getElementById("app-empty").textContent = "No approved settlements yet.";
+      return;
+    }
     const filtered = jobs.filter(({ booking, leg }) => {
       const state = status(booking, leg);
       if (view === "completed") return state === "completed";
@@ -49,8 +61,15 @@
       const day = londonDay(at);
       return view === "today" ? day === today : view === "tomorrow" ? day === tomorrow : day >= today;
     }).sort((a, b) => new Date(legTime(a.booking, a.leg) || 0) - new Date(legTime(b.booking, b.leg) || 0));
-    document.getElementById("job-list").innerHTML = filtered.map(({ booking, leg }) => '<button type="button" class="job-card" data-driver-booking="' + esc(booking.id) + '" data-driver-leg="' + leg + '"><strong>' + esc(booking.hirerName) + '</strong><p>' + esc(date(legTime(booking, leg))) + ' · ' + leg + '</p><p>' + esc(field(booking, leg, "pickupLocation")) + ' → ' + esc(field(booking, leg, "destination")) + '</p><p>' + esc(status(booking, leg)) + '</p></button>').join("");
+    document.getElementById("job-list").innerHTML = filtered.map(({ booking, leg }) => '<article class="job-card"><button type="button" class="job-card" data-driver-booking="' + esc(booking.id) + '" data-driver-leg="' + leg + '"><strong>' + esc(booking.hirerName) + '</strong><p>' + esc(date(legTime(booking, leg))) + ' · ' + leg + '</p><p>' + esc(field(booking, leg, "pickupLocation")) + ' → ' + esc(field(booking, leg, "destination")) + '</p><p>' + esc(status(booking, leg)) + '</p></button>' + timingButtons(booking, leg, true) + '</article>').join("");
     document.querySelectorAll("[data-driver-booking]").forEach(button => button.onclick = () => detail(rows.find(row => row.id === button.dataset.driverBooking), button.dataset.driverLeg));
+    document.querySelectorAll("[data-hub-action]").forEach(button => button.onclick = (event) => {
+      event.stopPropagation();
+      const booking = rows.find(row => row.id === button.dataset.driverBooking);
+      if (!booking) return;
+      selected = { booking, leg: button.dataset.driverLeg };
+      act(button.dataset.hubAction);
+    });
     document.getElementById("app-empty").hidden = filtered.length > 0;
     document.getElementById("app-empty").textContent = "No assigned trips in this view.";
   }
@@ -129,6 +148,30 @@
     fields.hidden = !["collected", "partly_collected"].includes(outcome.value);
   }
 
+  function timingButtons(booking, leg, onCard) {
+    const id = esc(booking.id);
+    const attr = onCard
+      ? function (action) { return ' type="button" class="btn" data-hub-action="' + action + '" data-driver-booking="' + id + '" data-driver-leg="' + leg + '"'; }
+      : function (action) { return ' type="button" class="btn" data-action="' + action + '"'; };
+    return '<div class="actions">' +
+      '<button' + attr("driver_ready") + '>Driver ready</button>' +
+      '<button' + attr("passenger_ready") + '>Passenger ready</button>' +
+      '<button' + attr("onboard") + '>Passenger onboard</button>' +
+      '<button' + attr("departed") + '>Waiting ended</button>' +
+      '</div>';
+  }
+
+  function timingMarks(booking, leg) {
+    return [
+      ["DriverReadyAt", "Driver ready"],
+      ["PassengerReadyAt", "Passenger ready"],
+      ["PassengerOnboardAt", "Passenger onboard"],
+      ["DepartedAt", "Waiting ended"],
+    ].map(function (row) {
+      return "<p>" + row[1] + ": " + esc(date(booking[leg + row[0]])) + "</p>";
+    }).join("");
+  }
+
   function detail(booking, leg) {
     if (!booking) return;
     selected = { booking, leg };
@@ -143,7 +186,13 @@
       : Math.max(0, Number(booking.outstandingPence != null ? booking.outstandingPence : (Number(booking.finalFarePence || 0) - Number(booking.receivedPence || booking.amountReceivedPence || 0))));
     const legStatus = status(booking, leg);
     const outcome = booking[leg + "PaymentOutcome"];
+    const own = booking.ownEarnings || {};
+    const earningsLine = own.pending
+      ? "<p>Your earnings for this job are pending review.</p>"
+      : "<p>Agreed earnings <strong>" + money(own.earningsPence) + "</strong>. Collected <strong>" + money(own.collectedPence) + "</strong>. Outstanding <strong>" + money(own.owedToStaffPence) + "</strong>.</p>";
     pane.innerHTML = "<h2>" + esc(booking.hirerName) + "</h2><p>" + esc(booking.bookingNumber) + " · " + leg + "</p><p>" + esc(field(booking, leg, "pickupLocation")) + " → " + esc(field(booking, leg, "destination")) + "</p><p>" + esc(date(legTime(booking, leg))) + "</p>" +
+      (legStatus !== "cancelled" ? timingMarks(booking, leg) + timingButtons(booking, leg, false) : "") +
+      earningsLine +
       "<p>" + esc(field(booking, leg, "assistanceNote")) + "</p><p>Final total: <strong>" + money(booking.finalFarePence) + "</strong><br>Booking balance due: <strong>" + money(booking.outstandingPence) + "</strong></p>" +
       paymentSummaryMarkup(booking, leg) +
       (outcome ? "<p>Payment outcome recorded: <strong>" + esc(String(outcome).replace(/_/g, " ")) + "</strong></p>" : "") +
@@ -152,7 +201,6 @@
       (airport && !fixed && legStatus !== "completed" ? '<label>Landing verification source<input id="driver-landing-source" placeholder="For example Flightradar24 actual landing" maxlength="160"></label><button class="btn" data-action="landing">Has the flight landed? Confirm actual time</button>' : "") +
       '<div class="actions">' +
       (["confirmed", "allocated"].includes(legStatus) || (legStatus !== "completed" && legStatus !== "in_progress" && !booking[leg + "JobStartedAt"]) ? '<button class="btn btn-primary" data-action="job_started">Job Started</button>' : "") +
-      (legStatus !== "completed" ? '<button class="btn" data-action="driver_ready">Driver ready</button><button class="btn" data-action="passenger_ready">Customer ready for collection</button><button class="btn" data-action="onboard">Passenger onboard</button>' : "") +
       "</div>" +
       (timed && legStatus !== "completed" ? '<label>Excluded delay minutes<input id="driver-excluded" type="number" min="0" step="1" value="0"></label><button class="btn" data-action="finalise">Review and save additional time charge</button>' : "") +
       (legStatus !== "completed" ? closeoutForm(booking, leg) : "") +
@@ -242,7 +290,26 @@
     } finally { busy = false; }
   }
 
-  function stop() { clearInterval(timer); active = false; rows = []; version = null; selected = null; for (const [id, value] of hiddenState) { const el = document.getElementById(id); if (el) el.hidden = value; } hiddenState.clear(); const sheet = document.getElementById("sheet"); if (sheet) sheet.hidden = true; document.getElementById("sheet-card")?.replaceChildren(); document.getElementById("job-list")?.replaceChildren(); }
+  async function loadSettlements() {
+    try {
+      const result = (await api.httpsCallable("driverOwnSettlements")({})).data;
+      statements = result.settlements || [];
+      try {
+        ownJobs = ((await api.httpsCallable("driverOwnEarnings")({})).data || {}).jobs || [];
+      } catch (earnError) {
+        ownJobs = [];
+      }
+      render();
+    } catch (err) {
+      statements = [];
+      const warning = document.getElementById("app-error");
+      warning.hidden = false;
+      warning.textContent = err.message || "Approved settlements are not available yet.";
+      render();
+    }
+  }
+
+  function stop() { clearInterval(timer); active = false; rows = []; version = null; selected = null; statements = []; ownJobs = []; for (const [id, value] of hiddenState) { const el = document.getElementById(id); if (el) el.hidden = value; } hiddenState.clear(); const sheet = document.getElementById("sheet"); if (sheet) sheet.hidden = true; document.getElementById("sheet-card")?.replaceChildren(); document.getElementById("job-list")?.replaceChildren(); }
   function start(auth, functions) {
     stop(); sessionAuth = auth; api = functions; active = true;
     ["add-job", "driver-filter", "next-job", "push-allow", "push-note", "app-loading"].forEach(id => { const el = document.getElementById(id); if (el) { hiddenState.set(id, el.hidden); el.hidden = true; } });
@@ -250,7 +317,8 @@
       if (!active || !sessionAuth.currentUser) return;
       event.stopImmediatePropagation(); view = button.dataset.view;
       document.querySelectorAll("[data-view]").forEach(item => { item.classList.toggle("is-active", item === button); item.setAttribute("aria-current", item === button ? "page" : "false"); });
-      render();
+      if (view === "settlements") loadSettlements();
+      else render();
     }, true));
     refresh(); timer = setInterval(refresh, 30000);
   }

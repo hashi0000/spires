@@ -1,3 +1,5 @@
+import { rav4UpgradePayablePence } from "./rav4Upgrade";
+
 export function agreedFarePence(booking: Record<string, unknown>): number {
   const extras = Array.isArray(booking.additionalCharges)
     ? (booking.additionalCharges as Array<{ amountPence?: number }>).reduce((sum, row) => sum + Math.max(0, Math.round(Number(row && row.amountPence) || 0)), 0)
@@ -6,7 +8,7 @@ export function agreedFarePence(booking: Record<string, unknown>): number {
   const base = quote && Number.isFinite(Number(quote.finalFarePence))
     ? Math.max(0, Math.round(Number(quote.finalFarePence)))
     : (Number.isFinite(Number(booking.actualFare)) ? Math.max(0, Math.round(Number(booking.actualFare) * 100)) : 0);
-  return base + extras;
+  return base + extras + rav4UpgradePayablePence(booking as { rav4Upgrade?: Parameters<typeof rav4UpgradePayablePence>[0]["rav4Upgrade"] });
 }
 
 export function depositAmountPence(booking: Record<string, unknown>): number {

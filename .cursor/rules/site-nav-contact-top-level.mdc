@@ -1,0 +1,22 @@
+---
+description: Keep Contact as a permanent top-level site nav item
+alwaysApply: true
+---
+
+# Contact stays in the top nav
+
+`Contact` is a permanent top-level item in the public website navigation.
+
+## Required
+
+1. Edit only `spires-website/includes/header.html` for shared header/footer chrome, then sync with `npm run chrome` in `spires-website/`.
+2. Keep a top-level desktop link: `<a href="/contact" data-nav="contact">` directly under `.site-nav__list` (marker comment `NAV-CONTACT-TOP`).
+3. Keep a top-level mobile menu link for Contact with the same marker. Do not nest Contact under the About dropdown or About mobile group.
+4. Do not remove Contact from the bar when editing Services, Airport transfers, Events, Guides, About, CTAs, or language controls.
+5. In `spires-website/js/main.js`, `contact` must not be listed under the `about` nav group.
+
+## Forbidden
+
+- Moving Contact back under About
+- Hand-editing Contact only on one HTML page while leaving `includes/header.html` wrong
+- Running chrome sync from an older header that hides Contact again

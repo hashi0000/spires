@@ -1,15 +1,15 @@
 // GENERATED from functions/src. Edit the source, then run tools/sync-document-renderer.cjs.
 /**
- * Current service terms published on 19 November 2026.
+ * Current service terms published on 9 December 2026.
  * New acceptances use this version; existing agreements retain their version.
  * The previous public page had no stored publication date and is not an April archive.
  */
 export const CURRENT_BOOKING_TERMS = {
-    version: "2026-11-19",
-    appliesToJourneysFrom: "2026-11-19",
-    publishedOn: "2026-11-19",
-    path: "/terms/2026-11-19",
-    url: "https://www.spires-taxis.com/terms/2026-11-19",
+    version: "2026-12-09",
+    appliesToJourneysFrom: "2026-12-09",
+    publishedOn: "2026-12-09",
+    path: "/terms/2026-12-09",
+    url: "https://www.spires-taxis.com/terms/2026-12-09",
 };
 export const PREVIOUS_PUBLIC_TERMS = {
     id: "previous-public",
@@ -26,6 +26,8 @@ export function termsUrlForVersion(version) {
         return "https://www.spires-taxis.com/terms/2026-10-25";
     if (version === "2026-11-15")
         return "https://www.spires-taxis.com/terms/2026-11-15";
+    if (version === "2026-11-19")
+        return "https://www.spires-taxis.com/terms/2026-11-19";
     if (version === CURRENT_BOOKING_TERMS.version)
         return CURRENT_BOOKING_TERMS.url;
     if (version === PREVIOUS_PUBLIC_TERMS.id)

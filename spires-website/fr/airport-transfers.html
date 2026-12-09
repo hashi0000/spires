@@ -87,7 +87,7 @@
         <li class="site-nav__item">
           <details class="site-nav__details">
             <summary class="site-nav__trigger" data-nav-group="airport">
-              <span class="site-nav__label">Airport transfers</span>
+              <span class="site-nav__label">Airports</span>
               <svg class="site-nav__chevron" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </summary>
             <div class="site-nav__panel site-nav__panel--wide">
@@ -179,12 +179,13 @@
                 <ul class="site-nav__links">
                   <li><a href="/about" data-nav="about"><span class="site-nav__name">About us</span><span class="site-nav__hint">The company</span></a></li>
                   <li><a href="/reviews" data-nav="reviews"><span class="site-nav__name">Reviews</span><span class="site-nav__hint">What customers have written</span></a></li>
-                  <li><a href="/contact" data-nav="contact"><span class="site-nav__name">Contact</span><span class="site-nav__hint">Request a quote</span></a></li>
                 </ul>
               </div>
             </div>
           </details>
         </li>
+        <!-- NAV-CONTACT-TOP: keep Contact as a top-level nav item; never nest under About -->
+        <li><a href="/contact" data-nav="contact"><span class="site-nav__label">Contact</span></a></li>
       </ul>
     </nav>
     <div class="site-header__actions">
@@ -198,7 +199,7 @@
       </div>
       <a href="tel:+447776897772" class="site-header__phone">07776 897772</a>
       <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-      <a href="https://customer.spires-taxis.com" class="btn btn--outline site-header__account" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+      <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
       <button type="button" class="site-menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
         <span></span><span></span><span></span>
       </button>
@@ -227,7 +228,7 @@
     </li>
     <li>
       <details class="site-menu__group">
-        <summary>Airport transfers</summary>
+        <summary>Airports</summary>
         <ul>
           <li><a href="/oxford-to-heathrow-taxi" data-nav="heathrow">Heathrow</a></li>
           <li><a href="/oxford-to-gatwick-taxi" data-nav="gatwick">Gatwick</a></li>
@@ -275,10 +276,11 @@
         <ul>
           <li><a href="/about" data-nav="about">About us</a></li>
           <li><a href="/reviews" data-nav="reviews">Reviews</a></li>
-          <li><a href="/contact" data-nav="contact">Contact</a></li>
         </ul>
       </details>
     </li>
+    <!-- NAV-CONTACT-TOP: keep Contact as a top-level mobile item; never nest under About -->
+    <li><a href="/contact" data-nav="contact">Contact</a></li>
   </ul>
   <div class="lang-menu lang-menu--mobile" data-lang-menu>
     <p class="lang-menu__heading">Language</p>
@@ -293,8 +295,8 @@
     <a href="/share" class="btn btn--share btn--block">Spires Share</a>
     <a href="tel:+447776897772" class="btn btn--outline btn--block">Call us</a>
     <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" class="btn btn--whatsapp btn--block" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
-    <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+    <a href="/contact#booking" class="btn btn--primary btn--block">Request a quote</a>
+    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage booking</a>
   </div>
 </aside>
 <!-- /SITE-HEADER -->
@@ -337,7 +339,7 @@
   <section class="section section--soft">
     <div class="container">
       <div class="section__header fade-in"><h2>Demander un transfert</h2></div>
-      <form action="https://formspree.io/f/meozaolo" method="POST" class="booking-form">
+      <form class="booking-form" data-enquiry="locale" method="post" action="#"><noscript><p>Ce formulaire nécessite JavaScript. Appelez le 07776 897772 ou écrivez-nous sur WhatsApp.</p></noscript>
           <input type="hidden" name="_next" value="https://www.spires-taxis.com/thank-you">
           <input type="hidden" name="_subject" value="New Taxi Booking Request">
           <input type="hidden" name="language" value="fr">

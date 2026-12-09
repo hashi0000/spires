@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://www.spires-taxis.com/</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-06</lastmod>
     <xhtml:link rel="alternate" hreflang="en-GB" href="https://www.spires-taxis.com/"/>
     <xhtml:link rel="alternate" hreflang="ar" href="https://www.spires-taxis.com/ar"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.spires-taxis.com/zh"/>
@@ -493,12 +493,12 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.spires-taxis.com/oxford-to-heathrow-taxi"/>
   </url>
   <url>
-    <loc>https://www.spires-taxis.com/events</loc>
-    <lastmod>2026-11-18</lastmod>
+    <loc>https://www.spires-taxis.com/estelle-manor-taxi</loc>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
-    <loc>https://www.spires-taxis.com/estelle-manor-taxi</loc>
-    <lastmod>2026-11-30</lastmod>
+    <loc>https://www.spires-taxis.com/events</loc>
+    <lastmod>2026-11-18</lastmod>
   </url>
   <url>
     <loc>https://www.spires-taxis.com/executive-travel</loc>
@@ -638,31 +638,7 @@
   </url>
   <url>
     <loc>https://www.spires-taxis.com/guides</loc>
-    <lastmod>2026-11-30</lastmod>
-  </url>
-  <url>
-    <loc>https://www.spires-taxis.com/guides/arriving-in-oxford-for-university</loc>
-    <lastmod>2026-11-30</lastmod>
-  </url>
-  <url>
-    <loc>https://www.spires-taxis.com/guides/luggage-in-a-standard-taxi-or-8-seater</loc>
-    <lastmod>2026-11-30</lastmod>
-  </url>
-  <url>
-    <loc>https://www.spires-taxis.com/guides/oxford-station-to-soho-farmhouse</loc>
-    <lastmod>2026-11-30</lastmod>
-  </url>
-  <url>
-    <loc>https://www.spires-taxis.com/guides/oxford-to-gatwick-early-morning-flight</loc>
-    <lastmod>2026-11-30</lastmod>
-  </url>
-  <url>
-    <loc>https://www.spires-taxis.com/guides/oxford-to-st-pancras-for-the-eurostar</loc>
-    <lastmod>2026-11-30</lastmod>
-  </url>
-  <url>
-    <loc>https://www.spires-taxis.com/guides/six-hours-in-the-cotswolds</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-11-18</lastmod>
   </url>
   <url>
     <loc>https://www.spires-taxis.com/guides/british-grand-prix-2027-travel-from-oxford</loc>
@@ -671,6 +647,10 @@
   <url>
     <loc>https://www.spires-taxis.com/guides/heathrow-airport-pickup-to-oxford</loc>
     <lastmod>2026-11-18</lastmod>
+  </url>
+  <url>
+    <loc>https://www.spires-taxis.com/guides/oxford-station-to-soho-farmhouse</loc>
+    <lastmod>2026-12-03</lastmod>
   </url>
   <url>
     <loc>https://www.spires-taxis.com/guides/oxford-to-heathrow-taxi-or-coach</loc>
@@ -1002,7 +982,7 @@
   </url>
   <url>
     <loc>https://www.spires-taxis.com/long-distance-taxis</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-11-18</lastmod>
   </url>
   <url>
     <loc>https://www.spires-taxis.com/our-vehicles</loc>
@@ -1090,7 +1070,7 @@
   </url>
   <url>
     <loc>https://www.spires-taxis.com/oxford-to-soho-farmhouse-taxi</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-03</lastmod>
   </url>
   <url>
     <loc>https://www.spires-taxis.com/oxford-to-southampton-cruise-terminal</loc>
@@ -1574,11 +1554,11 @@
   </url>
   <url>
     <loc>https://www.spires-taxis.com/witney-airport-transfers</loc>
-    <lastmod>2026-11-18</lastmod>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://www.spires-taxis.com/witney-taxis</loc>
-    <lastmod>2026-11-18</lastmod>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://www.spires-taxis.com/woodstock-taxis</loc>

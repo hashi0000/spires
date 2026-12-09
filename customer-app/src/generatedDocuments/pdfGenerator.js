@@ -6,7 +6,8 @@ import { timedHireAcknowledgement } from "./timedHire";
 import { SPIRES_BANK_DETAILS, isBankTransferMethod, } from "./bankDetails";
 import { airportWaitingDisclaimerTitle, airportWaitingScopeNote, airportWaitingTextForBooking, bookingHasAirportCollection, bookingLooksLikeAirportTransfer, isReturnBooking, } from "./airportWaitingPolicy";
 import { executiveRequestNote, formatVehicleTypeLabel, vehicleClassExamples } from "./vehicleTypes";
-import { confirmationTermsParagraph } from "./bookingTerms";
+import { confirmationTermsParagraph, termsUrlForVersion, CURRENT_BOOKING_TERMS } from "./bookingTerms";
+import { rav4UpgradeCustomerLine } from "./rav4Upgrade";
 const documentTitleMap = {
     confirmation: "Booking Confirmation",
     booking_confirmation: "Booking Confirmation",
@@ -407,6 +408,10 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
                 });
                 cy = doc.y + 6;
             }
+            const rav4Line = rav4UpgradeCustomerLine(booking.rav4Upgrade);
+            if (rav4Line) {
+                cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "RAV4 upgrade", rav4Line);
+            }
         }
         if (booking.passengers) {
             cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Passengers", String(booking.passengers));
@@ -593,6 +598,18 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
                 .font("InterBold")
                 .fontSize(10)
                 .text("Terms", leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
+            cy += 14;
+            const pickupWhen = String(booking.pickupTime || booking.dateTime || "").trim();
+            if (pickupWhen) {
+                cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Agreed pickup time", pickupWhen);
+            }
+            const version = typeof booking.termsVersion === "string" && booking.termsVersion ? booking.termsVersion : CURRENT_BOOKING_TERMS.version;
+            const termsUrl = termsUrlForVersion(version) || CURRENT_BOOKING_TERMS.url;
+            doc
+                .fillColor(SLATE)
+                .font("InterRegular")
+                .fontSize(8)
+                .text(`Terms: ${termsUrl}`, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
             cy += 14;
             const termsHeight = doc.heightOfString(termsLine, { width: contentW - BOX_PAD * 2 });
             doc

@@ -35,6 +35,8 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 const node_test_1 = require("node:test");
 const assert = __importStar(require("node:assert/strict"));
+const node_fs_1 = require("node:fs");
+const node_path_1 = require("node:path");
 const driverTripLogic_1 = require("../driverTripLogic");
 (0, node_test_1.test)("a return driver never receives outbound locations, tokens or the payment ledger", () => {
     const booking = { driverId: "a", returnDriverId: "b", pickupLocation: "private outbound", returnPickupLocation: "return hotel", quoteToken: "secret", paymentEntries: [{ amountPence: 500 }], actualFare: 100 };
@@ -112,6 +114,38 @@ const driverTripLogic_1 = require("../driverTripLogic");
     assert.equal((0, driverTripLogic_1.tripCharge)(booking, "outbound"), 20);
     assert.equal((0, driverTripLogic_1.tripCharge)({ ...booking, outboundExcludedMinutes: 21 }, "outbound"), 0);
     assert.equal((0, driverTripLogic_1.tripCharge)({ ...booking, outboundDriverReadyAt: "2026-11-15T10:21:00Z" }, "outbound"), 0);
+});
+(0, node_test_1.test)("driver hub records ready, onboard and waiting ended, and waiting stops at passenger ready", () => {
+    assert.equal((0, driverTripLogic_1.driverHubTimingField)("driver_ready", "outbound"), "outboundDriverReadyAt");
+    assert.equal((0, driverTripLogic_1.driverHubTimingField)("passenger_ready", "return"), "returnPassengerReadyAt");
+    assert.equal((0, driverTripLogic_1.driverHubTimingField)("onboard", "outbound"), "outboundPassengerOnboardAt");
+    assert.equal((0, driverTripLogic_1.driverHubTimingField)("departed", "outbound"), "outboundDepartedAt");
+    assert.equal((0, driverTripLogic_1.driverHubTimingField)("payment", "outbound"), "");
+    const booking = {
+        airportCollection: true,
+        waitingPolicyVersion: "2026-11-15",
+        landingStatus: "actual",
+        verifiedLandingAt: "2026-11-15T12:00:00Z",
+        pickupTime: "2026-11-15T12:00:00Z",
+    };
+    const marks = [
+        ["driver_ready", "2026-11-15T12:00:00Z"],
+        ["passenger_ready", "2026-11-15T13:16:00Z"],
+        ["onboard", "2026-11-15T13:20:00Z"],
+        ["departed", "2026-11-15T14:00:00Z"],
+    ];
+    marks.forEach(([action, at]) => {
+        booking[(0, driverTripLogic_1.driverHubTimingField)(action, "outbound")] = at;
+    });
+    assert.equal((0, driverTripLogic_1.tripCharge)(booking, "outbound"), 10);
+    const hub = (0, node_fs_1.readFileSync)((0, node_path_1.join)(__dirname, "../../../spires-website/js/driver-hub-private.js"), "utf8");
+    ["driver_ready", "passenger_ready", "onboard", "departed"].forEach((action) => {
+        assert.match(hub, new RegExp('"' + action + '"'));
+    });
+    assert.match(hub, /data-hub-action/);
+    assert.match(hub, /Waiting ended/);
+    assert.match(hub, /Passenger ready/);
+    assert.match(hub, /Passenger onboard/);
 });
 (0, node_test_1.test)("airport waiting ends at ready contact and uses the accepted legacy/current policy", () => {
     const booking = { airportCollection: true, waitingPolicyVersion: "2026-11-15", landingStatus: "actual", verifiedLandingAt: "2026-11-15T12:00:00Z", outboundDriverReadyAt: "2026-11-15T12:00:00Z", outboundPassengerReadyAt: "2026-11-15T13:16:00Z", outboundDepartedAt: "2026-11-15T14:00:00Z" };

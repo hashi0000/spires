@@ -1,3 +1,4 @@
 .vercel
 qa-shots/
-.env*
+
+images/cotswolds/_src/

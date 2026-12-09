@@ -68,7 +68,7 @@ const metadata = [{ customer: { id: googleAdsReport_1.ADS_ACCOUNT, currencyCode:
     node_assert_1.strict.equal(daily[2].campaigns.length, 0);
     const filtered = (0, googleAdsReport_1.aggregateCampaignSpend)('2026-11-11', '2026-11-12', daily);
     node_assert_1.strict.deepEqual(filtered, [
-        { campaignId: '111', campaignName: 'Heathrow Standard', costMicros: 2000000, spendPence: 200 },
+        { campaignId: '111', campaignName: 'Heathrow Standard', costMicros: 2000000, spendPence: 200, clicks: null, conversions: null },
     ]);
     const accountTotal = (0, googleAdsReport_1.aggregateCampaignSpend)('2026-11-10', '2026-11-11', daily).reduce((sum, row) => sum + row.spendPence, 0);
     node_assert_1.strict.equal(accountTotal, 1000);

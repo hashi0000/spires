@@ -1,0 +1,1 @@
+Vercel requires a non-empty static output directory for this rewrite-only deployment.

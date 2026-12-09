@@ -21,8 +21,12 @@ const bookingTerms_1 = require("../terms/bookingTerms");
 const placeRecord_1 = require("../locations/placeRecord");
 const journeyStops_1 = require("./journeyStops");
 const executiveService_1 = require("../quotes/executiveService");
+const sohoFare_1 = require("../quotes/sohoFare");
+const estelleFare_1 = require("../quotes/estelleFare");
 const cotswoldsPolicy_1 = require("../cotswoldsPolicy");
 const airportWaitingPolicy_1 = require("../airportWaitingPolicy");
+const customerPaymentMethod_1 = require("./customerPaymentMethod");
+const rav4Upgrade_1 = require("../rav4Upgrade");
 exports.OFFICE_PHONE = "07776 897772";
 exports.CONTACT_HELPER = "Please provide a phone number or email address so we can respond to your request.";
 exports.CONTACT_REQUIRED_MESSAGE = `${exports.CONTACT_HELPER} You can also call us on ${exports.OFFICE_PHONE}.`;
@@ -305,8 +309,10 @@ function prepareGuestBooking(body, options) {
     const hire = (0, cotswoldsPolicy_1.cotswoldsRequest)(body, dateTime, vehicleType, options.now);
     if (!hire.ok)
         return hire;
-    const paymentRaw = str(body.paymentMethod).toLowerCase();
-    const paymentMethod = ["cash", "card", "bank transfer", "undecided"].includes(paymentRaw) ? paymentRaw : "undecided";
+    const paymentChoice = (0, customerPaymentMethod_1.normaliseCustomerPaymentMethod)(body.paymentMethod);
+    if (!paymentChoice.ok)
+        return { ok: false, error: paymentChoice.error };
+    const paymentMethod = paymentChoice.method;
     const details = (str(body.specialRequirements) || str(body.notes) || str(body.message)).slice(0, 2000);
     const websiteEnquiryRef = /^ST-[A-Z0-9]{6}$/.test(str(body.websiteEnquiryRef)) ? str(body.websiteEnquiryRef) : "";
     const rawLandingPath = str(body.websiteLandingPath);
@@ -379,7 +385,29 @@ function prepareGuestBooking(body, options) {
         status: "pending",
         customerStatus: "pending",
         adminStatus: "pending",
+        ...((0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) && flag(body.rav4UpgradeRequested)
+            ? { rav4Upgrade: (0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) }
+            : {}),
         ...executiveFields,
+        ...(() => {
+            const soho = (0, sohoFare_1.sohoFarmhouseFare)({
+                pickup: ends.pickup,
+                destination: ends.destination,
+                vehicleType,
+                bookingType,
+                stops,
+            });
+            if (soho && soho.amount != null)
+                return { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind };
+            const estelle = (0, estelleFare_1.estelleManorFare)({
+                pickup: ends.pickup,
+                destination: ends.destination,
+                vehicleType,
+                bookingType,
+                stops,
+            });
+            return estelle && estelle.amount != null ? { estelleSuggestedFarePounds: estelle.amount, estelleFareKind: estelle.kind } : {};
+        })(),
         ...hire.fields,
         depositRequired: false,
         depositStatus: "not_required",

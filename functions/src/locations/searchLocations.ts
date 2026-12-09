@@ -1,16 +1,5 @@
 import * as functions from "firebase-functions/v1";
-import { googlePlaceDetails, searchLocationSuggestions } from "./places";
-
-function apiKey(): string {
-  const fromEnv = process.env.GOOGLE_PLACES_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "";
-  if (fromEnv) return fromEnv;
-  try {
-    const configured = functions.config().google?.places_key || functions.config().places?.key;
-    return configured ? String(configured) : "";
-  } catch {
-    return "";
-  }
-}
+import { searchLocationSuggestions } from "./places";
 
 function cors(res: functions.Response) {
   res.set("Access-Control-Allow-Origin", "*");
@@ -33,12 +22,15 @@ export const searchLocations = functions.https.onRequest(async (req, res) => {
   const query = String(req.query.q || "").trim().slice(0, 120);
   try {
     if (placeId) {
-      const details = await googlePlaceDetails(placeId, apiKey());
-      res.json({ ok: true, suggestion: details });
+      res.json({ ok: true, suggestion: null });
       return;
     }
-    const result = await searchLocationSuggestions({ query, apiKey: apiKey() });
-    res.json({ ok: true, provider: result.provider, suggestions: result.suggestions });
+    if (query.length < 3) {
+      res.json({ ok: true, provider: "curated", attribution: "© OpenStreetMap contributors", suggestions: [] });
+      return;
+    }
+    const result = await searchLocationSuggestions({ query });
+    res.json({ ok: true, provider: result.provider, attribution: result.attribution, suggestions: result.suggestions });
   } catch {
     res.json({ ok: true, provider: "curated", suggestions: [] });
   }

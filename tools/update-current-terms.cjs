@@ -11,7 +11,7 @@ html = html.replace('</main>', timed + '\n</main>');
 fs.writeFileSync(path.join(site, 'terms-and-conditions.html'), html);
 fs.writeFileSync(path.join(site, 'terms/2026-11-15.html'), html.replace('href="https://www.spires-taxis.com/terms-and-conditions"', 'href="https://www.spires-taxis.com/terms/2026-11-15"'));
 const targets = [
-  'functions/src/terms/bookingTerms.ts', 'spires-admin-fresh/src/utils/bookingTerms.ts',
+  'functions/src/terms/bookingTerms.ts',
   'customer-app/src/bookingTerms.js', 'customer-app/src/terms.js', 'customer-app/src/termsConfig.js',
   'spires-website/contact.html', 'spires-website/js/guest-booking.js', 'spires-website/terms-accept.html',
 ];

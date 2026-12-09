@@ -2,7 +2,7 @@ export const VEHICLE_TYPES = [
   {
     value: "standard",
     label: "Standard Car",
-    examples: "Toyota RAV4 / Corolla or similar",
+    examples: "Hyundai Ioniq or similar. Luggage space depends on the number and size of your bags.",
     capacity: "Up to 4 passengers",
     maxPassengers: 4,
   },
@@ -25,6 +25,20 @@ export const VEHICLE_TYPES = [
 export const VEHICLE_ALLOCATION_DISCLAIMER =
   "Vehicle models are examples only and may vary depending on availability and booking requirements. Luggage capacity depends on passenger numbers. Please tell us about large or additional luggage when booking.";
 
+export const RAV4_UPGRADE = {
+  heading: "Need extra boot space?",
+  description: "Reserve our Toyota RAV4 Hybrid for extra room for your suitcases and bags.",
+  oneWayLabel: "Reserve the RAV4 for £10 extra",
+  returnLabel: "Reserve the RAV4 for £15 extra for both journeys",
+  oneWayPounds: 10,
+  returnPounds: 15,
+  pendingNote: "RAV4 reservation is subject to confirmation. The upgrade is not taken until we confirm the vehicle.",
+};
+
+export function rav4UpgradeFeePounds(bookingType) {
+  return bookingType === "return" ? RAV4_UPGRADE.returnPounds : RAV4_UPGRADE.oneWayPounds;
+}
+
 export function formatVehicleTypeLabel(type) {
   if (!type) return "Not specified";
   if (type === "executive") return "Executive Car";
@@ -35,7 +49,7 @@ export function formatVehicleTypeLabel(type) {
 
 export function vehicleClassExamples(type) {
   if (type === "executive") return "Mercedes E Class or equivalent";
-  if (type === "standard") return "Toyota RAV4 / Corolla or similar";
+  if (type === "standard") return "Hyundai Ioniq or similar";
   if (type === "8_seater" || type === "8-seater") return "Mercedes Vito or similar";
   return "";
 }

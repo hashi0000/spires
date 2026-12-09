@@ -167,7 +167,7 @@
         <li class="site-nav__item">
           <details class="site-nav__details">
             <summary class="site-nav__trigger" data-nav-group="airport">
-              <span class="site-nav__label">Airport transfers</span>
+              <span class="site-nav__label">Airports</span>
               <svg class="site-nav__chevron" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </summary>
             <div class="site-nav__panel site-nav__panel--wide">
@@ -259,12 +259,13 @@
                 <ul class="site-nav__links">
                   <li><a href="/about" data-nav="about"><span class="site-nav__name">About us</span><span class="site-nav__hint">The company</span></a></li>
                   <li><a href="/reviews" data-nav="reviews"><span class="site-nav__name">Reviews</span><span class="site-nav__hint">What customers have written</span></a></li>
-                  <li><a href="/contact" data-nav="contact"><span class="site-nav__name">Contact</span><span class="site-nav__hint">Request a quote</span></a></li>
                 </ul>
               </div>
             </div>
           </details>
         </li>
+        <!-- NAV-CONTACT-TOP: keep Contact as a top-level nav item; never nest under About -->
+        <li><a href="/contact" data-nav="contact"><span class="site-nav__label">Contact</span></a></li>
       </ul>
     </nav>
     <div class="site-header__actions">
@@ -278,7 +279,7 @@
       </div>
       <a href="tel:+447776897772" class="site-header__phone">07776 897772</a>
       <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-      <a href="https://customer.spires-taxis.com" class="btn btn--outline site-header__account" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+      <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
       <button type="button" class="site-menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
         <span></span><span></span><span></span>
       </button>
@@ -307,7 +308,7 @@
     </li>
     <li>
       <details class="site-menu__group">
-        <summary>Airport transfers</summary>
+        <summary>Airports</summary>
         <ul>
           <li><a href="/oxford-to-heathrow-taxi" data-nav="heathrow">Heathrow</a></li>
           <li><a href="/oxford-to-gatwick-taxi" data-nav="gatwick">Gatwick</a></li>
@@ -355,10 +356,11 @@
         <ul>
           <li><a href="/about" data-nav="about">About us</a></li>
           <li><a href="/reviews" data-nav="reviews">Reviews</a></li>
-          <li><a href="/contact" data-nav="contact">Contact</a></li>
         </ul>
       </details>
     </li>
+    <!-- NAV-CONTACT-TOP: keep Contact as a top-level mobile item; never nest under About -->
+    <li><a href="/contact" data-nav="contact">Contact</a></li>
   </ul>
   <div class="lang-menu lang-menu--mobile" data-lang-menu>
     <p class="lang-menu__heading">Language</p>
@@ -373,8 +375,8 @@
     <a href="/share" class="btn btn--share btn--block">Spires Share</a>
     <a href="tel:+447776897772" class="btn btn--outline btn--block">Call us</a>
     <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" class="btn btn--whatsapp btn--block" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
-    <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+    <a href="/contact#booking" class="btn btn--primary btn--block">Request a quote</a>
+    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage booking</a>
   </div>
 </aside>
 <!-- /SITE-HEADER -->
@@ -398,7 +400,7 @@
         <div class="price-block__head">
           <h2>Airport prices from Bicester</h2>
           <p class="price-block__note">Prices are per vehicle and include standard airport pickup or drop off charges.</p>
-        
+        <p class="price-block__outside">Flight monitored collection includes 50 minutes from verified actual landing, then £5 per started 15 minutes. Fixed time collection includes 15 minutes from the booked clock time, then the same rate; flight monitoring and automatic adjustment are not included. Your waiting timer stops when you call or message to confirm your whole group and luggage are ready at the agreed collection point. We do not charge for delays caused by our driver. Your confirmation states the arrangement you selected.</p>
         </div>
         <div class="airport-fare-table-wrap">
           <table class="airport-fare-table">
@@ -443,22 +445,17 @@
             </tbody>
           </table>
         </div>
-        <details class="policy-disclosure" id="airport-waiting">
-          <summary>Airport waiting</summary>
-          <p>Flight monitored collection includes 50 minutes from verified actual landing, then £5 per started 15 minutes. Fixed time collection includes 15 minutes from the booked clock time, then the same rate; flight monitoring and automatic adjustment are not included. Your waiting timer stops when you call or message to confirm your whole group and luggage are ready at the agreed collection point. We do not charge for delays caused by our driver. Your confirmation states the arrangement you selected.</p>
-        </details>
         <p class="price-block__quote"><a href="/rates#bicester-airport-fares">These fares on the rates page</a></p>
       </div>
-      <aside class="executive-panel fade-in" id="executive" data-executive-option="bicester">
-        <h2>Executive Car</h2>
-        <p class="executive-panel__vehicle">Mercedes E Class or equivalent. Advance booking required, subject to availability.</p>
-        <dl class="executive-fares">
-          <div><dt>One way</dt><dd>£170</dd></div>
-          <div><dt>Return</dt><dd>£330</dd></div>
-        </dl>
-        <p class="executive-panel__meta">Heathrow from Bicester, per vehicle, either direction.</p>
-        <p class="executive-panel__action"><a class="btn btn--primary" href="https://customer.spires-taxis.com/?vehicle=executive&amp;pickup=Bicester&amp;destination=Heathrow" target="_blank" rel="noopener noreferrer">Book Executive online</a></p>
-        <p class="executive-panel__more"><a href="/executive-travel">Executive travel details</a></p>
+      <aside class="executive-feature fade-in" id="executive" data-executive-option="bicester">
+        <h2>Executive Car from Bicester to Heathrow</h2>
+        <p>Mercedes E Class or equivalent, for business travel or when you want a more premium car. Advance booking required, subject to availability.</p>
+        <p><strong>Heathrow from Bicester: £170 one way or £330 return</strong>, per vehicle, either direction.</p>
+        <div class="btn-group">
+          <a class="btn btn--primary" href="https://customer.spires-taxis.com/?vehicle=executive&amp;pickup=Bicester&amp;destination=Heathrow" target="_blank" rel="noopener noreferrer">Book Executive online</a>
+          <a class="btn btn--whatsapp" href="https://wa.me/447776897772?text=Hello%20Spires%2C%20I%20would%20like%20an%20Executive%20Heathrow%20transfer.%20Travel%20date%3A%20.%20Pickup%3A%20.%20Passengers%3A%20.%20Luggage%3A%20." target="_blank" rel="noopener noreferrer">WhatsApp</a>
+          <a class="btn btn--outline" href="/executive-travel">Executive travel details</a>
+        </div>
       </aside>
       <div class="section__header fade-in">
         <h2>Other airports</h2>
@@ -640,8 +637,6 @@
 <script src="/js/main.js" defer></script>
 <script src="/js/lang-switcher.js" defer></script>
 <!-- /SITE-FOOTER -->
-<script src="/js/reviews-data.js" defer></script>
-<script src="/js/review-cards.js" defer></script>
 
 </body>
 </html>

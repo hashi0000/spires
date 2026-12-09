@@ -37,6 +37,12 @@ export interface Driver {
   documents?: DriverDocuments;
   /** When absent in Firestore, treat as false in UI. */
   isSchoolApproved?: boolean;
+  /** Usual fleet vehicle. Bookings copy this at assignment time and keep their own vehicle afterwards. */
+  defaultVehicleId?: string;
+  /** Second vehicle this driver can use. Allocation asks which one when both are set. */
+  secondaryVehicleId?: string;
+  /** driver or pa. Missing means driver. */
+  staffRole?: "driver" | "pa" | string;
 }
 
 export interface VehicleCompliance {
@@ -63,7 +69,7 @@ export interface Vehicle {
 
 export interface TripExpense {
   id: number;
-  type: 'fuel' | 'parking' | 'tolls' | 'maintenance' | 'cleaning' | 'other';
+  type: 'fuel' | 'parking' | 'tolls' | 'airport' | 'maintenance' | 'cleaning' | 'driver' | 'other';
   amount: number;
   description: string;
 }
@@ -112,6 +118,21 @@ export interface Booking {
   allocatedTime?: string;
   actualFare?: number;
   paymentMethod?: 'cash' | 'card' | 'bank transfer' | 'account' | 'tbc' | 'undecided';
+  /** enquiry | agreed | account — account jobs bill to a saved invoice client. */
+  jobKind?: 'enquiry' | 'agreed' | 'account';
+  /** Saved invoice client id used to group bookings and invoices. */
+  billingAccountId?: string;
+  /** Display name for the billing account (may lag a rename of the saved client). */
+  billingAccountName?: string;
+  /** Traveller name when different from the billing account. */
+  passengerName?: string;
+  invoiceStatus?: 'unbilled' | 'invoiced' | 'partial';
+  invoiceReference?: string;
+  /** Vault invoice document id when issued through Invoices. */
+  invoiceId?: string;
+  /** Billable unit keys already linked to an issued invoice (booking id or bookingId:leg). */
+  invoicedBillingKeys?: string[];
+  invoiceLinks?: Array<{ key: string; invoiceId: string; invoiceNumber: string }>;
   amountReceivedPence?: number;
   amountRequestedPence?: number;
   outstandingPence?: number;
@@ -174,19 +195,6 @@ export interface Booking {
   websiteEnquiryRef?: string;
   /** What the customer told the office. This is not tracked advertising. */
   customerReportedSource?: '' | 'google_advert' | 'google_search' | 'recommendation' | 'repeat' | 'other';
-  /** How the office created or classified this job. */
-  jobKind?: 'enquiry' | 'agreed' | 'account';
-  billingAccountId?: string;
-  billingAccountName?: string;
-  /** Traveller name when different from the hirer or billing account. */
-  passengerName?: string;
-  invoiceStatus?: 'unbilled' | 'invoiced' | 'partial';
-  invoiceReference?: string;
-  /** Vault invoice document id when issued through Invoices. */
-  invoiceId?: string;
-  /** Billable unit keys already linked to an issued invoice (booking id or bookingId:leg). */
-  invoicedBillingKeys?: string[];
-  invoiceLinks?: Array<{ key: string; invoiceId: string; invoiceNumber: string }>;
   /** Outbound leg is an airport drop off (not a collection). */
   airportDropOff?: boolean;
 }

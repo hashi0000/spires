@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.acceptTermsPublic = exports.createTermsAcceptanceLink = exports.recordStaffTermsAcceptance = exports.createCustomerBooking = void 0;
+exports.setRav4UpgradeStatus = exports.acceptTermsPublic = exports.createTermsAcceptanceLink = exports.recordStaffTermsAcceptance = exports.createCustomerBooking = void 0;
 const attribution_1 = require("../marketing/attribution");
 const submission_1 = require("../bookings/submission");
 const consent_1 = require("../marketing/consent");
@@ -49,6 +49,10 @@ const bookingTerms_1 = require("./bookingTerms");
 const placeRecord_1 = require("../locations/placeRecord");
 const journeyStops_1 = require("../bookings/journeyStops");
 const executiveService_1 = require("../quotes/executiveService");
+const sohoFare_1 = require("../quotes/sohoFare");
+const estelleFare_1 = require("../quotes/estelleFare");
+const customerPaymentMethod_1 = require("../bookings/customerPaymentMethod");
+const rav4Upgrade_1 = require("../rav4Upgrade");
 const db = () => admin.firestore();
 function httpsError(code, message) {
     return new functions.https.HttpsError(code, message);
@@ -92,14 +96,17 @@ exports.createCustomerBooking = functions.https.onCall(async (data, context) => 
         throw httpsError("failed-precondition", decision.error);
     const dateTime = str(data?.dateTime);
     const vehicleType = str(data?.vehicleType);
-    const paymentMethod = str(data?.paymentMethod);
+    const paymentChoice = (0, customerPaymentMethod_1.normaliseCustomerPaymentMethod)(data?.paymentMethod);
+    if (!paymentChoice.ok)
+        throw httpsError("invalid-argument", paymentChoice.error);
+    const paymentMethod = paymentChoice.method;
     const stops = (0, journeyStops_1.readStops)(data || {}, "stops", str(data?.pickup), str(data?.destination));
     const stopError = (0, journeyStops_1.validateStops)(stops);
     if (stopError)
         throw httpsError("invalid-argument", stopError);
     const ends = (0, journeyStops_1.applyStopEnds)(stops);
-    if (!ends.pickup || !ends.destination || !dateTime || !vehicleType || !paymentMethod) {
-        throw httpsError("invalid-argument", "Pickup, destination, date, vehicle and payment method are required.");
+    if (!ends.pickup || !ends.destination || !dateTime || !vehicleType) {
+        throw httpsError("invalid-argument", "Pickup, destination, date and vehicle are required.");
     }
     const bookingType = str(data?.bookingType) === "return" ? "return" : "one_way";
     const openReturn = bookingType === "return" && data?.openReturn === true;
@@ -200,12 +207,22 @@ exports.createCustomerBooking = functions.https.onCall(async (data, context) => 
         depositRequired: false,
         depositStatus: "not_required",
         flightNumber: data?.airportCollection === true ? str(data?.flightNumber) : "",
-        terminal: str(data?.terminal),
+        terminal: data?.airportCollection === true ? str(data?.terminal) : "",
+        ...((0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) && (data?.rav4UpgradeRequested === true || data?.rav4UpgradeRequested === "yes")
+            ? { rav4Upgrade: (0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) }
+            : {}),
         status: "pending",
         customerStatus: "pending",
         adminStatus: "pending",
         revision: 1,
         ...(executive && executive.ok ? executive.fields : {}),
+        ...(() => {
+            const soho = (0, sohoFare_1.sohoFarmhouseFare)({ pickup: ends.pickup, destination: ends.destination, vehicleType, bookingType, stops });
+            if (soho && soho.amount != null)
+                return { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind };
+            const estelle = (0, estelleFare_1.estelleManorFare)({ pickup: ends.pickup, destination: ends.destination, vehicleType, bookingType, stops });
+            return estelle && estelle.amount != null ? { estelleSuggestedFarePounds: estelle.amount, estelleFareKind: estelle.kind } : {};
+        })(),
         ...hire.fields,
         ...collection.fields,
         termsAccepted: true,
@@ -428,4 +445,42 @@ exports.acceptTermsPublic = functions.https.onRequest(async (req, res) => {
         const message = err instanceof Error ? err.message : "Could not record agreement.";
         res.status(400).json({ error: message });
     }
+});
+exports.setRav4UpgradeStatus = functions.https.onCall(async (data, context) => {
+    const actor = requireAdmin(context);
+    const bookingId = str(data?.bookingId);
+    const action = str(data?.action);
+    if (!bookingId)
+        throw httpsError("invalid-argument", "A booking is required.");
+    if (action !== "confirm" && action !== "substitution_refund") {
+        throw httpsError("invalid-argument", "Choose confirm or substitution_refund.");
+    }
+    const ref = db().collection("bookings").doc(bookingId);
+    const snap = await ref.get();
+    if (!snap.exists)
+        throw httpsError("not-found", "Booking not found.");
+    const booking = snap.data() || {};
+    const existing = booking.rav4Upgrade || (0, rav4Upgrade_1.buildRav4Upgrade)({
+        vehicleType: str(booking.vehicleType),
+        bookingType: str(booking.bookingType),
+        requested: true,
+        status: "requested",
+    });
+    if (!existing)
+        throw httpsError("failed-precondition", "This booking has no RAV4 upgrade request.");
+    const at = new Date().toISOString();
+    const next = action === "confirm"
+        ? (0, rav4Upgrade_1.confirmRav4Upgrade)(existing, actor, at)
+        : (0, rav4Upgrade_1.recordRav4SubstitutionRefund)(existing, str(data?.note), at);
+    if (!next)
+        throw httpsError("failed-precondition", "That RAV4 upgrade action is not available for this booking.");
+    await ref.set({
+        rav4Upgrade: next,
+        revision: admin.firestore.FieldValue.increment(1),
+    }, { merge: true });
+    await audit(bookingId, action === "confirm" ? "rav4_upgrade_confirmed" : "rav4_upgrade_substitution_refund", actor, {
+        feePounds: next.feePounds,
+        status: next.status,
+    });
+    return { ok: true, rav4Upgrade: next };
 });

@@ -89,19 +89,6 @@ Public HTML terms (versioned): `spires-website/terms/`. Live pointer: `spires-we
 | **Decision** | Oxford published fares apply to Oxford. Abingdon, Didcot, Bicester and Witney each have their own published airport fares. Elsewhere: individual quote. Local town guide ranges on the homepage/rates are not airport fares. |
 | **Implements** | Homepage / contact “Areas we cover”; rates regional notes; guest and portal quote flow |
 
-### P19 — Soho Farmhouse transfers
-
-| Field | Value |
-| --- | --- |
-| **Status** | Local each way fares approved for this page (30 Nov 2026). Airport pound amounts and airport charge treatment **need Hashim’s approval** before they are published as confirmed fares. |
-| **Applies to** | Pre booked private transfers between Oxford or Oxford Station and Soho Farmhouse, and airport trips to or from Soho Farmhouse |
-| **Approved decision** | Standard Car **£55** each way. 8 Seater **£75** each way. The same local fare applies in either direction, including Oxford Station. There is no packaged return fare on this local route. |
-| **Airport routes** | Same one way price in either direction once a fare is approved. A return fare is offered only when the route includes an airport and both journeys are booked together. Do not copy Oxford or Witney airport fares onto Soho Farmhouse. |
-| **Airport charges** | Not confirmed. Do not state that an airport pickup or drop off charge is included or extra until that treatment is approved. |
-| **Implements** | `spires-website/oxford-to-soho-farmhouse-taxi.html`; guest quote prefill on `contact.html` (`pickup`, `destination`, `vehicle`, `bookingType=return`, `airportCollection`, `returnAirportCollection`) |
-| **Existing bookings** | Keep the fare already agreed. This page does not rewrite historic bookings. |
-| **Open** | The numeric airport table was not supplied with the page request, so the live table asks for a quote instead of showing invented airport prices. |
-
 ---
 
 ## 2. Airport pickups and waiting
@@ -217,7 +204,7 @@ Public HTML terms (versioned): `spires-website/terms/`. Live pointer: `spires-we
 | Field | Value |
 | --- | --- |
 | **Status** | Approved as published practice |
-| **Decision** | Standard Car up to **4** passengers (Toyota RAV4/Corolla or similar). 8 Seater up to **8** (Mercedes Vito or similar). Executive: Mercedes E Class or equivalent (partner may provide); suitability confirmed before acceptance. Models may vary; luggage space depends on passenger numbers and bag sizes — customers must say if luggage is large or extra. |
+| **Decision** | Standard Car up to **4** passengers (Hyundai Ioniq or similar; optional Toyota RAV4 Hybrid upgrade £10 one way / £15 return). 8 Seater up to **8** (Mercedes Vito or similar). Executive: Mercedes E Class or equivalent (partner may provide); suitability confirmed before acceptance. Models may vary; luggage space depends on passenger numbers and bag sizes — customers must say if luggage is large or extra. |
 | **Implements** | `functions/src/vehicleTypes.ts`; rates/airport copy; guest and portal vehicle + passenger/luggage fields |
 | **Terms** | Luggage assistance as standard; no bag-count SLA for private hire |
 
@@ -269,7 +256,7 @@ Public HTML terms (versioned): `spires-website/terms/`. Live pointer: `spires-we
 
 | Field | Value |
 | --- | --- |
-| **Status** | Approved mechanism; current version `2026-11-19` |
+| **Status** | Approved mechanism; current version `2026-12-09` |
 | **Applies to** | New online accepts (website, customer portal); staff-reported accepts |
 | **Decision** | New acceptances must match `CURRENT_BOOKING_TERMS.version`. Existing agreements keep their `termsVersion`. Confirmations include acceptance summary + terms URL for that version. |
 | **Implements** | `bookingTerms.ts`; guest form hidden `termsVersion`; portal `BookingForm`; admin staff acceptance; PDF/email confirmation paragraph |
@@ -309,7 +296,7 @@ Do **not** silently pick a side except where Hashim has already confirmed (P3 = 
 | Pre-dated / `previous-public`, `2026-10-25` | Flight waiting **50** minutes; overage **£10 per 30 minutes** | Keep those agreements |
 | **2026-11-15** | Flight waiting **60** minutes; fixed **15**; overage **£5 per started 15**; Cotswolds prices and **£10 / 20** overtime published | Keep `waitingPolicyVersion` / terms `2026-11-15` and Cotswolds snapshots |
 | **2026-11-19** | Flight-monitored allowance set to **50** minutes from actual landing (Hashim confirmed). Fixed-time **15** and overage **£5 / 15** remain as published on this stamp unless later approved otherwise. Terms version bumped to `2026-11-19`. | `2026-11-15` and earlier stamps unchanged |
-| **2026-11-30** | Oxford or Oxford Station to Soho Farmhouse: Standard Car **£55** each way, 8 Seater **£75** each way. No packaged return on that local route. Airport fares and airport charge treatment remain unapproved. | Existing bookings keep the fare already agreed |
+| **2026-12-09** | Pickup-time change rules, driver-arrival wait (5 minutes, no charge), optional Standard Car RAV4 upgrade (£10 one way / £15 return), Standard Car customer copy to Hyundai Ioniq or similar, airport collection details behind an explicit pickup checkbox, required customer payment-method choice. Waiting numbers unchanged (`service-policy.json` still `2026-11-19`). | Existing bookings keep prior `termsVersion`, fares, vehicles and payment methods |
 
 Add a row here whenever an approved policy change ships.
 
@@ -322,7 +309,7 @@ Add a row here whenever an approved policy change ships.
 | [`../offers-and-messages.md`](../offers-and-messages.md) | Email/offer release checks only |
 | [`../archive/NOVEMBER_SERVICE_UPDATE-2026-11-15.md`](../archive/NOVEMBER_SERVICE_UPDATE-2026-11-15.md) | Historical 15 Nov 2026 brief (60-minute flight allowance conflict noted) |
 | [`../share/SPEC.md`](../share/SPEC.md) | Share development specification |
-| [`../admin/BOOKINGS_SYSTEM.md`](../admin/BOOKINGS_SYSTEM.md) | How bookings are created and stamped |
+| [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Hosts and booking record. Checked against production on 3 Dec 2026. |
 
 ## Agent checklist (short)
 

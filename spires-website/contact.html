@@ -139,7 +139,7 @@
         <li class="site-nav__item">
           <details class="site-nav__details">
             <summary class="site-nav__trigger" data-nav-group="airport">
-              <span class="site-nav__label">Airport transfers</span>
+              <span class="site-nav__label">Airports</span>
               <svg class="site-nav__chevron" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </summary>
             <div class="site-nav__panel site-nav__panel--wide">
@@ -231,12 +231,13 @@
                 <ul class="site-nav__links">
                   <li><a href="/about" data-nav="about"><span class="site-nav__name">About us</span><span class="site-nav__hint">The company</span></a></li>
                   <li><a href="/reviews" data-nav="reviews"><span class="site-nav__name">Reviews</span><span class="site-nav__hint">What customers have written</span></a></li>
-                  <li><a href="/contact" data-nav="contact"><span class="site-nav__name">Contact</span><span class="site-nav__hint">Request a quote</span></a></li>
                 </ul>
               </div>
             </div>
           </details>
         </li>
+        <!-- NAV-CONTACT-TOP: keep Contact as a top-level nav item; never nest under About -->
+        <li><a href="/contact" data-nav="contact"><span class="site-nav__label">Contact</span></a></li>
       </ul>
     </nav>
     <div class="site-header__actions">
@@ -250,7 +251,7 @@
       </div>
       <a href="tel:+447776897772" class="site-header__phone">07776 897772</a>
       <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-      <a href="https://customer.spires-taxis.com" class="btn btn--outline site-header__account" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+      <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
       <button type="button" class="site-menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
         <span></span><span></span><span></span>
       </button>
@@ -279,7 +280,7 @@
     </li>
     <li>
       <details class="site-menu__group">
-        <summary>Airport transfers</summary>
+        <summary>Airports</summary>
         <ul>
           <li><a href="/oxford-to-heathrow-taxi" data-nav="heathrow">Heathrow</a></li>
           <li><a href="/oxford-to-gatwick-taxi" data-nav="gatwick">Gatwick</a></li>
@@ -327,10 +328,11 @@
         <ul>
           <li><a href="/about" data-nav="about">About us</a></li>
           <li><a href="/reviews" data-nav="reviews">Reviews</a></li>
-          <li><a href="/contact" data-nav="contact">Contact</a></li>
         </ul>
       </details>
     </li>
+    <!-- NAV-CONTACT-TOP: keep Contact as a top-level mobile item; never nest under About -->
+    <li><a href="/contact" data-nav="contact">Contact</a></li>
   </ul>
   <div class="lang-menu lang-menu--mobile" data-lang-menu>
     <p class="lang-menu__heading">Language</p>
@@ -345,8 +347,8 @@
     <a href="/share" class="btn btn--share btn--block">Spires Share</a>
     <a href="tel:+447776897772" class="btn btn--outline btn--block">Call us</a>
     <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" class="btn btn--whatsapp btn--block" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
-    <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+    <a href="/contact#booking" class="btn btn--primary btn--block">Request a quote</a>
+    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage booking</a>
   </div>
 </aside>
 <!-- /SITE-HEADER -->
@@ -360,7 +362,7 @@
       <div class="btn-group">
         <a href="#booking" class="btn btn--primary">Request a quote</a>
         <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" class="btn btn--whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
-        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
       </div>
     </div>
   </section>
@@ -379,12 +381,12 @@
             <input type="text" id="name" name="name" autocomplete="name" required>
           </div>
 
-          <p class="form-help" id="contact-help">Please provide a phone number or email address so we can respond to your request. International numbers with a country code are welcome. A UK telephone number is not required.</p>
+          <p class="form-help" id="contact-help">A phone number or email is enough. International numbers are welcome.</p>
           <div class="form-row">
             <div class="form-field">
               <label for="phone">Phone number</label>
               <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" aria-describedby="contact-help phone-help" placeholder="+44 7776 897772">
-              <p class="form-help" id="phone-help">Include the country code if you are outside the UK, for example +1, +81, +86, +852, +65 or a GCC code.</p>
+              <p class="form-help" id="phone-help">Add the country code if you are outside the UK.</p>
             </div>
             <div class="form-field">
               <label for="email">Email address</label>
@@ -396,7 +398,6 @@
           <fieldset class="journey-box">
             <legend>Journey</legend>
             <div class="form-field">
-              <label for="journey">Journey type</label>
               <label for="journey-purpose">Service</label>
               <select id="journey-purpose" name="journeyType"><option value="transfer">Transfer or other journey</option><option value="cotswolds">Cotswolds trip / private tour</option></select>
               <fieldset id="cotswolds-fields" hidden>
@@ -409,11 +410,11 @@
                 <p>We confirm a realistic itinerary, duration and price before accepting. Private transport without guided commentary. Tickets, meals and drinks are excluded. Parking arrangements will be stated in your quote.</p>
                 <label><input id="hire-accepted" name="timedHireAccepted" type="checkbox" value="yes"> I understand that all driving and stops count towards the total hire and accept £10 per started 20 minutes after the booked duration.</label>
               </fieldset>
+              <label for="journey">Journey type</label>
               <select id="journey" name="bookingType">
                 <option value="one_way">One way</option>
-                <option value="return">Return, both journeys together</option>
+                <option value="return">Return</option>
               </select>
-              <p class="form-help">A return stays on this same request. It does not create a second booking.</p>
             </div>
             <div class="form-row">
               <div class="form-field">
@@ -436,7 +437,7 @@
             </div>
             <label class="check-line" for="airport-collection">
               <input type="checkbox" id="airport-collection" name="airportCollection" value="yes">
-              <span>Airport collection</span>
+              <span>I'm being picked up from an airport</span>
             </label>
             <div id="flight-fields" class="form-row" hidden>
               <div class="form-field">
@@ -482,12 +483,23 @@
             </div>
           </fieldset>
 
-          <details class="journey-box"><summary>Passenger assistance or mobility equipment</summary><p>Tell us about practical help needed. Do not include unnecessary medical information. Vehicle suitability and requests are subject to confirmation.</p>
-              <label class="check-line"><input type="checkbox" name="assistanceRequested" value="yes"><span>Someone needs extra time or practical assistance boarding. This is subject to confirmation.</span></label>
-              <label for="assistance-note">Practical assistance, walking aid or luggage</label>
-              <textarea id="assistance-note" name="assistanceNote" rows="2"></textarea>
+          <details class="assist" id="passenger-assistance">
+            <summary>
+              <svg class="assist__icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 21v-6l4-3 4 3v6M9 11.5 7.2 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Passenger assistance</span>
+              <span class="assist__optional">Optional</span>
+            </summary>
+            <div class="assist__body">
+              <p>Add this if someone needs extra time boarding, or if a walking aid or wheelchair will travel as luggage.</p>
+              <label class="check-line"><input type="checkbox" name="assistanceRequested" value="yes"><span>Additional boarding assistance</span></label>
               <label class="check-line"><input type="checkbox" name="walkingAid" value="yes"><span>Walking aid</span></label>
-              <label class="check-line"><input type="checkbox" name="wheelchairCarriage" value="yes"><span>Wheelchair to be carried as luggage</span></label>
+              <label class="check-line"><input type="checkbox" name="wheelchairCarriage" value="yes"><span>Wheelchair carried as luggage</span></label>
+              <div class="form-field" id="assistance-detail" hidden>
+                <label for="assistance-note">Anything else we should know</label>
+                <textarea id="assistance-note" name="assistanceNote" rows="3"></textarea>
+              </div>
+              <p class="form-help">Vehicle suitability and assistance are subject to confirmation.</p>
+            </div>
           </details>
           <div id="return-fields" hidden>
             <fieldset class="journey-box">
@@ -512,11 +524,41 @@
               </div>
               <label class="check-line" for="return-airport">
                 <input type="checkbox" id="return-airport" name="returnAirportCollection" value="yes">
-                <span>Airport collection on the return</span>
+                <span>I'm being picked up from an airport</span>
               </label>
-              <div class="form-field" id="return-flight-field" hidden>
-                <label for="return-flight">Return flight number</label>
-                <input type="text" id="return-flight" name="returnFlightNumber">
+              <div id="return-flight-field" hidden>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="return-flight">Return flight number</label>
+                    <input type="text" id="return-flight" name="returnFlightNumber" placeholder="For example BA123">
+                  </div>
+                  <div class="form-field">
+                    <label for="return-collection-kind">Collection place</label>
+                    <select id="return-collection-kind" name="returnCollectionLocationKind">
+                      <option value="terminal">Airport terminal</option>
+                      <option value="hotel">Airport hotel</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="return-collection-arrangement">Collection arrangement</label>
+                    <select id="return-collection-arrangement" name="returnCollectionArrangement">
+                      <option value="flight_monitored">Flight monitored collection</option>
+                      <option value="fixed_time">Fixed time collection</option>
+                    </select>
+                  </div>
+                  <div class="form-field form-field--wide">
+                    <label for="return-collection-location">Exact collection location</label>
+                    <input type="text" id="return-collection-location" name="returnCollectionLocation" placeholder="Terminal or hotel name and address">
+                  </div>
+                  <div class="form-field" id="return-arrival-date-field">
+                    <label for="return-arrival-date">Arrival date</label>
+                    <input type="date" id="return-arrival-date" name="returnArrivalDate">
+                  </div>
+                </div>
+                <div id="return-fixed-time-note" class="form-help" hidden>
+                  <p>The driver is booked for the return time you choose. The flight is not monitored, and the pickup does not move if the flight is early or late.</p>
+                  <label class="check-line"><input type="checkbox" name="returnFixedTimeAcknowledged"><span>I understand the return flight will not be monitored.</span></label>
+                </div>
               </div>
             </fieldset>
           </div>
@@ -542,8 +584,17 @@
             <legend>Vehicle</legend>
             <label class="choice-card">
               <input type="radio" name="vehicleType" value="standard" required>
-              <span><strong>Standard Car</strong><br>Up to 4 passengers. Toyota RAV4 or Corolla, or a similar car.</span>
+              <span><strong>Standard Car</strong><br>Up to 4 passengers. Hyundai Ioniq or similar. Luggage space depends on the number and size of your bags.</span>
             </label>
+            <div id="rav4-upgrade" class="form-help" hidden>
+              <p><strong>Need extra boot space?</strong></p>
+              <p>Reserve our Toyota RAV4 Hybrid for extra room for your suitcases and bags.</p>
+              <label class="check-line" for="rav4-upgrade-requested">
+                <input type="checkbox" id="rav4-upgrade-requested" name="rav4UpgradeRequested" value="yes">
+                <span id="rav4-upgrade-label">Reserve the RAV4 for £10 extra</span>
+              </label>
+              <p id="rav4-upgrade-note">RAV4 reservation is subject to confirmation. The upgrade is not taken until we confirm the vehicle.</p>
+            </div>
             <label class="choice-card">
               <input type="radio" name="vehicleType" value="8_seater">
               <span><strong>8 Seater</strong><br>Up to 8 passengers. Mercedes Vito, or a similar vehicle.</span>
@@ -557,8 +608,9 @@
           </fieldset>
 
           <div class="form-field">
-            <label for="payment">How would you like to pay</label>
-            <select id="payment" name="paymentMethod">
+            <label for="payment">How would you like to pay?</label>
+            <select id="payment" name="paymentMethod" required>
+              <option value="">Please choose</option>
               <option value="undecided">Not decided yet</option>
               <option value="cash">Cash, pay the driver</option>
               <option value="card">Card, pay the driver</option>
@@ -593,9 +645,9 @@
           <div class="terms-agreement">
             <label class="terms-agreement__line" for="terms-accepted">
               <input type="checkbox" id="terms-accepted" name="termsAccepted" value="yes" required aria-describedby="terms-agreement-error">
-              <span>I agree to the <a href="/terms/2026-11-19" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>
+              <span>I agree to the <a href="/terms/2026-12-09" target="_blank" rel="noopener noreferrer">Terms and Conditions</a>.</span>
             </label>
-            <input type="hidden" name="termsVersion" value="2026-11-19">
+            <input type="hidden" name="termsVersion" value="2026-12-09">
             <p id="terms-agreement-error" class="terms-agreement__error" role="alert" hidden>Please agree to the Terms and Conditions before submitting.</p>
           </div>
 
@@ -608,17 +660,17 @@
       <div class="fade-in">
         <h2>Contact details</h2>
         <div class="grid grid-1">
-          <article class="card">
+          <article class="card contact-card">
             <h3>Phone</h3>
             <p><a href="tel:+447776897772">07776 897772</a></p>
             <p>Best for urgent bookings when available.</p>
           </article>
-          <article class="card">
+          <article class="card contact-card">
             <h3>WhatsApp</h3>
             <p><a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" target="_blank" rel="noopener noreferrer">Message 07776 897772</a></p>
             <p>Usually answered within an hour.</p>
           </article>
-          <article class="card">
+          <article class="card contact-card">
             <h3>Email</h3>
             <p><a href="mailto:bookings@spires-taxis.com">bookings@spires-taxis.com</a></p>
             <p>We usually reply the same day.</p>
@@ -660,7 +712,7 @@
 
 <script src="/js/service-policy.js" defer></script>
 <script src="/js/cotswolds-booking.js" defer></script>
-<script src="/js/guest-booking.js" defer></script>
+<script src="/js/guest-booking.js?v=5" defer></script>
 <!-- SITE-FOOTER -->
 <footer class="site-footer no-print">
   <div class="container site-footer__grid">

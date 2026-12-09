@@ -160,7 +160,7 @@ exports.driverTripAction = functions.https.onCall(async (data, context) => {
         if (booking[leg + "ChargesFinalisedAt"] && !["payment", "complete_closeout"].includes(action))
             error("failed-precondition", "Charges are finalised. Ask the office to correct the timing record.");
         const patch = {};
-        const timings = { driver_ready: leg + "DriverReadyAt", passenger_ready: leg + "PassengerReadyAt", onboard: leg + "PassengerOnboardAt", departed: leg + "DepartedAt" };
+        const timingField = (0, driverTripLogic_1.driverHubTimingField)(action, leg);
         const reason = String(data.reason || "").trim().slice(0, 300);
         if (action === "complete_closeout") {
             const at = new Date(String(data.at || "")).getTime();
@@ -203,18 +203,17 @@ exports.driverTripAction = functions.https.onCall(async (data, context) => {
                 patch.adminStatus = "allocated";
             }
         }
-        else if (timings[action] || action === "landing" || action === "complete") {
+        else if (timingField || action === "landing" || action === "complete") {
             const at = new Date(String(data.at || "")).getTime();
             if (!Number.isFinite(at) || at > Date.now() + 60000)
                 error("invalid-argument", "Enter a valid event time, not a future time.");
             const value = new Date(at).toISOString();
             if (action === 'complete' && booking[leg + 'DriverReadyAt'] && at < Date.parse(booking[leg + 'DriverReadyAt']))
                 error('invalid-argument', 'The finish time cannot be before the driver was ready.');
-            if (timings[action]) {
-                const field = timings[action];
-                if (booking[field] && reason.length < 3)
+            if (timingField) {
+                if (booking[timingField] && reason.length < 3)
                     error("failed-precondition", "A correction needs a reason.");
-                patch[field] = value;
+                patch[timingField] = value;
             }
             else if (action === "landing") {
                 if (!(leg === "return" ? booking.returnAirportCollection : booking.airportCollection))

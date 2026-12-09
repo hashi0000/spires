@@ -24,7 +24,7 @@ test("LHR matches the same Heathrow routes", () => {
 test("Estelle Manor opens its quote page", () => {
   const row = searchApi.search("Estelle", 5)[0];
   assert.equal(row.href, "/estelle-manor-taxi");
-  assert.equal(row.fare, "Quote on request");
+  assert.equal(row.fare, "Standard Car £115 one way");
 });
 
 test("Soho Farmhouse and Silverstone match their pages", () => {

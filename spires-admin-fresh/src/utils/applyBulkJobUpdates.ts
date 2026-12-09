@@ -15,6 +15,8 @@ export async function applyBulkJobUpdates(
       };
       if (item.patch.driverId === null) data.driverId = deleteField();
       else if (item.patch.driverId) data.driverId = item.patch.driverId;
+      if (item.patch.returnDriverId === null) data.returnDriverId = deleteField();
+      else if (item.patch.returnDriverId) data.returnDriverId = item.patch.returnDriverId;
       if (item.patch.vehicleId === null) data.vehicleId = deleteField();
       else if (item.patch.vehicleId) data.vehicleId = item.patch.vehicleId;
       if (item.patch.status) {

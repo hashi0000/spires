@@ -7,6 +7,7 @@ exports.effectiveReceivedPence = effectiveReceivedPence;
 exports.serverPayablePence = serverPayablePence;
 exports.paymentClaimAllows = paymentClaimAllows;
 exports.clientAmountMatchesPayable = clientAmountMatchesPayable;
+const rav4Upgrade_1 = require("./rav4Upgrade");
 function agreedFarePence(booking) {
     const extras = Array.isArray(booking.additionalCharges)
         ? booking.additionalCharges.reduce((sum, row) => sum + Math.max(0, Math.round(Number(row && row.amountPence) || 0)), 0)
@@ -15,7 +16,7 @@ function agreedFarePence(booking) {
     const base = quote && Number.isFinite(Number(quote.finalFarePence))
         ? Math.max(0, Math.round(Number(quote.finalFarePence)))
         : (Number.isFinite(Number(booking.actualFare)) ? Math.max(0, Math.round(Number(booking.actualFare) * 100)) : 0);
-    return base + extras;
+    return base + extras + (0, rav4Upgrade_1.rav4UpgradePayablePence)(booking);
 }
 function depositAmountPence(booking) {
     if (booking.depositRequired !== true)

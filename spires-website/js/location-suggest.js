@@ -26,9 +26,6 @@
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("autocomplete", "off");
-    input.setAttribute("autocorrect", "off");
-    input.setAttribute("spellcheck", "false");
-    input.setAttribute("inputmode", "search");
     var wrap = document.createElement("div");
     wrap.className = "loc-suggest";
     input.parentNode.insertBefore(wrap, input);
@@ -43,34 +40,24 @@
     note.hidden = true;
     note.textContent = "This postcode covers more than one property. Add the building, flat or entrance to the address.";
     wrap.appendChild(note);
+    var form = input.form || input.closest("form");
+    if (form && !form.querySelector("[data-address-help]")) {
+      var help = document.createElement("p");
+      help.className = "form-help";
+      help.setAttribute("data-address-help", "1");
+      help.textContent = "Address search uses OpenStreetMap. Add a house number or name if it is not listed, or type the full address.";
+      var first = form.querySelector("[name='pickup'], [name='returnPickupLocation']");
+      var anchor = first && first.closest(".form-field");
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(help, anchor);
+    }
     var items = [];
     var active = 0;
     var token = 0;
     var timer = 0;
-    var selecting = false;
 
     function close() {
       list.hidden = true;
       input.setAttribute("aria-expanded", "false");
-    }
-
-    function choose(item) {
-      selecting = false;
-      input.value = item.label;
-      if (item.latitude == null && item.longitude == null && !item.placeId) delete input.dataset.place;
-      else input.dataset.place = JSON.stringify(item);
-      note.hidden = item.needsProperty !== true;
-      close();
-    }
-
-    function selectItem(item, event) {
-      event.preventDefault();
-      event.stopPropagation();
-      selecting = true;
-      choose(item);
-      window.setTimeout(function () {
-        selecting = false;
-      }, 400);
     }
 
     function render() {
@@ -82,9 +69,10 @@
         var button = document.createElement("button");
         button.type = "button";
         button.textContent = item.label;
-        button.addEventListener("pointerdown", function (event) { selectItem(item, event); });
-        button.addEventListener("mousedown", function (event) { selectItem(item, event); });
-        button.addEventListener("click", function (event) { selectItem(item, event); });
+        button.addEventListener("mousedown", function (event) {
+          event.preventDefault();
+          choose(item);
+        });
         li.appendChild(button);
         list.appendChild(li);
       });
@@ -92,8 +80,23 @@
       input.setAttribute("aria-expanded", list.hidden ? "false" : "true");
     }
 
+    function choose(item) {
+      input.value = item.label;
+      if (item.latitude == null && item.longitude == null && !item.placeId) delete input.dataset.place;
+      else input.dataset.place = JSON.stringify(item);
+      note.hidden = item.needsProperty !== true;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      close();
+    }
+
     function search(query) {
       var current = ++token;
+      if (String(query || "").trim().length < 3) {
+        items = [];
+        active = 0;
+        render();
+        return;
+      }
       fetch(ENDPOINT + "?q=" + encodeURIComponent(query || ""))
         .then(function (response) { return response.json(); })
         .then(function (body) {
@@ -111,14 +114,11 @@
     }
 
     input.addEventListener("focus", function () { search(input.value); });
-    input.addEventListener("touchstart", function () {
-      if (list.hidden) search(input.value);
-    }, { passive: true });
     input.addEventListener("input", function () {
       delete input.dataset.place;
       note.hidden = true;
       window.clearTimeout(timer);
-      timer = window.setTimeout(function () { search(input.value); }, 280);
+      timer = window.setTimeout(function () { search(input.value); }, 450);
     });
     input.addEventListener("keydown", function (event) {
       if (list.hidden || !items.length) return;
@@ -135,12 +135,9 @@
         choose(items[active]);
       } else if (event.key === "Escape") close();
     });
-    function onDoc(event) {
-      if (selecting) return;
+    document.addEventListener("mousedown", function (event) {
       if (!wrap.contains(event.target)) close();
-    }
-    document.addEventListener("pointerdown", onDoc);
-    document.addEventListener("touchstart", onDoc, { passive: true });
+    });
   }
 
   function start() {

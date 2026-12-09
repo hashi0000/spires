@@ -18,7 +18,7 @@ function vehicleClassExamples(type) {
     if (type === "executive")
         return "Mercedes E Class or equivalent";
     if (type === "standard")
-        return "Toyota RAV4 / Corolla or similar";
+        return "Hyundai Ioniq or similar";
     if (type === "8_seater" || type === "8-seater")
         return "Mercedes Vito or similar";
     return "";

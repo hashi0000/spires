@@ -459,7 +459,7 @@
       returnPickupLocation: destination,
       returnDestination: pickup + ", " + postcode,
       termsAccepted: true,
-      termsVersion: "2026-11-19",
+      termsVersion: "2026-12-09",
       submissionId: submissionId(),
       _gotcha: field("tw-gotcha")
     };

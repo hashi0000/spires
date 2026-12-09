@@ -53,6 +53,9 @@ export function normalizeDriverFromFirestore(id: string, raw: Record<string, unk
     createdAt,
     updatedAt,
     isSchoolApproved: raw?.isSchoolApproved === true,
+    defaultVehicleId: raw?.defaultVehicleId != null ? String(raw.defaultVehicleId) : "",
+    secondaryVehicleId: raw?.secondaryVehicleId != null ? String(raw.secondaryVehicleId) : "",
+    staffRole: raw?.staffRole === "pa" ? "pa" : "driver",
     licensing:
       licensing && typeof licensing === 'object'
         ? {

@@ -15,7 +15,8 @@ import {
   isReturnBooking,
 } from "./airportWaitingPolicy";
 import { executiveRequestNote, formatVehicleTypeLabel, vehicleClassExamples } from "./vehicleTypes";
-import { confirmationTermsParagraph } from "./terms/bookingTerms";
+import { confirmationTermsParagraph, termsUrlForVersion, CURRENT_BOOKING_TERMS } from "./terms/bookingTerms";
+import { rav4UpgradeCustomerLine, type Rav4UpgradeRecord } from "./rav4Upgrade";
 
 type PDFDocumentType =
   | "confirmation"
@@ -519,6 +520,10 @@ export async function generateBookingPDF(
         });
         cy = doc.y + 6;
       }
+      const rav4Line = rav4UpgradeCustomerLine(booking.rav4Upgrade as Rav4UpgradeRecord | undefined);
+      if (rav4Line) {
+        cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "RAV4 upgrade", rav4Line);
+      }
     }
     if (booking.passengers) {
       cy = detailRow(
@@ -751,6 +756,18 @@ export async function generateBookingPDF(
         .font("InterBold")
         .fontSize(10)
         .text("Terms", leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
+      cy += 14;
+      const pickupWhen = String(booking.pickupTime || booking.dateTime || "").trim();
+      if (pickupWhen) {
+        cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Agreed pickup time", pickupWhen);
+      }
+      const version = typeof booking.termsVersion === "string" && booking.termsVersion ? booking.termsVersion : CURRENT_BOOKING_TERMS.version;
+      const termsUrl = termsUrlForVersion(version) || CURRENT_BOOKING_TERMS.url;
+      doc
+        .fillColor(SLATE)
+        .font("InterRegular")
+        .fontSize(8)
+        .text(`Terms: ${termsUrl}`, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
       cy += 14;
       const termsHeight = doc.heightOfString(termsLine, { width: contentW - BOX_PAD * 2 });
       doc

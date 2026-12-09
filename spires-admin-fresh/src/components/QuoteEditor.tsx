@@ -24,12 +24,17 @@ export type FareForm = {
   returnPickupTime: string;
   passengers?: number | string;
   status: string;
+  jobKind?: string;
+  invoiceStatus?: string;
 };
 
 type Props = {
   bookingId: string;
   form: FareForm;
-  onChange: (patch: Partial<Omit<FareForm, "passengers" | "status">>) => void;
+  onChange: (patch: Partial<Omit<FareForm, "passengers" | "status">> & {
+    jobKind?: string;
+    invoiceStatus?: string;
+  }) => void;
   onWorkflowStatus?: (status: string) => void;
 };
 
@@ -42,6 +47,7 @@ const recordManualPaymentFn = httpsCallable(functions, "recordManualPayment");
 const resendQuoteEmailFn = httpsCallable(functions, "resendQuoteEmail");
 const retryEmailJobFn = httpsCallable(functions, "retryEmailJob");
 const listBookingEmailsFn = httpsCallable(functions, "listBookingEmails");
+const setRav4UpgradeStatusFn = httpsCallable(functions, "setRav4UpgradeStatus");
 
 const EMAIL_LABELS: Record<string, string> = {
   quote: "Quote",
@@ -167,11 +173,11 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
 
   return (
     <div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 text-sm">
-        <div><div className="text-gray-500">Agreed fare</div><strong>£{Number(form.actualFare || 0).toFixed(2)}</strong></div>
-        <div><div className="text-gray-500">Amount paid</div><strong>£{money(summary.receivedPence)}</strong></div>
-        <div><div className="text-gray-500">Outstanding</div><strong>£{outstanding}</strong></div>
-        <div><div className="text-gray-500">Payment status</div><strong>{summary.label}</strong></div>
+      <div className="quote-money-summary">
+        <div><span>Total fare</span><strong>£{Number(form.actualFare || 0).toFixed(2)}</strong></div>
+        <div><span>Payments received</span><strong className={summary.receivedPence > 0 ? "is-paid" : ""}>£{money(summary.receivedPence)}</strong></div>
+        <div><span>Outstanding</span><strong className={summary.outstandingPence > 0 ? "is-due" : "is-paid"}>£{outstanding}</strong></div>
+        <div><span>Payment status</span><strong>{summary.label}</strong></div>
       </div>
       {summary.overpaymentPence > 0 ? <p className="text-sm mb-3">£{money(summary.overpaymentPence)} is recorded above the agreed fare. It is kept in the payment history.</p> : null}
       {booking?.paymentStatus === "refunded" ? <p className="text-sm mb-3">This booking is marked refunded. Use More actions if that needs correcting.</p> : null}
@@ -187,7 +193,19 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
           </select>
         </label>
         <label className="text-sm">Payment method
-          <select className="form-input" value={form.paymentMethod || "cash"} onChange={(e) => onChange({ paymentMethod: e.target.value })}>
+          <select
+            className="form-input"
+            value={form.paymentMethod || "cash"}
+            onChange={(e) => {
+              const paymentMethod = e.target.value;
+              onChange({
+                paymentMethod,
+                ...(paymentMethod === "account"
+                  ? { jobKind: "account", invoiceStatus: "unbilled" }
+                  : {}),
+              });
+            }}
+          >
             {paymentMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
           </select>
         </label>
@@ -217,9 +235,67 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
           {" "}Do not send a quote, request payment, or record payment until availability is accepted on the booking.
         </p>
       ) : null}
+      {booking?.rav4Upgrade?.requested ? (
+        <div className="text-sm mb-3" style={{ padding: "0.75rem", border: "1px solid #C5A572", background: "#faf8f4" }}>
+          <p style={{ margin: "0 0 0.5rem", fontWeight: 600 }}>
+            RAV4 upgrade £{Number(booking.rav4Upgrade.feePounds || 0).toFixed(0)} · {String(booking.rav4Upgrade.status || "requested").replace(/_/g, " ")}
+          </p>
+          <p style={{ margin: "0 0 0.5rem" }}>
+            {booking.rav4Upgrade.status === "confirmed"
+              ? "Included in the payable total. Reserve the RAV4 for every applicable leg."
+              : booking.rav4Upgrade.status === "substituted_refunded"
+                ? "Upgrade fee refund path recorded. Record the payment refund separately if money was taken."
+                : "Not in the payable total until confirmed. Customer requested subject to confirmation."}
+          </p>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={Boolean(busy) || booking.rav4Upgrade.status === "confirmed"}
+              onClick={async () => {
+                setBusy("rav4-confirm");
+                setError("");
+                try {
+                  await setRav4UpgradeStatusFn({ bookingId, action: "confirm" });
+                  setMessage("RAV4 reservation confirmed.");
+                } catch (err) {
+                  setError(getCallableErrorMessage(err) || "Could not confirm the RAV4 upgrade.");
+                } finally {
+                  setBusy("");
+                }
+              }}
+            >
+              Confirm RAV4 reservation
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={Boolean(busy) || booking.rav4Upgrade.status !== "confirmed"}
+              onClick={async () => {
+                setBusy("rav4-refund");
+                setError("");
+                try {
+                  await setRav4UpgradeStatusFn({
+                    bookingId,
+                    action: "substitution_refund",
+                    note: "Different suitable vehicle used after RAV4 confirmation. Refund the upgrade fee.",
+                  });
+                  setMessage("RAV4 substitution refund recorded. Record any payment refund separately.");
+                } catch (err) {
+                  setError(getCallableErrorMessage(err) || "Could not record the RAV4 refund path.");
+                } finally {
+                  setBusy("");
+                }
+              }}
+            >
+              Record substitution refund
+            </button>
+          </div>
+        </div>
+      ) : null}
       <details className="quote-section">
         <summary>Fare guidance</summary>
-        <p className="text-xs text-gray-600">Published airport prices are for Oxford only. Quote Abingdon, Kidlington, Witney, Bicester, Didcot and other towns separately. Do not change a fare that has already been agreed.</p>
+        <p className="text-xs text-gray-600">Published airport prices are for Oxford only. Quote Abingdon, Kidlington, Witney, Bicester, Didcot and other towns separately. Do not change a fare that has already been agreed.{booking?.sohoSuggestedFarePounds ? ` Soho Farmhouse suggestion £${Number(booking.sohoSuggestedFarePounds).toFixed(0)}. It does not replace an agreed fare.` : ""}{booking?.estelleSuggestedFarePounds ? ` Estelle Manor suggestion £${Number(booking.estelleSuggestedFarePounds).toFixed(0)}. It does not replace an agreed fare.` : ""}</p>
       </details>
       {isBankTransferMethod(form.paymentMethod) && summary.label !== "Paid" ? (
         <p className="text-xs text-gray-600 mt-2">{SPIRES_BANK_DETAILS.accountName}. Sort code {SPIRES_BANK_DETAILS.sortCode}. Account {SPIRES_BANK_DETAILS.accountNumber}. The booking number is the reference.</p>
@@ -240,7 +316,7 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       {message ? <p role="status" className="text-sm mt-2" style={{ color: "#166534" }}>{message}</p> : null}
 
       <p className="text-sm mt-3">Save draft does not email anyone. Send quote emails {booking?.email || booking?.hirerEmail || "the address on this booking, once one is saved"}.</p>
-      <div className="flex flex-wrap gap-2 mt-3">
+      <div className="quote-actions">
         <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => run("draft", async () => {
           const fare = fareValue();
           if (!fare) return;
@@ -334,6 +410,23 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
           })}>{busy === "paid" ? "Saving…" : "Save payment"}</button>
         </div>
       ) : null}
+
+      <details className="quote-section">
+        <summary>Payment history</summary>
+        {Array.isArray(booking?.paymentEntries) && booking.paymentEntries.length > 0 ? (
+          <ul className="quote-history">
+            {booking.paymentEntries.map((entry: { clientRequestId?: string; amountPence?: number; method?: string; kind?: string; recordedAt?: unknown; createdAt?: unknown; at?: unknown; collectedBy?: string; holder?: string; paymentRecipient?: string; note?: string }, index: number) => (
+              <li key={entry.clientRequestId || index}>
+                <span>£{money(Number(entry.amountPence) || 0)}</span>
+                <span>{entry.method || entry.kind || "Payment"}</span>
+                <span>{sentLabel(entry.recordedAt || entry.createdAt || entry.at)}</span>
+                <span>{entry.collectedBy || entry.holder || entry.paymentRecipient || ""}</span>
+                {entry.note ? <span>{entry.note}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm">No payment records on this booking yet.</p>}
+      </details>
 
       <details className="quote-section">
         <summary>Email history</summary>

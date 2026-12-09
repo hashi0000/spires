@@ -85,7 +85,7 @@
         <li class="site-nav__item">
           <details class="site-nav__details">
             <summary class="site-nav__trigger" data-nav-group="airport">
-              <span class="site-nav__label">Airport transfers</span>
+              <span class="site-nav__label">Airports</span>
               <svg class="site-nav__chevron" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </summary>
             <div class="site-nav__panel site-nav__panel--wide">
@@ -177,12 +177,13 @@
                 <ul class="site-nav__links">
                   <li><a href="/about" data-nav="about"><span class="site-nav__name">About us</span><span class="site-nav__hint">The company</span></a></li>
                   <li><a href="/reviews" data-nav="reviews"><span class="site-nav__name">Reviews</span><span class="site-nav__hint">What customers have written</span></a></li>
-                  <li><a href="/contact" data-nav="contact"><span class="site-nav__name">Contact</span><span class="site-nav__hint">Request a quote</span></a></li>
                 </ul>
               </div>
             </div>
           </details>
         </li>
+        <!-- NAV-CONTACT-TOP: keep Contact as a top-level nav item; never nest under About -->
+        <li><a href="/contact" data-nav="contact"><span class="site-nav__label">Contact</span></a></li>
       </ul>
     </nav>
     <div class="site-header__actions">
@@ -196,7 +197,7 @@
       </div>
       <a href="tel:+447776897772" class="site-header__phone">07776 897772</a>
       <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-      <a href="https://customer.spires-taxis.com" class="btn btn--outline site-header__account" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+      <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
       <button type="button" class="site-menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
         <span></span><span></span><span></span>
       </button>
@@ -225,7 +226,7 @@
     </li>
     <li>
       <details class="site-menu__group">
-        <summary>Airport transfers</summary>
+        <summary>Airports</summary>
         <ul>
           <li><a href="/oxford-to-heathrow-taxi" data-nav="heathrow">Heathrow</a></li>
           <li><a href="/oxford-to-gatwick-taxi" data-nav="gatwick">Gatwick</a></li>
@@ -273,10 +274,11 @@
         <ul>
           <li><a href="/about" data-nav="about">About us</a></li>
           <li><a href="/reviews" data-nav="reviews">Reviews</a></li>
-          <li><a href="/contact" data-nav="contact">Contact</a></li>
         </ul>
       </details>
     </li>
+    <!-- NAV-CONTACT-TOP: keep Contact as a top-level mobile item; never nest under About -->
+    <li><a href="/contact" data-nav="contact">Contact</a></li>
   </ul>
   <div class="lang-menu lang-menu--mobile" data-lang-menu>
     <p class="lang-menu__heading">Language</p>
@@ -291,8 +293,8 @@
     <a href="/share" class="btn btn--share btn--block">Spires Share</a>
     <a href="tel:+447776897772" class="btn btn--outline btn--block">Call us</a>
     <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" class="btn btn--whatsapp btn--block" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
-    <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
-    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage my booking</a>
+    <a href="/contact#booking" class="btn btn--primary btn--block">Request a quote</a>
+    <a href="https://customer.spires-taxis.com" class="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer">Manage booking</a>
   </div>
 </aside>
 <!-- /SITE-HEADER -->
@@ -304,7 +306,7 @@
             <p class="hero__lead">Please read these terms carefully before booking with Spires Taxis.</p>
             <p><strong>Applies to journeys from:</strong> 19 November 2026 for new agreements</p>
             <p><strong>Published on this website:</strong> 19 November 2026</p>
-            <p>Version 2026-11-19. <a href="/terms/2026-11-19">Permanent copy of this version</a>. <a href="/terms/previous-public">Previous wording on this website</a>.</p>
+            <p>Version 2026-12-09. <a href="/terms/2026-12-09">Permanent copy of this version</a>. <a href="/terms/2026-11-19">Previous version 2026-11-19</a>. <a href="/terms/previous-public">Previous wording on this website</a>.</p>
         </div>
     </section>
 
@@ -347,27 +349,30 @@
     <section class="section section--soft">
         <div class="container">
             <div class="grid grid-2">
-                <div class="card fade-in">
+                                <div class="card fade-in">
                     <h3>Cancellations and Changes</h3>
                     <ul>
                         <li>Please notify us as soon as possible if you need to cancel or change your booking</li>
                         <li>Cancellations made less than 24 hours before the scheduled pickup may incur a cancellation fee</li>
                         <li>No-show charges may apply if you fail to appear at the scheduled pickup location</li>
-                        <li>Changes to booking details (times, addresses, etc.) should be communicated promptly</li>
-                        <li>We reserve the right to charge additional fees for significant changes to bookings</li>
                     </ul>
+                    <h4>Changes to your pickup time</h4>
+                    <p>Please contact us as soon as possible if you need to change your pickup time. All changes are subject to driver availability. Your original pickup time remains booked until Spires Taxis confirms the new time in writing.</p>
+                    <p>There is no automatic fee for requesting a same-day change. If accommodating the change adds costs, such as driver waiting time or arranging another driver, we’ll tell you the revised total and ask you to agree to it before we confirm the change.</p>
+                    <p>If we cannot accommodate the requested change, your original pickup remains available. If you can no longer travel at the original time and need to cancel, please tell us as soon as possible. Our existing late cancellation or no-show terms apply as appropriate. Any charge will reflect the loss we reasonably incur, taking into account costs saved and whether we can fill the slot.</p>
                 </div>
                 
                 <div class="card fade-in">
                     <h3>Waiting Time and Additional Charges</h3>
                     <ul>
-                        <li>We allow reasonable waiting time at pickup locations (typically 5-10 minutes)</li>
                         <li>For flight monitored airport terminal collection, 50 minutes are included from verified actual landing. Additional waiting is £5 per started 15 minutes. Flight delays before landing do not use this allowance.</li><li>For fixed time collection, including airport hotels unless otherwise agreed, 15 minutes are included from the booked clock time, then £5 per started 15 minutes. Flight monitoring and automatic adjustment for early or late flights are not included. Earlier collection or rescheduling is subject to availability. You must contact us promptly if delayed.</li><li>The airport waiting timer stops when you call or message Spires or your assigned driver to confirm that your whole group and luggage are ready at the agreed collection point. We record that contact time, not when the driver later enters it. Time caused by our driver is not charged.</li><li>Your booking and confirmation state your selected arrangement and rate. Please review and acknowledge these before submitting. Previously accepted bookings keep their agreed terms.</li>
-                        <li>Additional waiting time beyond the standard period may incur charges</li>
                         <li>Extra stops or route deviations may result in additional charges</li>
                         <li>Out-of-hours bookings (typically after midnight or before 6am) may incur surcharges</li>
                         <li>All additional charges will be communicated to you before the journey</li>
                     </ul>
+                    <h4>If your driver hasn’t arrived</h4>
+                    <p>Please allow 5 minutes after your confirmed pickup time before contacting us. There is no charge for time spent waiting for your driver to arrive.</p>
+                    <p>Waiting allowance when you are late remains separate from driver lateness. Time spent waiting for our driver to arrive is not charged under the customer waiting allowance.</p>
                 </div>
             </div>
         </div>

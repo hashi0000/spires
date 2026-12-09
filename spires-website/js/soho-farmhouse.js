@@ -113,6 +113,29 @@
     return "https://wa.me/447776897772?text=" + encodeURIComponent(whatsappText(state)).replace(/'/g, "%27");
   }
 
+  function money(amount) {
+    return amount == null ? "Not available" : "£" + amount;
+  }
+
+  function fillPrices() {
+    var fares = window.SPIRES_SOHO_FARES;
+    if (!fares) return;
+    document.querySelectorAll("[data-soho-amount='oxford-standard']").forEach(function (node) {
+      node.textContent = money(fares.oxford.standard.oneWay);
+    });
+    document.querySelectorAll("[data-soho-amount='oxford-eight']").forEach(function (node) {
+      node.textContent = money(fares.oxford.eight.oneWay);
+    });
+    var note = document.getElementById("soho-zone-note");
+    if (note) note.textContent = fares.note;
+    var body = document.getElementById("soho-airport-rows");
+    if (!body) return;
+    body.innerHTML = ["heathrow", "gatwick", "luton", "stansted", "birmingham", "bristol", "londonCity"].map(function (id) {
+      var row = fares[id];
+      return "<tr><th scope=\"row\">" + row.name + "</th><td>" + money(row.standard.oneWay) + "</td><td>" + money(row.standard.return) + "</td><td>" + money(row.eight.oneWay) + "</td><td>" + money(row.eight.return) + "</td></tr>";
+    }).join("");
+  }
+
   function boot() {
     var from = document.getElementById("soho-from");
     var to = document.getElementById("soho-to");
@@ -136,7 +159,7 @@
           ? "Choose two different places."
           : base.airportTrip
             ? "The one way airport price is the same in either direction. Tick the box if you want a return fare."
-            : "Oxford, Oxford Station and Soho Farmhouse are priced each way. A return fare is offered on airport routes only.";
+            : "Oxford City Centre, including the railway station, is priced each way. A return fare is offered on airport routes only.";
       }
       document.querySelectorAll(".js-soho-quote").forEach(function (link) {
         var journey = current(link.getAttribute("data-vehicle") || "");
@@ -192,6 +215,7 @@
     paint();
   }
 
+  fillPrices();
   if (document.readyState === "complete") boot();
   else document.addEventListener("DOMContentLoaded", boot);
 })();

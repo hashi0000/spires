@@ -3,6 +3,7 @@ import { User } from "firebase/auth";
 import { addDoc, collection, deleteField, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { AlertTriangle, ChevronLeft, ChevronRight, Phone, Plus, Search, X } from "lucide-react";
 import { Booking, Driver } from "../types/types";
+import LocationField from "./LocationField";
 import { db } from "../utils/firebase";
 import { fromDateAndTime } from "../utils/bookingDateTime";
 import { getBookingPickupDate } from "../utils/bookingSchedule";
@@ -449,26 +450,20 @@ const FamilyJobs: React.FC<Props> = ({
               <X />
             </button>
             <h3>{editing ? "Edit job" : "Add job"}</h3>
-            <label>
-              Pickup location
-              <input
-                list="family-job-places"
-                value={draft.pickupLocation}
-                onChange={(e) => updateDraft({ pickupLocation: e.target.value })}
-                autoComplete="street-address"
-                required
-              />
-            </label>
-            <label>
-              Drop off location
-              <input
-                list="family-job-places"
-                value={draft.destination}
-                onChange={(e) => updateDraft({ destination: e.target.value })}
-                autoComplete="street-address"
-                required
-              />
-            </label>
+            <LocationField
+              label="Pickup location"
+              value={draft.pickupLocation}
+              required
+              extraSuggestions={(locationSuggestions || []).map((label, index) => ({ id: `local-${index}`, label }))}
+              onChange={(value) => updateDraft({ pickupLocation: value })}
+            />
+            <LocationField
+              label="Drop off location"
+              value={draft.destination}
+              required
+              extraSuggestions={(locationSuggestions || []).map((label, index) => ({ id: `local-${index}`, label }))}
+              onChange={(value) => updateDraft({ destination: value })}
+            />
             <div className="family-jobs-split">
               <label>
                 Pickup date

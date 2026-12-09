@@ -4,8 +4,12 @@ import { onlineTermsAcceptance } from "../terms/bookingTerms";
 import { placeRecord } from "../locations/placeRecord";
 import { applyStopEnds, hasExtraStops, OPEN_RETURN_NOTICE, readStops, validateStops } from "./journeyStops";
 import { assessExecutiveBooking } from "../quotes/executiveService";
+import { sohoFarmhouseFare } from "../quotes/sohoFare";
+import { estelleManorFare } from "../quotes/estelleFare";
 import { cotswoldsRequest } from "../cotswoldsPolicy";
 import { CURRENT_WAITING_VERSION } from "../airportWaitingPolicy";
+import { normaliseCustomerPaymentMethod } from "./customerPaymentMethod";
+import { requestedRav4Upgrade } from "../rav4Upgrade";
 
 export const OFFICE_PHONE = "07776 897772";
 export const CONTACT_HELPER = "Please provide a phone number or email address so we can respond to your request.";
@@ -358,8 +362,9 @@ export function prepareGuestBooking(
   if (!collection.ok) return collection;
   const hire = cotswoldsRequest(body, dateTime, vehicleType, options.now);
   if (!hire.ok) return hire;
-  const paymentRaw = str(body.paymentMethod).toLowerCase();
-  const paymentMethod = ["cash", "card", "bank transfer", "undecided"].includes(paymentRaw) ? paymentRaw : "undecided";
+  const paymentChoice = normaliseCustomerPaymentMethod(body.paymentMethod);
+  if (!paymentChoice.ok) return { ok: false, error: paymentChoice.error };
+  const paymentMethod = paymentChoice.method;
   const details = (str(body.specialRequirements) || str(body.notes) || str(body.message)).slice(0, 2000);
   const websiteEnquiryRef = /^ST-[A-Z0-9]{6}$/.test(str(body.websiteEnquiryRef)) ? str(body.websiteEnquiryRef) : "";
   const rawLandingPath = str(body.websiteLandingPath);
@@ -433,7 +438,28 @@ export function prepareGuestBooking(
     status: "pending",
     customerStatus: "pending",
     adminStatus: "pending",
+    ...(requestedRav4Upgrade(vehicleType, bookingType) && flag(body.rav4UpgradeRequested)
+      ? { rav4Upgrade: requestedRav4Upgrade(vehicleType, bookingType) }
+      : {}),
     ...executiveFields,
+    ...(() => {
+      const soho = sohoFarmhouseFare({
+        pickup: ends.pickup,
+        destination: ends.destination,
+        vehicleType,
+        bookingType,
+        stops,
+      });
+      if (soho && soho.amount != null) return { sohoSuggestedFarePounds: soho.amount, sohoFareKind: soho.kind };
+      const estelle = estelleManorFare({
+        pickup: ends.pickup,
+        destination: ends.destination,
+        vehicleType,
+        bookingType,
+        stops,
+      });
+      return estelle && estelle.amount != null ? { estelleSuggestedFarePounds: estelle.amount, estelleFareKind: estelle.kind } : {};
+    })(),
     ...hire.fields,
     depositRequired: false,
     depositStatus: "not_required",

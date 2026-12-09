@@ -8,7 +8,7 @@ export function formatVehicleTypeLabel(type?: string | null): string {
 
 export function vehicleClassExamples(type?: string | null): string {
   if (type === "executive") return "Mercedes E Class or equivalent";
-  if (type === "standard") return "Toyota RAV4 / Corolla or similar";
+  if (type === "standard") return "Hyundai Ioniq or similar";
   if (type === "8_seater" || type === "8-seater") return "Mercedes Vito or similar";
   return "";
 }

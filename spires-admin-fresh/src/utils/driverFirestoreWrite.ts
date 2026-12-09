@@ -36,6 +36,15 @@ export function buildDriverComplianceUpdate(partial: Partial<Driver>): Record<st
   if (partial.address !== undefined) u.address = partial.address;
   if (partial.notes !== undefined) u.notes = partial.notes;
   if (partial.isSchoolApproved !== undefined) u.isSchoolApproved = partial.isSchoolApproved;
+  if (partial.defaultVehicleId !== undefined) {
+    u.defaultVehicleId = partial.defaultVehicleId ? partial.defaultVehicleId : deleteField();
+  }
+  if (partial.secondaryVehicleId !== undefined) {
+    u.secondaryVehicleId = partial.secondaryVehicleId && partial.secondaryVehicleId !== partial.defaultVehicleId
+      ? partial.secondaryVehicleId
+      : deleteField();
+  }
+  if (partial.staffRole !== undefined) u.staffRole = partial.staffRole === "pa" ? "pa" : "driver";
 
   const lic = partial.licensing;
   if (lic) {
@@ -108,6 +117,9 @@ export function newDriverFirestorePayload(driver: Omit<Driver, 'id' | 'createdAt
     address: driver.address ?? '',
     notes: driver.notes ?? '',
     isSchoolApproved: driver.isSchoolApproved ?? false,
+    ...(driver.defaultVehicleId ? { defaultVehicleId: driver.defaultVehicleId } : {}),
+    ...(driver.secondaryVehicleId && driver.secondaryVehicleId !== driver.defaultVehicleId ? { secondaryVehicleId: driver.secondaryVehicleId } : {}),
+    staffRole: driver.staffRole === "pa" ? "pa" : "driver",
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
   };

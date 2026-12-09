@@ -21,6 +21,8 @@ export const expenseTypes = [
   { value: 'fuel' as const, label: '⛽ Fuel' },
   { value: 'parking' as const, label: '🅿️ Parking' },
   { value: 'tolls' as const, label: '🛣️ Tolls' },
+  { value: 'airport' as const, label: 'Airport charges' },
+  { value: 'driver' as const, label: 'Driver payment' },
   { value: 'maintenance' as const, label: '🔧 Vehicle Maintenance' },
   { value: 'cleaning' as const, label: '🧽 Vehicle Cleaning' },
   { value: 'other' as const, label: '📋 Other' }

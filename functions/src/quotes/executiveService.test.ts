@@ -105,6 +105,7 @@ describe("executive Heathrow service", () => {
       ["Didcot", "Heathrow"],
       ["Bicester", "Heathrow"],
       ["Witney", "Heathrow"],
+      ["Estelle Manor, Witney", "Heathrow"],
       ["Kidlington", "Heathrow"],
       ["Oxford", "Gatwick"],
     ];

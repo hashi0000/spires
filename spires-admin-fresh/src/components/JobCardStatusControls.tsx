@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Booking } from "../types/types";
 import { auth, db, functions } from "../utils/firebase";
 import { getCallableErrorMessage } from "../utils/callableErrorMessage";
@@ -39,16 +40,19 @@ export function JobCardStatusControls({
   paymentPaid: boolean;
 }) {
   const [open, setOpen] = useState<"status" | "payment" | "">("");
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [partAmount, setPartAmount] = useState("");
   const [method, setMethod] = useState(String(booking.paymentMethod || "cash") || "cash");
   const rootRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDoc = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen("");
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !popRef.current?.contains(target)) setOpen("");
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
@@ -128,6 +132,9 @@ export function JobCardStatusControls({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
+          const rect = event.currentTarget.getBoundingClientRect();
+          const top = rect.bottom + 260 > window.innerHeight && rect.top > 260 ? rect.top - 260 : rect.bottom + 6;
+          setBox({ top, left: Math.min(rect.left, window.innerWidth - 300) });
           setOpen((current) => (current === "status" ? "" : "status"));
           setMessage("");
         }}
@@ -142,6 +149,9 @@ export function JobCardStatusControls({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
+          const rect = event.currentTarget.getBoundingClientRect();
+          const top = rect.bottom + 320 > window.innerHeight && rect.top > 320 ? rect.top - 320 : rect.bottom + 6;
+          setBox({ top, left: Math.min(rect.left, window.innerWidth - 300) });
           setOpen((current) => (current === "payment" ? "" : "payment"));
           setMessage("");
           setPartAmount(suggested);
@@ -149,8 +159,8 @@ export function JobCardStatusControls({
       >
         {paymentLabel}
       </button>
-      {open === "status" ? (
-        <div className="job-card-popover" role="dialog" aria-label="Journey status">
+      {open === "status" && box ? createPortal(
+        <div ref={popRef} className="ops-pop" role="dialog" aria-label="Journey status" style={{ top: box.top, left: box.left }}>
           <p className="job-card-popover-title">Journey status</p>
           <div className="job-card-popover-actions">
             {STATUS_OPTIONS.map((option) => (
@@ -166,10 +176,11 @@ export function JobCardStatusControls({
             ))}
           </div>
           {message ? <p role="status">{message}</p> : null}
-        </div>
+        </div>,
+        document.body
       ) : null}
-      {open === "payment" ? (
-        <div className="job-card-popover" role="dialog" aria-label="Payment controls">
+      {open === "payment" && box ? createPortal(
+        <div ref={popRef} className="ops-pop" role="dialog" aria-label="Payment controls" style={{ top: box.top, left: box.left }}>
           <p className="job-card-popover-title">Payment</p>
           {!due.ok ? <p className="job-card-exception">{due.reason}</p> : null}
           {due.kind === "account" ? <p>On account — no payment to collect.</p> : null}
@@ -198,7 +209,8 @@ export function JobCardStatusControls({
             </>
           ) : null}
           {message ? <p role="status">{message}</p> : null}
-        </div>
+        </div>,
+        document.body
       ) : null}
     </div>
   );

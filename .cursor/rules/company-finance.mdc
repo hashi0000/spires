@@ -1,0 +1,18 @@
+---
+description: Company finance for Spires Taxis Ltd stays inside the office app and uses the existing booking money figures.
+alwaysApply: true
+---
+
+# Company finance
+
+Use completed bookings, `bookingMoney`, and `amountReceivedPence` as the source for fares and customer cash. Do not create a second booking or invoice store.
+
+Keep driver earnings separate from customer payment status. A driver payment is not an operating expense and must not be deducted again in estimated profit.
+
+Store National Insurance numbers and bank details only in `driverPrivate`. Mask them in the office UI. Do not copy them onto `drivers`, bookings, exports, or driver statements.
+
+Commission plans stay drafts until an admin approves a settlement. Approved settlements keep the figures they stored. Correct them with an adjustment, not by rewriting the booking fare.
+
+Label management profit as provisional until the accountant confirms principal or agent presentation. Do not describe the exports as HMRC or Making Tax Digital compliant, and do not submit tax or payroll from this system.
+
+Do not add driver fuel, personal vehicle costs, personal loans, or personal Uber income to company expenses.
