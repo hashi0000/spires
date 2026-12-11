@@ -41,6 +41,8 @@ const crypto_1 = require("crypto");
 const admin = __importStar(require("firebase-admin"));
 const cotswoldsPolicy_1 = require("../cotswoldsPolicy");
 const guestRequest_1 = require("../bookings/guestRequest");
+const vehicleExtras_1 = require("../bookings/vehicleExtras");
+const paymentMethod_1 = require("../bookings/paymentMethod");
 const functions = __importStar(require("firebase-functions/v1"));
 const driverReminderEmail_1 = require("../driverReminderEmail");
 const emails_1 = require("../quotes/emails");
@@ -96,10 +98,15 @@ exports.createCustomerBooking = functions.https.onCall(async (data, context) => 
         throw httpsError("failed-precondition", decision.error);
     const dateTime = str(data?.dateTime);
     const vehicleType = str(data?.vehicleType);
-    const paymentChoice = (0, customerPaymentMethod_1.normaliseCustomerPaymentMethod)(data?.paymentMethod);
-    if (!paymentChoice.ok)
-        throw httpsError("invalid-argument", paymentChoice.error);
-    const paymentMethod = paymentChoice.method;
+    const customerSnap = await db().collection("customers").doc(context.auth.uid).get();
+    const accountBilling = (0, paymentMethod_1.savedAccountBilling)(customerSnap.data());
+    let paymentMethod = accountBilling;
+    if (!paymentMethod) {
+        const paymentChoice = (0, customerPaymentMethod_1.normaliseCustomerPaymentMethod)(data?.paymentMethod);
+        if (!paymentChoice.ok)
+            throw httpsError("invalid-argument", paymentChoice.error);
+        paymentMethod = paymentChoice.method;
+    }
     const stops = (0, journeyStops_1.readStops)(data || {}, "stops", str(data?.pickup), str(data?.destination));
     const stopError = (0, journeyStops_1.validateStops)(stops);
     if (stopError)
@@ -131,7 +138,18 @@ exports.createCustomerBooking = functions.https.onCall(async (data, context) => 
             throw httpsError("invalid-argument", "The return needs to be at the same time as the outward journey, or later.");
         }
     }
-    const passengers = Number(data?.passengers) || 1;
+    const counts = (0, vehicleExtras_1.readJourneyCounts)({
+        vehicleType: vehicleType === "8_seater" || vehicleType === "executive" ? vehicleType : "standard",
+        bookingType,
+        passengers: data?.passengers,
+        luggage: data?.luggage,
+        returnPassengers: data?.returnPassengers,
+        returnLuggage: data?.returnLuggage,
+        reuseOutboundCounts: data?.reuseOutboundCounts,
+    });
+    if (!counts.ok)
+        throw httpsError("invalid-argument", counts.error);
+    const passengers = Number(counts.fields.passengers);
     const executive = (0, executiveService_1.isExecutiveVehicle)(vehicleType)
         ? (0, executiveService_1.assessExecutiveBooking)({
             passengers: Number(data?.passengers),
@@ -180,8 +198,8 @@ exports.createCustomerBooking = functions.https.onCall(async (data, context) => 
         ...((0, placeRecord_1.placeRecord)(data?.pickupPlace || ends.pickupPlace, ends.pickup) ? { pickupPlace: (0, placeRecord_1.placeRecord)(data?.pickupPlace || ends.pickupPlace, ends.pickup) } : {}),
         ...((0, placeRecord_1.placeRecord)(data?.destinationPlace || ends.destinationPlace, ends.destination) ? { destinationPlace: (0, placeRecord_1.placeRecord)(data?.destinationPlace || ends.destinationPlace, ends.destination) } : {}),
         dateTime,
-        passengers,
-        luggage: Number(data?.luggage) || 0,
+        ...counts.fields,
+        luggageNote: str(data?.luggageNote).slice(0, 500),
         specialRequirements: str(data?.specialRequirements).slice(0, 2000),
         bookingType,
         returnTrip: bookingType === "return",
@@ -208,9 +226,12 @@ exports.createCustomerBooking = functions.https.onCall(async (data, context) => 
         depositStatus: "not_required",
         flightNumber: data?.airportCollection === true ? str(data?.flightNumber) : "",
         terminal: data?.airportCollection === true ? str(data?.terminal) : "",
-        ...((0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) && (data?.rav4UpgradeRequested === true || data?.rav4UpgradeRequested === "yes")
-            ? { rav4Upgrade: (0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) }
-            : {}),
+        ...(() => {
+            const rav4 = data?.rav4UpgradeRequested === true || data?.rav4UpgradeRequested === "yes"
+                ? (0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType, ends.pickup, ends.destination)
+                : null;
+            return rav4 ? { rav4Upgrade: rav4 } : {};
+        })(),
         status: "pending",
         customerStatus: "pending",
         adminStatus: "pending",

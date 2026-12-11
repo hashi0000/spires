@@ -439,47 +439,49 @@
               <input type="checkbox" id="airport-collection" name="airportCollection" value="yes">
               <span>I'm being picked up from an airport</span>
             </label>
-            <div id="flight-fields" class="form-row" hidden>
-              <div class="form-field">
-                <label for="flight-number">Flight number</label>
-                <input type="text" id="flight-number" name="flightNumber" placeholder="For example BA123">
+            <div id="airport-details" hidden>
+              <div id="flight-fields" class="form-row">
+                <div class="form-field">
+                  <label for="flight-number">Flight number</label>
+                  <input type="text" id="flight-number" name="flightNumber" placeholder="For example BA123">
+                </div>
+                <div class="form-field" id="terminal-field">
+                  <label for="terminal">Terminal</label>
+                  <input type="text" id="terminal" name="terminal" placeholder="For example T5">
+                </div>
+                <div class="form-field">
+                  <label for="collection-kind">Collection place</label>
+                  <select id="collection-kind" name="collectionLocationKind">
+                    <option value="terminal">Airport terminal</option>
+                    <option value="hotel">Airport hotel</option>
+                  </select>
+                </div>
+                <div class="form-field" id="collection-arrangement-field">
+                  <label for="collection-arrangement">Collection arrangement</label>
+                  <select id="collection-arrangement" name="collectionArrangement">
+                    <option value="flight_monitored">Flight monitored collection</option>
+                    <option value="fixed_time">Fixed time collection</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="collection-location">Exact collection location</label>
+                  <input type="text" id="collection-location" name="collectionLocation" placeholder="Terminal or hotel name and address">
+                </div>
+                <div class="form-field" id="arrival-date-field">
+                  <label for="arrival-date">Arrival date</label>
+                  <input type="date" id="arrival-date" name="arrivalDate">
+                </div>
               </div>
-              <div class="form-field">
-                <label for="terminal">Terminal</label>
-                <input type="text" id="terminal" name="terminal" placeholder="For example T5">
+              <div id="fixed-time-note" class="form-help" hidden>
+                <p>Your driver is scheduled for your chosen collection time. Flight monitoring is not included with this option, and your pickup will not automatically change if your flight arrives early or late. Earlier collection or rescheduling is subject to availability. Please contact us promptly if you are delayed.</p>
+                <p>A flight number on this booking is reference information only.</p>
+                <label class="check-line"><input type="checkbox" name="fixedTimeAcknowledged"><span>I understand that my flight will not be monitored and my collection time will not automatically change.</span></label>
               </div>
-              <div class="form-field">
-                <label for="collection-kind">Collection place</label>
-                <select id="collection-kind" name="collectionLocationKind">
-                  <option value="terminal">Airport terminal</option>
-                  <option value="hotel">Airport hotel</option>
-                </select>
+              <div id="collection-help" hidden>
+                <label class="check-line"><input type="checkbox" name="precedingFlight" value="yes"><span>I am arriving on a flight before a hotel collection</span></label>
+                <label class="check-line"><input type="checkbox" name="travellingIndependently" value="yes"><span>I am travelling independently to the hotel</span></label>
               </div>
-              <div class="form-field">
-                <label for="collection-arrangement">Collection arrangement</label>
-                <select id="collection-arrangement" name="collectionArrangement">
-                  <option value="flight_monitored">Flight monitored collection</option>
-                  <option value="fixed_time">Fixed time collection</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label for="collection-location">Exact collection location</label>
-                <input type="text" id="collection-location" name="collectionLocation" placeholder="Terminal or hotel name and address">
-              </div>
-              <div class="form-field" id="arrival-date-field">
-                <label for="arrival-date">Arrival date</label>
-                <input type="date" id="arrival-date" name="arrivalDate">
-              </div>
-            </div>
-            <div id="fixed-time-note" class="form-help" hidden>
-              <p>Your driver is scheduled for your chosen collection time. Flight monitoring is not included with this option, and your pickup will not automatically change if your flight arrives early or late. Earlier collection or rescheduling is subject to availability. Please contact us promptly if you are delayed.</p>
-              <p>A flight number on this booking is reference information only.</p>
-              <label class="check-line"><input type="checkbox" name="fixedTimeAcknowledged"><span>I understand that my flight will not be monitored and my collection time will not automatically change.</span></label>
-            </div>
-            <div id="collection-help" class="form-help" hidden>
-              <label class="check-line"><input type="checkbox" name="precedingFlight" value="yes"><span>I am arriving on a flight before a hotel collection</span></label>
-              <label class="check-line"><input type="checkbox" name="travellingIndependently" value="yes"><span>I am travelling independently to the hotel</span></label>
-
+              <p id="airport-allowance" class="form-help"></p>
             </div>
           </fieldset>
 
@@ -522,6 +524,35 @@
                 <label for="return-destination">Return destination</label>
                 <input type="text" id="return-destination" name="returnDestination">
               </div>
+              <label class="check-line" for="reuse-outbound-counts">
+                <input type="checkbox" id="reuse-outbound-counts" name="reuseOutboundCounts" value="yes">
+                <span>Use the same passenger and luggage counts for the return</span>
+              </label>
+              <div class="form-row" id="return-counts">
+                <div class="form-field">
+                  <label for="return-passengers">Return passengers</label>
+                  <input type="number" id="return-passengers" name="returnPassengers" min="1" max="8">
+                  <p id="return-passengers-error" class="field-error" role="alert" hidden></p>
+                </div>
+                <div class="form-field">
+                  <label for="return-luggage">Return luggage</label>
+                  <select id="return-luggage" name="returnLuggage">
+                    <option value="">Please choose</option>
+                    <option value="0">0 – No luggage</option>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10">10</option>
+                  </select>
+                  <p id="return-luggage-error" class="field-error" role="alert" hidden></p>
+                </div>
+              </div>
               <label class="check-line" for="return-airport">
                 <input type="checkbox" id="return-airport" name="returnAirportCollection" value="yes">
                 <span>I'm being picked up from an airport</span>
@@ -539,7 +570,7 @@
                       <option value="hotel">Airport hotel</option>
                     </select>
                   </div>
-                  <div class="form-field">
+                  <div class="form-field" id="return-collection-arrangement-field">
                     <label for="return-collection-arrangement">Collection arrangement</label>
                     <select id="return-collection-arrangement" name="returnCollectionArrangement">
                       <option value="flight_monitored">Flight monitored collection</option>
@@ -557,43 +588,65 @@
                 </div>
                 <div id="return-fixed-time-note" class="form-help" hidden>
                   <p>The driver is booked for the return time you choose. The flight is not monitored, and the pickup does not move if the flight is early or late.</p>
+                  <p>A flight number on this booking is reference information only.</p>
                   <label class="check-line"><input type="checkbox" name="returnFixedTimeAcknowledged"><span>I understand the return flight will not be monitored.</span></label>
                 </div>
+                <div id="return-collection-help" hidden>
+                  <label class="check-line"><input type="checkbox" name="returnPrecedingFlight" value="yes"><span>I am arriving on a flight before a hotel collection</span></label>
+                  <label class="check-line"><input type="checkbox" name="returnTravellingIndependently" value="yes"><span>I am travelling independently to the hotel</span></label>
+                </div>
+                <p id="return-airport-allowance" class="form-help"></p>
               </div>
             </fieldset>
-          </div>
-
-          <div id="airport-note" class="form-help" hidden>
-            <p>Flight monitored collection includes 50 minutes from the verified actual landing. Fixed time collection includes 15 minutes from the booked collection time. Additional waiting is charged at £5 per started 15 minutes after your included allowance.</p>
-            <p>Waiting caused by our driver is not charged. A hotel collection stays at the booked time unless we agree a different time. Bookings already accepted keep the terms agreed at the time.</p>
-            <p>If you would prefer a later pickup, choose fixed time collection and allow enough time for immigration, luggage and reaching the collection point. Your driver will be scheduled for that time; earlier pickup is subject to availability.</p>
           </div>
 
           <div class="form-row">
             <div class="form-field">
               <label for="passengers">Passengers</label>
-              <input type="number" id="passengers" name="passengers" min="1" max="4" value="1" required>
+              <input type="number" id="passengers" name="passengers" min="1" max="8" inputmode="numeric" required aria-required="true" aria-describedby="passengers-error">
+              <p id="passengers-error" class="field-error" role="alert" hidden></p>
             </div>
             <div class="form-field">
               <label for="luggage">Luggage pieces</label>
-              <input type="number" id="luggage" name="luggage" min="0" max="10" value="0">
+              <select id="luggage" name="luggage" required aria-required="true" aria-describedby="luggage-error">
+                <option value="">Please choose</option>
+                <option value="0">0 – No luggage</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+              </select>
+              <p id="luggage-error" class="field-error" role="alert" hidden></p>
             </div>
+          </div>
+          <div class="form-field">
+            <label for="luggage-note">Luggage notes</label>
+            <textarea id="luggage-note" name="luggageNote" rows="2" placeholder="Large cases, pushchairs, or other bulky items"></textarea>
           </div>
 
           <fieldset class="vehicle-choice">
             <legend>Vehicle</legend>
             <label class="choice-card">
               <input type="radio" name="vehicleType" value="standard" required>
-              <span><strong>Standard Car</strong><br>Up to 4 passengers. Hyundai Ioniq or similar. Luggage space depends on the number and size of your bags.</span>
+              <span><strong>Standard Car</strong><br>Up to 4 passengers. Hyundai Ioniq or similar.</span>
             </label>
             <div id="rav4-upgrade" class="form-help" hidden>
-              <p><strong>Need extra boot space?</strong></p>
-              <p>Reserve our Toyota RAV4 Hybrid for extra room for your suitcases and bags.</p>
-              <label class="check-line" for="rav4-upgrade-requested">
-                <input type="checkbox" id="rav4-upgrade-requested" name="rav4UpgradeRequested" value="yes">
-                <span id="rav4-upgrade-label">Reserve the RAV4 for £10 extra</span>
+              <p><strong>Need extra boot space or more legroom?</strong></p>
+              <p>Request our Toyota RAV4 Hybrid for your journey.</p>
+              <label class="check-line" id="rav4-upgrade-one-way-line" for="rav4-upgrade-one-way">
+                <input type="checkbox" id="rav4-upgrade-one-way" name="rav4UpgradeRequested" value="yes">
+                <span>Request the RAV4 for £10 extra</span>
               </label>
-              <p id="rav4-upgrade-note">RAV4 reservation is subject to confirmation. The upgrade is not taken until we confirm the vehicle.</p>
+              <label class="check-line" id="rav4-upgrade-return-line" for="rav4-upgrade-return" hidden>
+                <input type="checkbox" id="rav4-upgrade-return" name="rav4UpgradeRequested" value="yes">
+                <span>Request the RAV4 for £15 extra for both journeys</span>
+              </label>
             </div>
             <label class="choice-card">
               <input type="radio" name="vehicleType" value="8_seater">
@@ -605,17 +658,19 @@
             </label>
             <p class="form-help" id="executive-note" hidden>Tell us how many passengers and how much luggage you have. We confirm the car is suitable before we accept the booking. This sends a request. It does not confirm a vehicle or take payment.</p>
             <p class="form-help">The vehicle may vary. Luggage space depends on how many people are travelling and the size of the bags.</p>
+            <p class="form-help" id="luggage-warning">Your fare includes luggage that fits in the boot of your booked vehicle. Please choose a vehicle with enough boot space for everything you're bringing. If your luggage needs space outside the boot at pickup, a £15 excess luggage charge applies to that journey where the driver can safely carry it. The driver has the final say on whether the luggage can be carried.</p>
           </fieldset>
 
           <div class="form-field">
             <label for="payment">How would you like to pay?</label>
-            <select id="payment" name="paymentMethod" required>
+            <select id="payment" name="paymentMethod" required aria-describedby="payment-error">
               <option value="">Please choose</option>
               <option value="undecided">Not decided yet</option>
               <option value="cash">Cash, pay the driver</option>
               <option value="card">Card, pay the driver</option>
               <option value="bank transfer">Bank transfer</option>
             </select>
+            <p id="payment-error" class="field-error" role="alert" hidden></p>
           </div>
 
           <div class="form-field">
@@ -712,7 +767,7 @@
 
 <script src="/js/service-policy.js" defer></script>
 <script src="/js/cotswolds-booking.js" defer></script>
-<script src="/js/guest-booking.js?v=5" defer></script>
+<script src="/js/guest-booking.js?v=12" defer></script>
 <!-- SITE-FOOTER -->
 <footer class="site-footer no-print">
   <div class="container site-footer__grid">

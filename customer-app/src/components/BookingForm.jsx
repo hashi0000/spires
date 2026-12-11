@@ -983,11 +983,13 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                     onChange={(event) => setFormData({ ...formData, rav4UpgradeRequested: event.target.checked })}
                     style={{ width: 18, height: 18, marginTop: 2 }}
                   />
-                  <span>{formData.bookingType === "return" ? RAV4_UPGRADE.returnLabel : RAV4_UPGRADE.oneWayLabel}</span>
+                  <span>{formData.bookingType === "return"
+                    ? "Request the RAV4 for £" + rav4UpgradeFeePounds(formData.bookingType, formData.pickup, formData.destination) + " extra for both journeys"
+                    : "Request the RAV4 for £" + rav4UpgradeFeePounds(formData.bookingType, formData.pickup, formData.destination) + " extra"}</span>
                 </label>
                 {formData.rav4UpgradeRequested ? (
                   <p style={{ margin: "0.65rem 0 0", fontSize: "0.85rem", color: "#555" }}>
-                    {RAV4_UPGRADE.pendingNote} Extra £{rav4UpgradeFeePounds(formData.bookingType)} shown separately until confirmed.
+                    {RAV4_UPGRADE.pendingNote} Extra £{rav4UpgradeFeePounds(formData.bookingType, formData.pickup, formData.destination)} shown separately until confirmed.
                   </p>
                 ) : null}
               </div>
@@ -1107,7 +1109,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
             </p>
             {formData.vehicleType === "standard" && formData.rav4UpgradeRequested ? (
               <p style={{ margin: "0 0 0.5rem" }}>
-                RAV4 Hybrid upgrade requested (+£{rav4UpgradeFeePounds(formData.bookingType)}, subject to confirmation).
+                RAV4 Hybrid upgrade requested (+£{rav4UpgradeFeePounds(formData.bookingType, formData.pickup, formData.destination)}, subject to confirmation).
               </p>
             ) : null}
             <p style={{ margin: 0 }}>

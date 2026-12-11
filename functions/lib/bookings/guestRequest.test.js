@@ -7,6 +7,7 @@ const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const bookingTerms_1 = require("../terms/bookingTerms");
 const guestRequest_1 = require("./guestRequest");
+const paymentMethod_1 = require("./paymentMethod");
 const today = "2026-11-02";
 const now = Date.parse("2026-11-02T12:00:00Z");
 function body(overrides = {}) {
@@ -134,6 +135,36 @@ class MemoryGuestDb {
         if (!blank.ok || blank.spam)
             return;
         strict_1.default.equal(blank.record.heardAbout, undefined);
+    });
+    (0, node_test_1.it)("requires an explicit passenger count and accepts no luggage", () => {
+        const missingPassengers = prepare({ passengers: "" });
+        strict_1.default.equal(missingPassengers.ok, false);
+        const missingLuggage = prepare({ luggage: "" });
+        strict_1.default.equal(missingLuggage.ok, false);
+        const noLuggage = prepare({ luggage: "0", rav4UpgradeRequested: "yes" });
+        strict_1.default.equal(noLuggage.ok, true);
+        if (!noLuggage.ok || noLuggage.spam)
+            return;
+        strict_1.default.equal(noLuggage.record.luggage, 0);
+        strict_1.default.equal(noLuggage.record.rav4UpgradeStatus, "requested");
+        strict_1.default.equal(noLuggage.record.rav4SupplementPence, 1000);
+        strict_1.default.equal(noLuggage.record.additionalCharges, undefined);
+        const tooMany = prepare({ passengers: "5" });
+        strict_1.default.equal(tooMany.ok, false);
+    });
+    (0, node_test_1.it)("does not create a retail booking until a payment method is chosen", () => {
+        const missing = prepare({ paymentMethod: "" });
+        strict_1.default.equal(missing.ok, false);
+        if (missing.ok)
+            return;
+        strict_1.default.equal(missing.error, paymentMethod_1.PAYMENT_REQUIRED_MESSAGE);
+        const placeholder = prepare({ paymentMethod: "Please choose" });
+        strict_1.default.equal(placeholder.ok, false);
+        const chosen = prepare({ paymentMethod: "card" });
+        strict_1.default.equal(chosen.ok, true);
+        if (!chosen.ok || chosen.spam)
+            return;
+        strict_1.default.equal(chosen.record.paymentMethod, "card");
     });
     (0, node_test_1.it)("keeps a request pending and does not invent a login", () => {
         const result = prepare({ vehicleType: "8_seater", passengers: "6", luggage: "4" });

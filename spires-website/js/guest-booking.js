@@ -10,10 +10,9 @@
   var journey = document.getElementById("journey");
   var returnFields = document.getElementById("return-fields");
   var airport = document.getElementById("airport-collection");
-  var flightFields = document.getElementById("flight-fields");
   var returnAirport = document.getElementById("return-airport");
   var returnFlight = document.getElementById("return-flight-field");
-  var airportNote = document.getElementById("airport-note");
+  var airportDetails = document.getElementById("airport-details");
   var passengers = document.getElementById("passengers");
   var contactError = document.getElementById("contact-error");
   var status = document.getElementById("booking-status");
@@ -89,47 +88,80 @@
     if (returnDestination && returnDestination.dataset.edited !== "1" && pickup) returnDestination.value = pickup.value;
   }
 
-  function clearCollectionFields(prefix) {
-    var names = prefix
-      ? ["returnFlightNumber", "returnCollectionLocationKind", "returnCollectionArrangement", "returnCollectionLocation", "returnArrivalDate"]
-      : ["flightNumber", "terminal", "collectionLocationKind", "collectionArrangement", "collectionLocation", "arrivalDate"];
-    names.forEach(function (name) {
-      var field = form.elements[name];
-      if (!field) return;
-      if (field.tagName === "SELECT") {
-        field.value = name.indexOf("Arrangement") >= 0 ? "flight_monitored" : name.indexOf("Kind") >= 0 ? "terminal" : field.value;
-        if (name.indexOf("Kind") >= 0) field.value = "terminal";
-        if (name.indexOf("Arrangement") >= 0) field.value = "flight_monitored";
-      } else {
-        field.value = "";
-      }
+  function syncAirportInputs() {
+    [airportDetails, returnFlight].forEach(function (root) {
+      if (!root) return;
+      Array.prototype.forEach.call(root.querySelectorAll("input, select, textarea"), function (field) {
+        field.disabled = Boolean(field.closest("[hidden]"));
+      });
     });
-    var ack = form.querySelector(prefix ? "[name='returnFixedTimeAcknowledged']" : "[name='fixedTimeAcknowledged']");
-    if (ack) ack.checked = false;
-    ["precedingFlight", "travellingIndependently"].forEach(function (name) {
-      if (prefix) return;
+  }
+
+  function clearChecks(names) {
+    names.forEach(function (name) {
       if (form.elements[name]) form.elements[name].checked = false;
     });
   }
 
-  function syncRav4Upgrade() {
-    var box = document.getElementById("rav4-upgrade");
-    var input = document.getElementById("rav4-upgrade-requested");
-    var label = document.getElementById("rav4-upgrade-label");
-    var standard = selectedVehicle() === "standard";
-    show(box, standard);
-    if (!standard && input) input.checked = false;
-    if (label) {
-      label.textContent = journey && journey.value === "return"
-        ? "Reserve the RAV4 for £15 extra for both journeys"
-        : "Reserve the RAV4 for £10 extra";
-    }
+  function oneHotelChoice(chosen, other) {
+    var current = form.elements[chosen];
+    var alternate = form.elements[other];
+    if (current && alternate && current.checked) alternate.checked = false;
+  }
+
+  function legMode(kindName, arrangementName) {
+    var kind = form.elements[kindName] && form.elements[kindName].value === "hotel" ? "hotel" : "terminal";
+    var requested = form.elements[arrangementName] && form.elements[arrangementName].value === "fixed_time" ? "fixed_time" : "flight_monitored";
+    var arrangement = kind === "hotel" ? "fixed_time" : requested;
+    return { hotel: kind === "hotel", fixed: arrangement === "fixed_time", monitored: arrangement !== "fixed_time" };
+  }
+
+  function allowanceText(mode) {
+    if (mode.hotel) return "A hotel collection stays at the booked time. The included wait is 15 minutes from that time.";
+    if (mode.fixed) return "Fixed time collection includes 15 minutes from the booked collection time.";
+    return "Flight monitored collection includes 50 minutes from the verified actual landing.";
   }
 
   function toggleJourney() {
     var isReturn = journey && journey.value === "return";
     show(returnFields, isReturn);
     if (isReturn) mirrorReturn();
+  }
+
+  function rav4Pounds() {
+    var pickup = String((document.getElementById("pickup") && document.getElementById("pickup").value) || "");
+    var destination = String((document.getElementById("destination") && document.getElementById("destination").value) || "");
+    var venue = /estelle manor|eynskam hall|ox29\s*6pn|soho farmhouse/i;
+    var fromVenue = venue.test(pickup);
+    var involves = fromVenue || venue.test(destination);
+    var isReturn = Boolean(journey && journey.value === "return");
+    if (isReturn) return involves ? 25 : 15;
+    return fromVenue ? 15 : 10;
+  }
+
+  function syncRav4Upgrade() {
+    var box = document.getElementById("rav4-upgrade");
+    var oneWay = document.getElementById("rav4-upgrade-one-way");
+    var ret = document.getElementById("rav4-upgrade-return");
+    var standard = selectedVehicle() === "standard";
+    var isReturn = Boolean(journey && journey.value === "return");
+    var pounds = rav4Pounds();
+    var oneText = document.querySelector("#rav4-upgrade-one-way-line span");
+    var returnText = document.querySelector("#rav4-upgrade-return-line span");
+    if (oneText) oneText.textContent = "Request the RAV4 for £" + pounds + " extra";
+    if (returnText) returnText.textContent = "Request the RAV4 for £" + pounds + " extra for both journeys";
+    var requested = standard && ((oneWay && oneWay.checked) || (ret && ret.checked));
+    show(box, standard);
+    show(document.getElementById("rav4-upgrade-one-way-line"), standard && !isReturn);
+    show(document.getElementById("rav4-upgrade-return-line"), standard && isReturn);
+    if (oneWay) {
+      oneWay.checked = requested && !isReturn;
+      oneWay.disabled = !standard || isReturn;
+    }
+    if (ret) {
+      ret.checked = requested && isReturn;
+      ret.disabled = !standard || !isReturn;
+    }
   }
 
   function syncAssistance() {
@@ -164,26 +196,65 @@
     return "";
   }
 
+  function fieldValue(name) {
+    var field = form.elements[name];
+    return field ? String(field.value || "") : "";
+  }
+
+  function boxChecked(name) {
+    return Boolean(form.elements[name] && form.elements[name].checked);
+  }
+
+  function collectionState(on, prefix) {
+    var named = function (name) {
+      return prefix ? prefix + name.charAt(0).toUpperCase() + name.slice(1) : name;
+    };
+    if (!on) {
+      return { kind: "", arrangement: "", location: "", arrival: "", flight: "", ack: false, preceding: false, independent: false };
+    }
+    var kind = fieldValue(named("collectionLocationKind")) === "hotel" ? "hotel" : "terminal";
+    var arrangement = kind === "hotel" || fieldValue(named("collectionArrangement")) === "fixed_time" ? "fixed_time" : "flight_monitored";
+    var precedingName = prefix ? "returnPrecedingFlight" : "precedingFlight";
+    var independentName = prefix ? "returnTravellingIndependently" : "travellingIndependently";
+    var preceding = kind === "hotel" && boxChecked(precedingName);
+    var independent = kind === "hotel" && boxChecked(independentName) && !preceding;
+    return {
+      kind: kind,
+      arrangement: arrangement,
+      location: fieldValue(named("collectionLocation")),
+      arrival: arrangement === "flight_monitored" ? fieldValue(named("arrivalDate")) : "",
+      flight: fieldValue(prefix ? "returnFlightNumber" : "flightNumber"),
+      ack: arrangement === "fixed_time" && boxChecked(named("fixedTimeAcknowledged")),
+      preceding: preceding,
+      independent: independent
+    };
+  }
+
   function toggleAirport() {
-    var outbound = airport && airport.checked;
-    var inbound = returnAirport && returnAirport.checked && journey && journey.value === "return";
-    if (airport && !outbound) clearCollectionFields("");
-    if (returnAirport && !inbound) clearCollectionFields("return");
-    show(flightFields, outbound);
+    var outbound = Boolean(airport && airport.checked);
+    var inbound = Boolean(returnAirport && returnAirport.checked && journey && journey.value === "return");
+    var outMode = legMode("collectionLocationKind", "collectionArrangement");
+    var returnMode = legMode("returnCollectionLocationKind", "returnCollectionArrangement");
+    show(airportDetails, outbound);
     show(returnFlight, inbound);
-    show(airportNote, outbound || inbound);
-    show(document.getElementById("collection-help"), outbound || inbound);
-    var fixed = document.getElementById("fixed-time-note");
-    var arrangement = form.elements.collectionArrangement;
-    var kind = form.elements.collectionLocationKind;
-    show(fixed, outbound && ((kind && kind.value === "hotel") || (arrangement && arrangement.value === "fixed_time")));
-    var flightDate = document.getElementById("arrival-date-field");
-    show(flightDate, outbound && !(kind && kind.value === "hotel") && !(arrangement && arrangement.value === "fixed_time"));
-    var returnKind = form.elements.returnCollectionLocationKind;
-    var returnArrangement = form.elements.returnCollectionArrangement;
-    var returnFixedOn = inbound && ((returnKind && returnKind.value === "hotel") || (returnArrangement && returnArrangement.value === "fixed_time"));
-    show(document.getElementById("return-fixed-time-note"), returnFixedOn);
-    show(document.getElementById("return-arrival-date-field"), inbound && !returnFixedOn);
+    show(document.getElementById("terminal-field"), outbound && !outMode.hotel);
+    show(document.getElementById("collection-arrangement-field"), outbound && !outMode.hotel);
+    show(document.getElementById("arrival-date-field"), outbound && outMode.monitored);
+    show(document.getElementById("fixed-time-note"), outbound && outMode.fixed);
+    show(document.getElementById("collection-help"), outbound && outMode.hotel);
+    var allowance = document.getElementById("airport-allowance");
+    if (allowance) allowance.textContent = outbound ? allowanceText(outMode) : "";
+    if (!outMode.hotel) clearChecks(["precedingFlight", "travellingIndependently"]);
+    show(document.getElementById("return-collection-arrangement-field"), inbound && !returnMode.hotel);
+    show(document.getElementById("return-arrival-date-field"), inbound && returnMode.monitored);
+    show(document.getElementById("return-fixed-time-note"), inbound && returnMode.fixed);
+    show(document.getElementById("return-collection-help"), inbound && returnMode.hotel);
+    var returnAllowance = document.getElementById("return-airport-allowance");
+    if (returnAllowance) returnAllowance.textContent = inbound ? allowanceText(returnMode) : "";
+    if (!returnMode.hotel) clearChecks(["returnPrecedingFlight", "returnTravellingIndependently"]);
+    if (!outMode.fixed) clearChecks(["fixedTimeAcknowledged"]);
+    if (!returnMode.fixed) clearChecks(["returnFixedTimeAcknowledged"]);
+    syncAirportInputs();
   }
 
   var dateField = document.getElementById("date");
@@ -194,7 +265,7 @@
   ["pickup", "destination"].forEach(function (id) {
     var field = document.getElementById(id);
     if (!field) return;
-    field.addEventListener("change", showSohoFare);
+    field.addEventListener("change", function () { showSohoFare(); syncRav4Upgrade(); });
     function followOutbound() {
       if (journey && journey.value === "return") {
         mirrorReturn();
@@ -204,6 +275,7 @@
     field.addEventListener("input", function () {
       followOutbound();
       showSohoFare();
+      syncRav4Upgrade();
     });
     field.addEventListener("change", followOutbound);
   });
@@ -221,6 +293,16 @@
     field.addEventListener("change", markEdited);
   });
   if (airport) airport.addEventListener("change", toggleAirport);
+  [["precedingFlight", "travellingIndependently"], ["returnPrecedingFlight", "returnTravellingIndependently"]].forEach(function (pair) {
+    pair.forEach(function (name) {
+      if (!form.elements[name]) return;
+      form.elements[name].addEventListener("change", function () {
+        oneHotelChoice(name, pair[0] === name ? pair[1] : pair[0]);
+      });
+    });
+  });
+  var paymentSelect = document.getElementById("payment");
+  if (paymentSelect) paymentSelect.addEventListener("change", validatePayment);
   if (returnAirport) returnAirport.addEventListener("change", toggleAirport);
   ["assistanceRequested", "walkingAid", "wheelchairCarriage"].forEach(function (name) {
     if (form.elements[name]) form.elements[name].addEventListener("change", syncAssistance);
@@ -245,7 +327,6 @@
       }
     });
   });
-  syncRav4Upgrade();
   var params = new URLSearchParams();
   try { params = new URLSearchParams(window.location.search); } catch (err) { params = new URLSearchParams(); }
   var requestedVehicle = params.get("vehicle") || "";
@@ -337,6 +418,7 @@
       }
     }
     showSohoFare();
+    syncRav4Upgrade();
   }
   applyRoutePrefill();
   applyRequestedVehicle();
@@ -346,7 +428,26 @@
   });
   toggleJourney();
   toggleAirport();
+  syncRav4Upgrade();
   syncPassengers();
+  syncReturnCounts();
+  ["passengers", "luggage", "return-passengers", "return-luggage"].forEach(function (id) {
+    var field = document.getElementById(id);
+    if (!field) return;
+    field.addEventListener("change", function () {
+      if (id.indexOf("return-") === 0) {
+        var reuse = document.getElementById("reuse-outbound-counts");
+        if (reuse) reuse.checked = false;
+      }
+      syncReturnCounts();
+      validateCounts();
+    });
+  });
+  var reuseCounts = document.getElementById("reuse-outbound-counts");
+  if (reuseCounts) reuseCounts.addEventListener("change", function () {
+    syncReturnCounts();
+    validateCounts();
+  });
   if (window.location.hash === "#booking") {
     var bookingCard = document.getElementById("booking");
     if (bookingCard && bookingCard.scrollIntoView) {
@@ -385,6 +486,93 @@
     status.textContent = message || "";
   }
 
+  function fieldError(id, message) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || "";
+  }
+
+  function countValue(id) {
+    var field = document.getElementById(id);
+    return field ? String(field.value || "").trim() : "";
+  }
+
+  function validateCounts() {
+    var type = selectedVehicle();
+    var max = type === "8_seater" || type === "executive" ? 8 : 4;
+    var passengersValue = countValue("passengers");
+    var luggageValue = countValue("luggage");
+    var passengerMessage = "";
+    var luggageMessage = "";
+    if (!/^\d+$/.test(passengersValue) || Number(passengersValue) < 1 || Number(passengersValue) > max) {
+      passengerMessage = type === "8_seater"
+        ? "An 8 Seater can take up to 8 passengers."
+        : type === "executive"
+          ? "Enter the number of passengers travelling, from 1 to 8."
+          : "A Standard Car can take up to 4 passengers. Please choose the 8 Seater for larger groups.";
+      if (!passengersValue) passengerMessage = "Enter the number of passengers.";
+    }
+    if (!/^\d+$/.test(luggageValue) || Number(luggageValue) > 10) {
+      luggageMessage = luggageValue ? "Enter the number of luggage pieces, from 0 to 10." : "Enter the luggage count. Choose 0 if there is no luggage.";
+    }
+    fieldError("passengers-error", passengerMessage);
+    fieldError("luggage-error", luggageMessage);
+    markInvalid("passengers", Boolean(passengerMessage));
+    markInvalid("luggage", Boolean(luggageMessage));
+    var returnPassengerMessage = "";
+    var returnLuggageMessage = "";
+    var isReturn = journey && journey.value === "return";
+    var reuse = document.getElementById("reuse-outbound-counts");
+    if (isReturn && !(reuse && reuse.checked)) {
+      var returnPassengers = countValue("return-passengers");
+      var returnLuggage = countValue("return-luggage");
+      if (!/^\d+$/.test(returnPassengers) || Number(returnPassengers) < 1 || Number(returnPassengers) > max) {
+        returnPassengerMessage = returnPassengers ? passengerMessage || "Enter the return passenger count." : "Enter the return passenger count, or choose to use the outward counts.";
+      }
+      if (!/^\d+$/.test(returnLuggage) || Number(returnLuggage) > 10) {
+        returnLuggageMessage = returnLuggage ? "Enter the number of luggage pieces, from 0 to 10." : "Enter the return luggage count, or choose to use the outward counts.";
+      }
+    }
+    fieldError("return-passengers-error", returnPassengerMessage);
+    fieldError("return-luggage-error", returnLuggageMessage);
+    markInvalid("return-passengers", Boolean(returnPassengerMessage));
+    markInvalid("return-luggage", Boolean(returnLuggageMessage));
+    return !passengerMessage && !luggageMessage && !returnPassengerMessage && !returnLuggageMessage;
+  }
+
+  function markInvalid(id, invalid) {
+    var field = document.getElementById(id);
+    if (!field) return;
+    field.classList.toggle("is-invalid", invalid);
+    if (invalid) field.setAttribute("aria-invalid", "true");
+    else field.removeAttribute("aria-invalid");
+  }
+
+  function validatePayment() {
+    var paymentField = document.getElementById("payment");
+    var paymentError = document.getElementById("payment-error");
+    var paymentMethod = paymentField ? String(paymentField.value || "").trim().toLowerCase() : "";
+    var allowed = { cash: true, card: true, "bank transfer": true, undecided: true };
+    var message = allowed[paymentMethod] ? "" : "Please choose how you'd like to pay.";
+    if (paymentError) {
+      paymentError.hidden = !message;
+      paymentError.textContent = message;
+    }
+    markInvalid("payment", Boolean(message));
+    return !message;
+  }
+
+  function syncReturnCounts() {
+    var reuse = document.getElementById("reuse-outbound-counts");
+    var returnPassengers = document.getElementById("return-passengers");
+    var returnLuggage = document.getElementById("return-luggage");
+    var copied = Boolean(reuse && reuse.checked);
+    if (!copied) return;
+    if (returnPassengers) returnPassengers.value = countValue("passengers");
+    if (returnLuggage) returnLuggage.value = countValue("luggage");
+  }
+
   function successHtml(body) {
     body = body || {};
     var reference = escapeHtml(body.bookingNumber);
@@ -396,6 +584,10 @@
         ? "<p>This is an Executive Car request for a Heathrow transfer. It is not a confirmed booking. No vehicle is reserved, and we will not take payment until we confirm availability. We confirm the car is suitable for your passengers and luggage before we accept it.</p>"
         : "<p>This is not a confirmed booking yet. We will review the journey and send a quote. The journey is confirmed only after that quote is accepted.</p>"
     ];
+    parts.push("<p>Your fare includes luggage that fits in the boot of your booked vehicle. Please choose a vehicle with enough boot space for everything you're bringing. If your luggage needs space outside the boot at pickup, a £15 excess luggage charge applies to that journey where the driver can safely carry it. The driver has the final say on whether the luggage can be carried.</p>");
+    if (document.getElementById("rav4-upgrade-one-way") && document.getElementById("rav4-upgrade-one-way").checked || document.getElementById("rav4-upgrade-return") && document.getElementById("rav4-upgrade-return").checked) {
+      parts.push("<p>Your Toyota RAV4 Hybrid request is waiting for confirmation. The upgrade fee is not included until we confirm the car.</p>");
+    }
     if (body.contactBy === "phone") {
       parts.push("<p>Our team will contact you on the phone number you gave us. We do not send a text message for this request.</p>");
       parts.push("<p>An account needs an email address. You do not need one for us to deal with this request.</p>");
@@ -422,6 +614,18 @@
     setStatus("");
     if (contactError) contactError.hidden = true;
     if (termsError) termsError.hidden = true;
+    var answersReady = validateCounts();
+    var paymentReady = validatePayment();
+    if (!answersReady || !paymentReady) {
+      var firstAnswer = document.getElementById(
+        !countValue("passengers") ? "passengers"
+          : !countValue("luggage") ? "luggage"
+            : !paymentReady ? "payment"
+              : "return-passengers"
+      );
+      if (firstAnswer) firstAnswer.focus();
+      return;
+    }
 
     var data = new FormData(form);
     var name = String(data.get("name") || "").trim();
@@ -453,19 +657,6 @@
       setStatus("Please choose a Standard Car or an 8 Seater.");
       return;
     }
-    var paymentMethod = String(data.get("paymentMethod") || "").trim();
-    if (!paymentMethod) {
-      setStatus("Please choose how you'd like to pay.");
-      var paymentField = document.getElementById("payment");
-      if (paymentField) {
-        paymentField.classList.add("is-invalid");
-        paymentField.focus();
-        if (paymentField.scrollIntoView) paymentField.scrollIntoView({ block: "center", behavior: "smooth" });
-      }
-      return;
-    }
-    var paymentFieldOk = document.getElementById("payment");
-    if (paymentFieldOk) paymentFieldOk.classList.remove("is-invalid");
     if (selectedVehicle() === "executive") {
       var executiveCheck = window.SPIRES_classifyExecutive ? window.SPIRES_classifyExecutive({
         pickup: data.get("pickup"),
@@ -516,6 +707,11 @@
       if (!field || !field.dataset.place) return null;
       try { return JSON.parse(field.dataset.place); } catch (err) { return null; }
     }
+    var airportOn = Boolean(airport && airport.checked);
+    var returnOn = Boolean(returnAirport && returnAirport.checked && data.get("bookingType") === "return");
+    var outboundCollection = collectionState(airportOn, "");
+    var returnCollection = collectionState(returnOn, "return");
+    var rav4Choice = document.getElementById(data.get("bookingType") === "return" ? "rav4-upgrade-return" : "rav4-upgrade-one-way");
     var payload = {
       name: name,
       email: email,
@@ -532,27 +728,31 @@
       hireItinerary: data.get("hireItinerary"),
       timedHireAccepted: data.get("timedHireAccepted") === "yes",
       vehicleType: selectedVehicle(),
-      passengers: data.get("passengers"),
-      luggage: data.get("luggage"),
+      passengers: countValue("passengers"),
+      luggage: countValue("luggage"),
+      luggageNote: data.get("luggageNote") || "",
+      reuseOutboundCounts: Boolean(journey && journey.value === "return" && document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked),
+      returnPassengers: journey && journey.value === "return" ? (document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked ? countValue("passengers") : countValue("return-passengers")) : "",
+      returnLuggage: journey && journey.value === "return" ? (document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked ? countValue("luggage") : countValue("return-luggage")) : "",
       paymentMethod: data.get("paymentMethod"),
       message: data.get("message"),
       heardAbout: data.get("heardAbout") || "",
       heardAboutDetail: heardAbout && heardAbout.value === "other" ? (data.get("heardAboutDetail") || "") : "",
-      airportCollection: airport && airport.checked,
-      flightNumber: airport && airport.checked ? (data.get("flightNumber") || "") : "",
-      terminal: airport && airport.checked ? (data.get("terminal") || "") : "",
-      waitingPolicyVersion: (airport && airport.checked) || (returnAirport && returnAirport.checked) ? (window.SpiresServicePolicy && window.SpiresServicePolicy.version) || "2026-11-19" : "",
-      collectionLocationKind: airport && airport.checked ? (data.get("collectionLocationKind") || "terminal") : "",
-      collectionArrangement: airport && airport.checked ? (data.get("collectionArrangement") || "flight_monitored") : "",
-      collectionLocation: airport && airport.checked ? (data.get("collectionLocation") || "") : "",
-      arrivalDate: airport && airport.checked ? (data.get("arrivalDate") || "") : "",
-      precedingFlight: airport && airport.checked && data.get("precedingFlight") === "yes",
-      travellingIndependently: airport && airport.checked && data.get("travellingIndependently") === "yes",
+      airportCollection: airportOn,
+      flightNumber: outboundCollection.flight,
+      terminal: airportOn && outboundCollection.kind === "terminal" ? (data.get("terminal") || "") : "",
+      waitingPolicyVersion: airportOn || returnOn ? (window.SpiresServicePolicy && window.SpiresServicePolicy.version) || "2026-11-19" : "",
+      collectionLocationKind: outboundCollection.kind,
+      collectionArrangement: outboundCollection.arrangement,
+      collectionLocation: outboundCollection.location,
+      arrivalDate: outboundCollection.arrival,
+      precedingFlight: outboundCollection.preceding,
+      travellingIndependently: outboundCollection.independent,
       assistanceRequested: data.get("assistanceRequested") === "yes",
       assistanceNote: data.get("assistanceNote") || "",
       walkingAid: data.get("walkingAid") === "yes",
       wheelchairCarriage: data.get("wheelchairCarriage") === "yes",
-      fixedTimeAcknowledged: airport && airport.checked && Boolean(form.querySelector("[name='fixedTimeAcknowledged']") && form.querySelector("[name='fixedTimeAcknowledged']").checked),
+      fixedTimeAcknowledged: outboundCollection.ack,
       returnDate: data.get("returnDate") || "",
       returnTime: journey && journey.openReturn ? "" : (data.get("returnTime") || ""),
       stops: journey ? journey.stops : [],
@@ -561,14 +761,16 @@
       returnNoticeNote: journey ? journey.returnNoticeNote : "",
       returnPickupLocation: data.get("returnPickupLocation") || "",
       returnDestination: data.get("returnDestination") || "",
-      returnAirportCollection: returnAirport && returnAirport.checked,
-      returnFlightNumber: returnAirport && returnAirport.checked ? (data.get("returnFlightNumber") || "") : "",
-      returnCollectionLocationKind: returnAirport && returnAirport.checked ? (data.get("returnCollectionLocationKind") || "terminal") : "",
-      returnCollectionArrangement: returnAirport && returnAirport.checked ? (data.get("returnCollectionArrangement") || "flight_monitored") : "",
-      returnCollectionLocation: returnAirport && returnAirport.checked ? (data.get("returnCollectionLocation") || "") : "",
-      returnArrivalDate: returnAirport && returnAirport.checked ? (data.get("returnArrivalDate") || "") : "",
-      returnFixedTimeAcknowledged: returnAirport && returnAirport.checked && Boolean(form.querySelector("[name='returnFixedTimeAcknowledged']") && form.querySelector("[name='returnFixedTimeAcknowledged']").checked),
-      rav4UpgradeRequested: selectedVehicle() === "standard" && Boolean(form.querySelector("#rav4-upgrade-requested") && form.querySelector("#rav4-upgrade-requested").checked),
+      returnAirportCollection: returnOn,
+      returnFlightNumber: returnCollection.flight,
+      returnCollectionLocationKind: returnCollection.kind,
+      returnCollectionArrangement: returnCollection.arrangement,
+      returnCollectionLocation: returnCollection.location,
+      returnArrivalDate: returnCollection.arrival,
+      returnPrecedingFlight: returnCollection.preceding,
+      returnTravellingIndependently: returnCollection.independent,
+      returnFixedTimeAcknowledged: returnCollection.ack,
+      rav4UpgradeRequested: selectedVehicle() === "standard" && Boolean(rav4Choice && rav4Choice.checked && !rav4Choice.disabled),
       termsAccepted: true,
       termsVersion: "2026-12-09",
       submissionId: submissionId(),

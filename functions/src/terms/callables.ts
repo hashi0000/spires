@@ -5,6 +5,8 @@ import { createHash, randomBytes } from "crypto";
 import * as admin from "firebase-admin";
 import { cotswoldsRequest } from "../cotswoldsPolicy";
 import { collectionTerms } from "../bookings/guestRequest";
+import { readJourneyCounts } from "../bookings/vehicleExtras";
+import { savedAccountBilling } from "../bookings/paymentMethod";
 import * as functions from "firebase-functions/v1";
 import { escapeHtml } from "../driverReminderEmail";
 import { sendHtmlEmail } from "../quotes/emails";
@@ -76,9 +78,14 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
 
   const dateTime = str(data?.dateTime);
   const vehicleType = str(data?.vehicleType);
-  const paymentChoice = normaliseCustomerPaymentMethod(data?.paymentMethod);
-  if (!paymentChoice.ok) throw httpsError("invalid-argument", paymentChoice.error);
-  const paymentMethod = paymentChoice.method;
+  const customerSnap = await db().collection("customers").doc(context.auth.uid).get();
+  const accountBilling = savedAccountBilling(customerSnap.data());
+  let paymentMethod = accountBilling;
+  if (!paymentMethod) {
+    const paymentChoice = normaliseCustomerPaymentMethod(data?.paymentMethod);
+    if (!paymentChoice.ok) throw httpsError("invalid-argument", paymentChoice.error);
+    paymentMethod = paymentChoice.method;
+  }
   const stops = readStops(data || {}, "stops", str(data?.pickup), str(data?.destination));
   const stopError = validateStops(stops);
   if (stopError) throw httpsError("invalid-argument", stopError);
@@ -107,7 +114,17 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
       throw httpsError("invalid-argument", "The return needs to be at the same time as the outward journey, or later.");
     }
   }
-  const passengers = Number(data?.passengers) || 1;
+  const counts = readJourneyCounts({
+    vehicleType: vehicleType === "8_seater" || vehicleType === "executive" ? vehicleType : "standard",
+    bookingType,
+    passengers: data?.passengers,
+    luggage: data?.luggage,
+    returnPassengers: data?.returnPassengers,
+    returnLuggage: data?.returnLuggage,
+    reuseOutboundCounts: data?.reuseOutboundCounts,
+  });
+  if (!counts.ok) throw httpsError("invalid-argument", counts.error);
+  const passengers = Number(counts.fields.passengers);
   const executive = isExecutiveVehicle(vehicleType)
     ? assessExecutiveBooking({
         passengers: Number(data?.passengers),
@@ -149,8 +166,8 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     ...(placeRecord(data?.pickupPlace || ends.pickupPlace, ends.pickup) ? { pickupPlace: placeRecord(data?.pickupPlace || ends.pickupPlace, ends.pickup) } : {}),
     ...(placeRecord(data?.destinationPlace || ends.destinationPlace, ends.destination) ? { destinationPlace: placeRecord(data?.destinationPlace || ends.destinationPlace, ends.destination) } : {}),
     dateTime,
-    passengers,
-    luggage: Number(data?.luggage) || 0,
+    ...counts.fields,
+    luggageNote: str(data?.luggageNote).slice(0, 500),
     specialRequirements: str(data?.specialRequirements).slice(0, 2000),
     bookingType,
     returnTrip: bookingType === "return",
@@ -178,9 +195,12 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     depositStatus: "not_required",
     flightNumber: data?.airportCollection === true ? str(data?.flightNumber) : "",
     terminal: data?.airportCollection === true ? str(data?.terminal) : "",
-    ...(requestedRav4Upgrade(vehicleType, bookingType) && (data?.rav4UpgradeRequested === true || data?.rav4UpgradeRequested === "yes")
-      ? { rav4Upgrade: requestedRav4Upgrade(vehicleType, bookingType) }
-      : {}),
+    ...(() => {
+      const rav4 = data?.rav4UpgradeRequested === true || data?.rav4UpgradeRequested === "yes"
+        ? requestedRav4Upgrade(vehicleType, bookingType, ends.pickup, ends.destination)
+        : null;
+      return rav4 ? { rav4Upgrade: rav4 } : {};
+    })(),
     status: "pending",
     customerStatus: "pending",
     adminStatus: "pending",

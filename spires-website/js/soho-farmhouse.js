@@ -1,10 +1,11 @@
 /**
- * Oxford / Soho Farmhouse quote links.
- * Uses the existing contact form prefill and keeps advertising parameters
- * on the quote URL. Return fares are offered only when an airport is selected.
+ * Soho Farmhouse journey selector.
+ * Fares come from SPIRES_sohoFare. Advertising parameters stay on the quote URL.
  */
 (function () {
   var AD_KEYS = ["gclid", "gbraid", "wbraid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+  var VENUE = "Soho Farmhouse";
+  var OXFORD = "Oxford City Centre (including Railway Station)";
 
   function adParams() {
     var incoming = new URLSearchParams(window.location.search);
@@ -21,196 +22,134 @@
     return out;
   }
 
-  function isAirport(value) {
-    return /Airport$/.test(String(value || ""));
-  }
-
-  function vehicleLabel(value) {
-    if (value === "standard") return "Standard Car";
-    if (value === "8_seater") return "8 Seater";
-    return "";
-  }
-
-  function stateFrom(fromValue, toValue, vehicle, wantReturn) {
-    var airportTrip = isAirport(fromValue) || isAirport(toValue);
-    var returnJourney = Boolean(airportTrip && wantReturn);
-    return {
-      pickup: fromValue,
-      destination: toValue,
-      vehicle: vehicle || "",
-      airportTrip: airportTrip,
-      airportCollection: isAirport(fromValue),
-      returnJourney: returnJourney,
-      returnAirportCollection: returnJourney && isAirport(toValue)
-    };
-  }
-
-  function quoteHref(state) {
-    var params = adParams();
-    params.set("pickup", state.pickup);
-    params.set("destination", state.destination);
-    if (state.vehicle) params.set("vehicle", state.vehicle);
-    if (state.airportCollection) params.set("airportCollection", "1");
-    if (state.returnJourney) {
-      params.set("bookingType", "return");
-      if (state.returnAirportCollection) params.set("returnAirportCollection", "1");
-    }
-    return "/contact?" + params.toString() + "#booking";
-  }
-
-  function whatsappText(state) {
-    var vehicle = vehicleLabel(state.vehicle);
-    var lines;
-    if (state.airportCollection) {
-      lines = [
-        "Hi Spires Taxis, I'm enquiring about a " + state.pickup + " to " + state.destination + " transfer.",
-        "",
-        "Arrival date:",
-        "Flight number:",
-        "Arrival terminal:",
-        "Destination address:",
-        "Passengers:",
-        "Luggage:",
-        "One way or return: " + (state.returnJourney ? "Return" : ""),
-        vehicle ? "Vehicle: " + vehicle : "Vehicle:",
-        "",
-        "Could you please confirm availability?"
-      ];
-    } else if (isAirport(state.destination)) {
-      lines = [
-        "Hi Spires Taxis, I'm enquiring about a " + state.pickup + " to " + state.destination + " transfer.",
-        "",
-        "Travel date:",
-        "Preferred pickup time:",
-        "Pickup address:",
-        "Destination / terminal:",
-        "Passengers:",
-        "Luggage:",
-        "One way or return: " + (state.returnJourney ? "Return" : ""),
-        vehicle ? "Vehicle: " + vehicle : "Vehicle:",
-        "",
-        "Could you please confirm availability?"
-      ];
-    } else {
-      lines = [
-        "Hi Spires Taxis, I'm enquiring about a private transfer between " + state.pickup + " and " + state.destination + ".",
-        "",
-        "Travel date:",
-        "Preferred pickup time:",
-        "Pickup:",
-        "Destination:",
-        "Passengers:",
-        "Luggage:",
-        vehicle ? "Vehicle: " + vehicle : "Vehicle:",
-        "",
-        "Could you please confirm availability?"
-      ];
-    }
-    return lines.join("\n");
-  }
-
-  function whatsappHref(state) {
-    return "https://wa.me/447776897772?text=" + encodeURIComponent(whatsappText(state)).replace(/'/g, "%27");
+  function selected(name) {
+    var field = document.querySelector("input[name='" + name + "']:checked");
+    return field ? field.value : "";
   }
 
   function money(amount) {
-    return amount == null ? "Not available" : "£" + amount;
+    return amount == null ? "Request a quote" : "£" + amount;
   }
 
   function fillPrices() {
     var fares = window.SPIRES_SOHO_FARES;
-    if (!fares) return;
-    document.querySelectorAll("[data-soho-amount='oxford-standard']").forEach(function (node) {
-      node.textContent = money(fares.oxford.standard.oneWay);
-    });
-    document.querySelectorAll("[data-soho-amount='oxford-eight']").forEach(function (node) {
-      node.textContent = money(fares.oxford.eight.oneWay);
-    });
-    var note = document.getElementById("soho-zone-note");
-    if (note) note.textContent = fares.note;
     var body = document.getElementById("soho-airport-rows");
-    if (!body) return;
+    if (!fares || !body) return;
     body.innerHTML = ["heathrow", "gatwick", "luton", "stansted", "birmingham", "bristol", "londonCity"].map(function (id) {
       var row = fares[id];
-      return "<tr><th scope=\"row\">" + row.name + "</th><td>" + money(row.standard.oneWay) + "</td><td>" + money(row.standard.return) + "</td><td>" + money(row.eight.oneWay) + "</td><td>" + money(row.eight.return) + "</td></tr>";
+      return "<tr><th scope=\"row\">" + row.name + "</th><td data-label=\"Standard one way\">" + money(row.standard.oneWay) + "</td><td data-label=\"Standard return\">" + money(row.standard.return) + "</td><td data-label=\"8 Seater one way\">" + money(row.eight.oneWay) + "</td><td data-label=\"8 Seater return\">" + money(row.eight.return) + "</td></tr>";
     }).join("");
   }
 
   function boot() {
-    var from = document.getElementById("soho-from");
-    var to = document.getElementById("soho-to");
-    var swap = document.getElementById("soho-swap");
-    var returnWrap = document.getElementById("soho-return");
+    var place = document.getElementById("soho-place");
+    var fares = document.getElementById("soho-fares");
+    if (!place || !fares || !window.SPIRES_sohoFare) return;
     var returnBox = document.getElementById("soho-return-check");
-    var note = document.getElementById("soho-journey-note");
-    if (!from || !to) return;
+    var params = new URLSearchParams(window.location.search);
+    if ((params.get("airport") || "").toLowerCase() === "heathrow" || window.location.hash === "#heathrow") {
+      var airportMode = document.querySelector("input[name='soho-mode'][value='airport']");
+      var toVenue = document.querySelector("input[name='soho-direction'][value='to-venue']");
+      if (airportMode) airportMode.checked = true;
+      if (toVenue) toVenue.checked = true;
+      place.value = "Heathrow Airport";
+    }
 
     function current(vehicle) {
-      return stateFrom(from.value, to.value, vehicle, returnBox && returnBox.checked);
+      var mode = selected("soho-mode") || "oxford";
+      var toVenue = selected("soho-direction") === "to-venue";
+      var other = mode === "oxford" ? OXFORD : place.value;
+      var airportTrip = mode === "airport";
+      var wantReturn = Boolean(airportTrip && returnBox && returnBox.checked);
+      var pickup = toVenue ? other : VENUE;
+      var destination = toVenue ? VENUE : other;
+      return {
+        pickup: pickup,
+        destination: destination,
+        vehicle: vehicle || "",
+        airportTrip: airportTrip,
+        airportCollection: /Airport$/.test(pickup),
+        returnJourney: wantReturn,
+        returnAirportCollection: wantReturn && /Airport$/.test(destination)
+      };
+    }
+
+    function quoteHref(state) {
+      var query = adParams();
+      query.set("pickup", state.pickup);
+      query.set("destination", state.destination);
+      if (state.vehicle) query.set("vehicle", state.vehicle);
+      if (state.airportCollection) query.set("airportCollection", "1");
+      if (state.returnJourney) {
+        query.set("bookingType", "return");
+        if (state.returnAirportCollection) query.set("returnAirportCollection", "1");
+      }
+      return "/contact?" + query.toString() + "#booking";
+    }
+
+    function fareFor(state) {
+      if (!state.vehicle) return null;
+      return window.SPIRES_sohoFare({
+        pickup: state.pickup,
+        destination: state.destination,
+        vehicle: state.vehicle,
+        bookingType: state.returnJourney ? "return" : "one_way"
+      });
     }
 
     function paint() {
-      var same = from.value === to.value;
-      var base = current("");
-      if (returnWrap) returnWrap.hidden = !base.airportTrip;
-      if (returnBox && !base.airportTrip) returnBox.checked = false;
-      if (note) {
-        note.textContent = same
-          ? "Choose two different places."
-          : base.airportTrip
-            ? "The one way airport price is the same in either direction. Tick the box if you want a return fare."
-            : "Oxford City Centre, including the railway station, is priced each way. A return fare is offered on airport routes only.";
+      var sample = current("");
+      var airport = sample.airportTrip;
+      var placeField = document.getElementById("soho-place-field");
+      var returnWrap = document.getElementById("soho-return");
+      var offer = document.getElementById("soho-return-offer");
+      var compare = document.getElementById("soho-compare");
+      if (placeField) placeField.hidden = !airport;
+      if (returnWrap) returnWrap.hidden = !airport;
+      if (returnBox && !airport) returnBox.checked = false;
+      var fromHeathrow = airport && place.value === "Heathrow Airport" && selected("soho-direction") === "to-venue" && !(returnBox && returnBox.checked);
+      if (offer) offer.hidden = !fromHeathrow;
+      if (compare) compare.hidden = !airport;
+      var route = document.getElementById("soho-route");
+      if (route) route.textContent = sample.pickup + " to " + sample.destination + (sample.returnJourney ? ". Return total for both journeys." : airport ? ". One way." : ". Each way. The same fare applies in either direction.");
+      var standard = current("standard");
+      var eight = current("8_seater");
+      var standardFare = fareFor(standard);
+      var eightFare = fareFor(eight);
+      var oneWayStandard = fareFor(Object.assign({}, standard, { returnJourney: false }));
+      var save = "";
+      if (standard.returnJourney && standardFare && standardFare.amount != null && oneWayStandard && oneWayStandard.amount != null && oneWayStandard.amount * 2 > standardFare.amount) {
+        save = "<p class=\"venue-fare__save\">Save £" + (oneWayStandard.amount * 2 - standardFare.amount) + " on the return.</p>";
       }
+      var fromVenue = /soho farmhouse/i.test(standard.pickup);
+      var supplement = standard.returnJourney ? 25 : (fromVenue ? 15 : 10);
+      fares.innerHTML = [
+        card("Standard Car", "Hyundai Ioniq or similar", standardFare && standardFare.amount != null ? "£" + standardFare.amount : "Request a quote", "standard", "<p class=\"venue-fare__extra\">Optional Toyota RAV4 Hybrid, if we confirm it: £" + supplement + (standard.returnJourney ? " extra for both journeys." : " extra.") + "</p>"),
+        card("8 Seater", "Mercedes Vito or similar", eightFare && eightFare.amount != null ? "£" + eightFare.amount : "Request a quote", "8_seater", "")
+      ].join("") + save;
       document.querySelectorAll(".js-soho-quote").forEach(function (link) {
-        var journey = current(link.getAttribute("data-vehicle") || "");
-        link.setAttribute("href", same ? "#soho-journey" : quoteHref(journey));
-        link.setAttribute("aria-disabled", same ? "true" : "false");
+        link.setAttribute("href", quoteHref(current(link.getAttribute("data-vehicle") || "")));
       });
-      var href = whatsappHref(current(""));
-      document.querySelectorAll("a[href*='wa.me/447776897772'], a[href*='api.whatsapp.com/']").forEach(function (link) {
+      var text = "Hi Spires Taxis, I would like a private transfer for Soho Farmhouse.\n\nFrom: " + sample.pickup + "\nTo: " + sample.destination + "\nOne way or return: " + (sample.returnJourney ? "Return" : "One way");
+      document.querySelectorAll(".js-soho-whatsapp").forEach(function (link) {
         if (link.getAttribute("data-wa-preserve") === "true") return;
-        if (link.classList.contains("js-soho-whatsapp") && link.getAttribute("data-vehicle")) return;
-        link.setAttribute("href", href);
+        link.setAttribute("href", "https://wa.me/447776897772?text=" + encodeURIComponent(text));
       });
-      document.querySelectorAll(".js-soho-whatsapp[data-vehicle]").forEach(function (link) {
-        link.setAttribute("href", whatsappHref(current(link.getAttribute("data-vehicle") || "")));
-      });
-      var barQuote = document.querySelector(".mobile-book-bar a.btn--primary");
-      if (barQuote) {
-        barQuote.textContent = "Request a quote";
-        barQuote.setAttribute("href", same ? "#soho-journey" : quoteHref(current("")));
-        barQuote.removeAttribute("target");
-      }
     }
 
-    function setAirport(airportName, reverse) {
-      if (reverse) {
-        from.value = airportName;
-        to.value = "Soho Farmhouse";
-      } else {
-        from.value = "Soho Farmhouse";
-        to.value = airportName;
-      }
-      paint();
+    function card(title, example, amount, vehicle, extra) {
+      return "<article class=\"venue-fare\"><h3>" + title + "</h3><p>" + example + "</p><p class=\"venue-fare__amount\">" + amount + "</p>" + extra + "<a class=\"btn btn--primary js-soho-quote\" data-vehicle=\"" + vehicle + "\" href=\"#soho-journey\">Request a quote</a></article>";
     }
 
-    from.addEventListener("change", paint);
-    to.addEventListener("change", paint);
+    document.querySelectorAll("input[name='soho-mode'], input[name='soho-direction']").forEach(function (input) {
+      input.addEventListener("change", paint);
+    });
+    place.addEventListener("change", paint);
     if (returnBox) returnBox.addEventListener("change", paint);
-    if (swap) {
-      swap.addEventListener("click", function () {
-        var nextFrom = to.value;
-        to.value = from.value;
-        from.value = nextFrom;
-        paint();
-      });
-    }
-    document.querySelectorAll("[data-soho-airport]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        setAirport(button.getAttribute("data-soho-airport"), button.getAttribute("data-soho-direction") === "from-airport");
-        var journey = document.getElementById("soho-journey");
-        if (journey && journey.scrollIntoView) journey.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+    var addReturn = document.getElementById("soho-add-return");
+    if (addReturn) addReturn.addEventListener("click", function () {
+      if (returnBox) returnBox.checked = true;
+      paint();
     });
     paint();
   }

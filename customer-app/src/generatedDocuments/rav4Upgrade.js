@@ -16,8 +16,12 @@ export const RAV4_UPGRADE_COPY = {
     refundNote: "If we must send a different suitable vehicle after confirming the RAV4 upgrade, we refund the upgrade fee.",
 };
 export const STANDARD_CAR_CUSTOMER_DESCRIPTION = "Up to 4 passengers. Hyundai Ioniq or similar. Luggage space depends on the number and size of your bags.";
-export function rav4UpgradeFeePounds(bookingType) {
-    return bookingType === "return" ? RAV4_UPGRADE_RETURN_POUNDS : RAV4_UPGRADE_ONE_WAY_POUNDS;
+export function rav4UpgradeFeePounds(bookingType, pickup = "", destination = "") {
+    const venue = /estelle manor|eynskam hall|ox29\s*6pn|soho farmhouse/i;
+    const fromVenue = venue.test(String(pickup || ""));
+    const involves = fromVenue || venue.test(String(destination || ""));
+    if (bookingType === "return") return involves ? 25 : RAV4_UPGRADE_RETURN_POUNDS;
+    return fromVenue ? 15 : RAV4_UPGRADE_ONE_WAY_POUNDS;
 }
 export function isRav4FleetVehicle(vehicle) {
     const text = [vehicle?.make, vehicle?.model, vehicle?.notes].filter(Boolean).join(" ").toLowerCase();
@@ -31,7 +35,7 @@ export function buildRav4Upgrade(input) {
         return null;
     }
     const bookingType = input.bookingType === "return" ? "return" : "one_way";
-    const feePounds = rav4UpgradeFeePounds(bookingType);
+    const feePounds = rav4UpgradeFeePounds(bookingType, input.pickup, input.destination);
     let status = "none";
     if (input.status === "confirmed" || input.status === "substituted_refunded" || input.status === "requested") {
         status = input.status;

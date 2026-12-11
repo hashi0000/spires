@@ -27,6 +27,7 @@ const cotswoldsPolicy_1 = require("../cotswoldsPolicy");
 const airportWaitingPolicy_1 = require("../airportWaitingPolicy");
 const customerPaymentMethod_1 = require("./customerPaymentMethod");
 const rav4Upgrade_1 = require("../rav4Upgrade");
+const vehicleExtras_1 = require("./vehicleExtras");
 exports.OFFICE_PHONE = "07776 897772";
 exports.CONTACT_HELPER = "Please provide a phone number or email address so we can respond to your request.";
 exports.CONTACT_REQUIRED_MESSAGE = `${exports.CONTACT_HELPER} You can also call us on ${exports.OFFICE_PHONE}.`;
@@ -228,8 +229,21 @@ function prepareGuestBooking(body, options) {
         return { ok: false, error: "Choose a travel date that is today or later." };
     const dateTime = `${date}T${time}`;
     const vehicleType = str(body.vehicleType);
-    const rawPassengers = str(body.passengers);
-    const passengers = rawPassengers ? Number(rawPassengers) : 1;
+    const bookingTypeEarly = str(body.bookingType) === "return" ? "return" : "one_way";
+    const counts = (0, vehicleExtras_1.readJourneyCounts)({
+        vehicleType: vehicleType === "8_seater" || vehicleType === "executive" ? vehicleType : "standard",
+        bookingType: bookingTypeEarly,
+        passengers: body.passengers,
+        luggage: body.luggage,
+        returnPassengers: body.returnPassengers,
+        returnLuggage: body.returnLuggage,
+        reuseOutboundCounts: body.reuseOutboundCounts,
+    });
+    if (vehicleType === "standard" || vehicleType === "8_seater" || vehicleType === "executive") {
+        if (!counts.ok)
+            return { ok: false, error: counts.error };
+    }
+    const passengers = counts.ok ? Number(counts.fields.passengers) : 0;
     let executiveFields = {};
     if (vehicleType === "executive") {
         const decision = (0, executiveService_1.assessExecutiveBooking)({
@@ -251,23 +265,7 @@ function prepareGuestBooking(body, options) {
     else if (vehicleType !== "standard" && vehicleType !== "8_seater") {
         return { ok: false, error: "Please choose a Standard Car or an 8 Seater." };
     }
-    else {
-        const maxPassengers = vehicleType === "8_seater" ? 8 : 4;
-        if (!Number.isInteger(passengers) || passengers < 1 || passengers > maxPassengers) {
-            return {
-                ok: false,
-                error: vehicleType === "8_seater"
-                    ? "An 8 Seater can take up to 8 passengers."
-                    : "A Standard Car can take up to 4 passengers. Please choose the 8 Seater for larger groups.",
-            };
-        }
-    }
-    const rawLuggage = str(body.luggage);
-    const luggage = rawLuggage ? Number(rawLuggage) : 0;
-    if (!Number.isInteger(luggage) || luggage < 0 || luggage > 10) {
-        return { ok: false, error: "Enter the number of luggage pieces, from 0 to 10." };
-    }
-    const bookingType = str(body.bookingType) === "return" ? "return" : "one_way";
+    const bookingType = bookingTypeEarly;
     const openReturn = bookingType === "return" && (body.openReturn === true || body.openReturn === "yes");
     const returnDirect = splitDateTime(str(body.returnDateTime) || str(body.returnPickupTime));
     const returnDate = str(body.returnDate) || returnDirect.date;
@@ -358,8 +356,8 @@ function prepareGuestBooking(body, options) {
         ...(destinationPlace ? { destinationPlace } : {}),
         dateTime,
         pickupTime: dateTime,
-        passengers,
-        luggage,
+        ...(counts.ok ? counts.fields : {}),
+        luggageNote: str(body.luggageNote).slice(0, 500),
         specialRequirements: details,
         notes: details,
         bookingType,
@@ -385,9 +383,12 @@ function prepareGuestBooking(body, options) {
         status: "pending",
         customerStatus: "pending",
         adminStatus: "pending",
-        ...((0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) && flag(body.rav4UpgradeRequested)
-            ? { rav4Upgrade: (0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType) }
-            : {}),
+        ...(() => {
+            const rav4 = flag(body.rav4UpgradeRequested)
+                ? (0, rav4Upgrade_1.requestedRav4Upgrade)(vehicleType, bookingType, ends.pickup, ends.destination)
+                : null;
+            return rav4 ? { rav4Upgrade: rav4 } : {};
+        })(),
         ...executiveFields,
         ...(() => {
             const soho = (0, sohoFare_1.sohoFarmhouseFare)({

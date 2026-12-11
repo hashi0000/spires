@@ -35,8 +35,12 @@ export const RAV4_UPGRADE = {
   pendingNote: "RAV4 reservation is subject to confirmation. The upgrade is not taken until we confirm the vehicle.",
 };
 
-export function rav4UpgradeFeePounds(bookingType) {
-  return bookingType === "return" ? RAV4_UPGRADE.returnPounds : RAV4_UPGRADE.oneWayPounds;
+export function rav4UpgradeFeePounds(bookingType, pickup, destination) {
+  var venue = /estelle manor|eynskam hall|ox29\s*6pn|soho farmhouse/i;
+  var fromVenue = venue.test(String(pickup || ""));
+  var involves = fromVenue || venue.test(String(destination || ""));
+  if (bookingType === "return") return involves ? 25 : RAV4_UPGRADE.returnPounds;
+  return fromVenue ? 15 : RAV4_UPGRADE.oneWayPounds;
 }
 
 export function formatVehicleTypeLabel(type) {

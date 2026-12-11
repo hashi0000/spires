@@ -27,8 +27,13 @@ exports.RAV4_UPGRADE_COPY = {
     refundNote: "If we must send a different suitable vehicle after confirming the RAV4 upgrade, we refund the upgrade fee.",
 };
 exports.STANDARD_CAR_CUSTOMER_DESCRIPTION = "Up to 4 passengers. Hyundai Ioniq or similar. Luggage space depends on the number and size of your bags.";
-function rav4UpgradeFeePounds(bookingType) {
-    return bookingType === "return" ? exports.RAV4_UPGRADE_RETURN_POUNDS : exports.RAV4_UPGRADE_ONE_WAY_POUNDS;
+const VENUE_ADDRESS = /estelle manor|eynskam hall|\box29\s*6pn\b|soho farmhouse/i;
+function rav4UpgradeFeePounds(bookingType, pickup = "", destination = "") {
+    const fromVenue = VENUE_ADDRESS.test(pickup);
+    const involvesVenue = fromVenue || VENUE_ADDRESS.test(destination);
+    if (bookingType === "return")
+        return involvesVenue ? 25 : exports.RAV4_UPGRADE_RETURN_POUNDS;
+    return fromVenue ? 15 : exports.RAV4_UPGRADE_ONE_WAY_POUNDS;
 }
 function isRav4FleetVehicle(vehicle) {
     const text = [vehicle?.make, vehicle?.model, vehicle?.notes].filter(Boolean).join(" ").toLowerCase();
@@ -42,7 +47,7 @@ function buildRav4Upgrade(input) {
         return null;
     }
     const bookingType = input.bookingType === "return" ? "return" : "one_way";
-    const feePounds = rav4UpgradeFeePounds(bookingType);
+    const feePounds = rav4UpgradeFeePounds(bookingType, String(input.pickup || ""), String(input.destination || ""));
     let status = "none";
     if (input.status === "confirmed" || input.status === "substituted_refunded" || input.status === "requested") {
         status = input.status;
@@ -69,8 +74,8 @@ function buildRav4Upgrade(input) {
     };
 }
 /** Customer request path when live fleet reservation cannot be verified yet. */
-function requestedRav4Upgrade(vehicleType, bookingType) {
-    return buildRav4Upgrade({ vehicleType, bookingType, requested: true, status: "requested" });
+function requestedRav4Upgrade(vehicleType, bookingType, pickup = "", destination = "") {
+    return buildRav4Upgrade({ vehicleType, bookingType, requested: true, status: "requested", pickup, destination });
 }
 function confirmRav4Upgrade(existing, actor, atIso) {
     if (!existing || !existing.requested)

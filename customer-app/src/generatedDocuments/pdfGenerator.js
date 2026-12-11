@@ -416,7 +416,19 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
         if (booking.passengers) {
             cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Passengers", String(booking.passengers));
         }
-        if (booking.terminal) {
+        if (booking.luggage != null && booking.luggage !== "") {
+            cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Luggage", String(booking.luggage));
+        }
+        if (booking.rav4UpgradeRequested === true && booking.rav4UpgradeStatus !== "approved") {
+            const pending = booking.bookingType === "return"
+                ? "RAV4 request for both journeys. The £" + (Math.round(Number(booking.rav4SupplementPence) || 1500) / 100) + " supplement is not included until we confirm the Toyota RAV4 Hybrid."
+                : "RAV4 request. The £" + (Math.round(Number(booking.rav4SupplementPence) || 1000) / 100) + " supplement is not included until we confirm the Toyota RAV4 Hybrid.";
+            doc.fillColor("#002147").font("InterRegular").fontSize(8).text(pending, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
+            cy = doc.y + 6;
+        }
+        doc.fillColor("#4b5563").font("InterRegular").fontSize(8).text("Your fare includes luggage that fits in the boot of your booked vehicle. Please choose a vehicle with enough boot space for everything you're bringing. If your luggage needs space outside the boot at pickup, a £15 excess luggage charge applies to that journey where the driver can safely carry it. The driver has the final say on whether the luggage can be carried.", leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
+        cy = doc.y + 6;
+        if (booking.airportCollection === true && booking.terminal) {
             cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Terminal", String(booking.terminal));
         }
         return cy;

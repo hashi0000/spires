@@ -523,14 +523,14 @@ export default function Dashboard() {
                     </div>
                   )}
 
-                  {(booking.flightNumber || booking.terminal || booking.returnFlightNumber) && (
+                  {((booking.airportCollection && (booking.flightNumber || booking.terminal)) || (booking.returnAirportCollection && booking.returnFlightNumber)) && (
                     <div className="booking-info-row">
                       <span className="info-label">Flight:</span>
                       <span className="info-value">
                         {[
-                          booking.flightNumber,
-                          booking.terminal ? `Terminal ${booking.terminal}` : "",
-                          booking.returnFlightNumber ? `Return ${booking.returnFlightNumber}` : "",
+                          booking.airportCollection ? booking.flightNumber : "",
+                          booking.airportCollection && booking.terminal ? `Terminal ${booking.terminal}` : "",
+                          booking.returnAirportCollection && booking.returnFlightNumber ? `Return ${booking.returnFlightNumber}` : "",
                         ]
                           .filter(Boolean)
                           .join(" · ")}

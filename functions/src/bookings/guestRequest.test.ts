@@ -10,6 +10,7 @@ import {
   nextGuestRate,
   prepareGuestBooking,
 } from "./guestRequest";
+import { PAYMENT_REQUIRED_MESSAGE } from "./paymentMethod";
 
 const today = "2026-11-02";
 const now = Date.parse("2026-11-02T12:00:00Z");
@@ -138,6 +139,35 @@ describe("guest booking requests", () => {
     assert.equal(blank.ok, true);
     if (!blank.ok || blank.spam) return;
     assert.equal(blank.record.heardAbout, undefined);
+  });
+
+  it("requires an explicit passenger count and accepts no luggage", () => {
+    const missingPassengers = prepare({ passengers: "" });
+    assert.equal(missingPassengers.ok, false);
+    const missingLuggage = prepare({ luggage: "" });
+    assert.equal(missingLuggage.ok, false);
+    const noLuggage = prepare({ luggage: "0", rav4UpgradeRequested: "yes" });
+    assert.equal(noLuggage.ok, true);
+    if (!noLuggage.ok || noLuggage.spam) return;
+    assert.equal(noLuggage.record.luggage, 0);
+    assert.equal(noLuggage.record.rav4UpgradeStatus, "requested");
+    assert.equal(noLuggage.record.rav4SupplementPence, 1000);
+    assert.equal(noLuggage.record.additionalCharges, undefined);
+    const tooMany = prepare({ passengers: "5" });
+    assert.equal(tooMany.ok, false);
+  });
+
+  it("does not create a retail booking until a payment method is chosen", () => {
+    const missing = prepare({ paymentMethod: "" });
+    assert.equal(missing.ok, false);
+    if (missing.ok) return;
+    assert.equal(missing.error, PAYMENT_REQUIRED_MESSAGE);
+    const placeholder = prepare({ paymentMethod: "Please choose" });
+    assert.equal(placeholder.ok, false);
+    const chosen = prepare({ paymentMethod: "card" });
+    assert.equal(chosen.ok, true);
+    if (!chosen.ok || chosen.spam) return;
+    assert.equal(chosen.record.paymentMethod, "card");
   });
 
   it("keeps a request pending and does not invent a login", () => {

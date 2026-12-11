@@ -37,8 +37,13 @@ export const RAV4_UPGRADE_COPY = {
 export const STANDARD_CAR_CUSTOMER_DESCRIPTION =
   "Up to 4 passengers. Hyundai Ioniq or similar. Luggage space depends on the number and size of your bags.";
 
-export function rav4UpgradeFeePounds(bookingType: string): number {
-  return bookingType === "return" ? RAV4_UPGRADE_RETURN_POUNDS : RAV4_UPGRADE_ONE_WAY_POUNDS;
+const VENUE_ADDRESS = /estelle manor|eynskam hall|\box29\s*6pn\b|soho farmhouse/i;
+
+export function rav4UpgradeFeePounds(bookingType: string, pickup = "", destination = ""): number {
+  const fromVenue = VENUE_ADDRESS.test(pickup);
+  const involvesVenue = fromVenue || VENUE_ADDRESS.test(destination);
+  if (bookingType === "return") return involvesVenue ? 25 : RAV4_UPGRADE_RETURN_POUNDS;
+  return fromVenue ? 15 : RAV4_UPGRADE_ONE_WAY_POUNDS;
 }
 
 export function isRav4FleetVehicle(vehicle: { make?: string | null; model?: string | null; notes?: string | null } | null | undefined): boolean {
@@ -52,6 +57,8 @@ export function buildRav4Upgrade(input: {
   requested?: unknown;
   status?: string | null;
   note?: string | null;
+  pickup?: string | null;
+  destination?: string | null;
   refundRecorded?: unknown;
   refundNote?: string | null;
   refundedAt?: string | null;
@@ -64,7 +71,7 @@ export function buildRav4Upgrade(input: {
     return null;
   }
   const bookingType = input.bookingType === "return" ? "return" : "one_way";
-  const feePounds = rav4UpgradeFeePounds(bookingType);
+  const feePounds = rav4UpgradeFeePounds(bookingType, String(input.pickup || ""), String(input.destination || ""));
   let status: Rav4UpgradeStatus = "none";
   if (input.status === "confirmed" || input.status === "substituted_refunded" || input.status === "requested") {
     status = input.status;
@@ -90,8 +97,8 @@ export function buildRav4Upgrade(input: {
 }
 
 /** Customer request path when live fleet reservation cannot be verified yet. */
-export function requestedRav4Upgrade(vehicleType: string, bookingType: string): Rav4UpgradeRecord | null {
-  return buildRav4Upgrade({ vehicleType, bookingType, requested: true, status: "requested" });
+export function requestedRav4Upgrade(vehicleType: string, bookingType: string, pickup = "", destination = ""): Rav4UpgradeRecord | null {
+  return buildRav4Upgrade({ vehicleType, bookingType, requested: true, status: "requested", pickup, destination });
 }
 
 export function confirmRav4Upgrade(
