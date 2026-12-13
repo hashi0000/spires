@@ -8,6 +8,8 @@ import { VEHICLE_TYPE_OPTIONS } from "../utils/vehicleTypes";
 import { isBankTransferMethod, SPIRES_BANK_DETAILS } from "../utils/bankDetails";
 import { depositStillDuePence, money, paymentSummary, quoteSendState } from "../utils/farePayment";
 import { fromDatetimeLocalValue } from "../utils/bookingDateTime";
+import { CompleteJobActions } from "./CompleteJobActions";
+import { hasTimedReturn } from "../utils/journeyLegs";
 
 export type FareForm = {
   actualFare: string;
@@ -36,6 +38,8 @@ type Props = {
     invoiceStatus?: string;
   }) => void;
   onWorkflowStatus?: (status: string) => void;
+  completionBooking?: Record<string, unknown> | null;
+  seedBooking?: Record<string, unknown> | null;
 };
 
 type EmailRow = { id: string; kind: string; status: string; at: string };
@@ -71,7 +75,7 @@ function sentLabel(value: unknown): string {
     : date.toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatus }: Props) {
+export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatus, completionBooking, seedBooking }: Props) {
   const [booking, setBooking] = useState<any>(null);
   const [paymentLink, setPaymentLink] = useState("");
   const [customerMessage, setCustomerMessage] = useState("");
@@ -92,18 +96,26 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
   const payRequest = useRef(requestId());
   const recordRequest = useRef(requestId());
 
-  useEffect(() => onSnapshot(doc(db, "bookings", bookingId), (snap) => {
-    if (!snap.exists()) return;
-    const data = snap.data();
-    setBooking(data);
-    setPaymentLink((current) => current || data.paymentLinkUrl || "");
-  }, () => setError("Could not refresh this booking. Close and reopen it before recording payment.")), [bookingId]);
+  useEffect(() => {
+    if (seedBooking) {
+      setBooking(seedBooking);
+      setPaymentLink((current) => current || String(seedBooking.paymentLinkUrl || ""));
+      return;
+    }
+    return onSnapshot(doc(db, "bookings", bookingId), (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      setBooking(data);
+      setPaymentLink((current) => current || data.paymentLinkUrl || "");
+    }, () => setError("Could not refresh this booking. Close and reopen it before recording payment."));
+  }, [bookingId, seedBooking]);
 
   useEffect(() => {
+    if (seedBooking) return;
     listBookingEmailsFn({ bookingId })
       .then((res) => setEmails(((res.data as { emails?: EmailRow[] }).emails) || []))
       .catch(() => setEmails([]));
-  }, [bookingId, message]);
+  }, [bookingId, message, seedBooking]);
 
   const receivedPence = booking?.amountReceivedPence != null
     ? Number(booking.amountReceivedPence)
@@ -171,18 +183,106 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       ? "Quote queued."
       : "";
 
-  return (
-    <div>
-      <div className="quote-money-summary">
-        <div><span>Total fare</span><strong>£{Number(form.actualFare || 0).toFixed(2)}</strong></div>
-        <div><span>Payments received</span><strong className={summary.receivedPence > 0 ? "is-paid" : ""}>£{money(summary.receivedPence)}</strong></div>
-        <div><span>Outstanding</span><strong className={summary.outstandingPence > 0 ? "is-due" : "is-paid"}>£{outstanding}</strong></div>
-        <div><span>Payment status</span><strong>{summary.label}</strong></div>
-      </div>
-      {summary.overpaymentPence > 0 ? <p className="text-sm mb-3">£{money(summary.overpaymentPence)} is recorded above the agreed fare. It is kept in the payment history.</p> : null}
-      {booking?.paymentStatus === "refunded" ? <p className="text-sm mb-3">This booking is marked refunded. Use More actions if that needs correcting.</p> : null}
+  const rav4 = booking?.rav4Upgrade?.requested ? booking.rav4Upgrade : null;
+  const rav4Status = String(rav4?.status || "requested");
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+  return (
+    <div className="fare-desk">
+      <div className="quote-money-summary" aria-label="Fare figures">
+        <div>
+          <span>Total fare</span>
+          <strong>£{Number(form.actualFare || 0).toFixed(2)}</strong>
+        </div>
+        <div>
+          <span>Paid</span>
+          <strong className={summary.receivedPence > 0 ? "is-paid" : ""}>£{money(summary.receivedPence)}</strong>
+        </div>
+        <div>
+          <span>Outstanding</span>
+          <strong className={summary.outstandingPence > 0 ? "is-due" : "is-paid"}>£{outstanding}</strong>
+          <em className="fare-status">{summary.label}</em>
+        </div>
+      </div>
+      {summary.overpaymentPence > 0 ? <p className="fare-note">£{money(summary.overpaymentPence)} is recorded above the agreed fare. It stays in the payment history.</p> : null}
+      {booking?.paymentStatus === "refunded" ? <p className="fare-note">This booking is marked refunded. Correct it under More actions if that is wrong.</p> : null}
+
+      <div className="fare-pay-row">
+        {completionBooking && !["completed", "cancelled"].includes(String(completionBooking.status || "")) ? (
+          <CompleteJobActions
+            booking={completionBooking as any}
+            leg={hasTimedReturn(completionBooking as any) && String(completionBooking.outboundStatus || "") === "completed" ? "return" : "outbound"}
+            onDone={(text) => setMessage(text)}
+          />
+        ) : null}
+        {canPay ? <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => { setPanel(panel === "pay" ? "" : "pay"); setRequestKind("balance"); setRequestAmount(outstanding); payRequest.current = requestId(); }}>Request payment</button> : null}
+        {canPay ? <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => { setPanel(panel === "record" ? "" : "record"); setReceivedAmount(""); recordRequest.current = requestId(); }}>Record payment</button> : null}
+      </div>
+
+      {panel === "pay" ? (
+        <div className="fare-panel">
+          <p className="text-sm mb-2">This sends a request. It does not record money received.</p>
+          <label className="text-sm block mb-2">
+            <input type="radio" checked={requestKind === "balance"} onChange={() => { setRequestKind("balance"); setRequestAmount(outstanding); }} /> Full outstanding balance (£{outstanding})
+          </label>
+          <label className="text-sm block mb-2">
+            <input type="radio" checked={requestKind === "deposit"} onChange={() => { setRequestKind("deposit"); setRequestAmount(depositDue); }} /> Deposit or other amount
+          </label>
+          <label className="text-sm">Amount (£)
+            <input className="form-input" value={requestAmount} onChange={(e) => setRequestAmount(e.target.value)} />
+          </label>
+          <button type="button" className="btn btn-primary mt-2" disabled={Boolean(busy)} onClick={() => run("paymail", async () => {
+            const res = await sendPaymentRequestFn({
+              bookingId,
+              amountRequestedPounds: requestAmount,
+              paymentDescription: requestKind === "deposit" ? "deposit" : "full",
+              paymentLinkUrl: paymentLink,
+              method: form.paymentMethod,
+              clientRequestId: payRequest.current,
+            });
+            const data = res.data as { emailState?: string };
+            if (data.emailState === "skipped") setMessage("This request was already sent.");
+            else setMessage("Payment request sent. The booking is not marked paid.");
+            setPanel("");
+          })}>{busy === "paymail" ? "Sending…" : "Send request"}</button>
+        </div>
+      ) : null}
+
+      {panel === "record" ? (
+        <div className="fare-panel fare-panel--grid">
+          <label className="text-sm">Amount received (£)
+            <input className="form-input" value={receivedAmount} onChange={(e) => setReceivedAmount(e.target.value)} />
+          </label>
+          <label className="text-sm">Method
+            <select className="form-input" value={receivedMethod} onChange={(e) => setReceivedMethod(e.target.value)}>
+              {paymentMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
+            </select>
+          </label>
+          <label className="text-sm">Date
+            <input className="form-input" type="date" value={receivedDate} onChange={(e) => setReceivedDate(e.target.value)} />
+          </label>
+          <label className="text-sm">Reference or note
+            <input className="form-input" value={receivedNote} onChange={(e) => setReceivedNote(e.target.value)} />
+          </label>
+          <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => run("paid", async () => {
+            const res = await recordManualPaymentFn({
+              bookingId,
+              mode: "add",
+              amountPounds: receivedAmount,
+              method: receivedMethod,
+              paidOn: receivedDate,
+              note: receivedNote,
+              clientRequestId: recordRequest.current,
+            });
+            const data = res.data as { label?: string; duplicate?: boolean; confirmed?: boolean };
+            if (data.confirmed) onWorkflowStatus?.("confirmed");
+            setMessage(data.duplicate ? "This payment was already recorded." : `Payment recorded. Status: ${data.label || "updated"}.`);
+            setPanel("");
+            recordRequest.current = requestId();
+          })}>{busy === "paid" ? "Saving…" : "Save payment"}</button>
+        </div>
+      ) : null}
+
+      <div className="fare-controls">
         <label className="text-sm">Agreed fare (£)
           <input className="form-input" inputMode="decimal" value={form.actualFare || ""} onChange={(e) => onChange({ actualFare: e.target.value })} />
         </label>
@@ -220,7 +320,7 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
             <input className="form-input" inputMode="decimal" value={form.depositAmount || ""} onChange={(e) => onChange({ depositAmount: e.target.value })} />
           </label>
         ) : null}
-        <label className="text-sm">Shift4 payment link (optional)
+        <label className="text-sm fare-field--wide">Shift4 payment link
           <input className="form-input" value={paymentLink} onChange={(e) => setPaymentLink(e.target.value)} placeholder="https://" />
         </label>
       </div>
@@ -235,23 +335,24 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
           {" "}Do not send a quote, request payment, or record payment until availability is accepted on the booking.
         </p>
       ) : null}
-      {booking?.rav4Upgrade?.requested ? (
-        <div className="text-sm mb-3" style={{ padding: "0.75rem", border: "1px solid #C5A572", background: "#faf8f4" }}>
-          <p style={{ margin: "0 0 0.5rem", fontWeight: 600 }}>
-            RAV4 upgrade £{Number(booking.rav4Upgrade.feePounds || 0).toFixed(0)} · {String(booking.rav4Upgrade.status || "requested").replace(/_/g, " ")}
-          </p>
-          <p style={{ margin: "0 0 0.5rem" }}>
-            {booking.rav4Upgrade.status === "confirmed"
-              ? "Included in the payable total. Reserve the RAV4 for every applicable leg."
-              : booking.rav4Upgrade.status === "substituted_refunded"
-                ? "Upgrade fee refund path recorded. Record the payment refund separately if money was taken."
-                : "Not in the payable total until confirmed. Customer requested subject to confirmation."}
-          </p>
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+      {rav4 ? (
+        <div className="rav4-panel">
+          <div>
+            <p className="rav4-panel__title">Toyota RAV4 Hybrid</p>
+            <p className="rav4-panel__meta"><span className="rav4-panel__status">{rav4Status.replace(/_/g, " ")}</span>{` · £${Number(rav4.feePounds || 0).toFixed(0)} supplement`}</p>
+            <p className="rav4-panel__note">
+              {rav4Status === "confirmed"
+                ? "Included in the payable total. Reserve the RAV4 for every applicable leg."
+                : rav4Status === "substituted_refunded"
+                  ? "Upgrade fee refund path recorded. Record the payment refund separately if money was taken."
+                  : "Not in the payable total until confirmed."}
+            </p>
+          </div>
+          {rav4Status !== "confirmed" && rav4Status !== "substituted_refunded" ? (
             <button
               type="button"
-              className="btn btn-secondary"
-              disabled={Boolean(busy) || booking.rav4Upgrade.status === "confirmed"}
+              className="btn btn-primary"
+              disabled={Boolean(busy)}
               onClick={async () => {
                 setBusy("rav4-confirm");
                 setError("");
@@ -267,10 +368,12 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
             >
               Confirm RAV4 reservation
             </button>
+          ) : null}
+          {rav4Status === "confirmed" ? (
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={Boolean(busy) || booking.rav4Upgrade.status !== "confirmed"}
+              disabled={Boolean(busy)}
               onClick={async () => {
                 setBusy("rav4-refund");
                 setError("");
@@ -290,7 +393,7 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
             >
               Record substitution refund
             </button>
-          </div>
+          ) : null}
         </div>
       ) : null}
       <details className="quote-section">
@@ -315,8 +418,8 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       {error ? <p role="alert" className="text-sm mt-2" style={{ color: "#b91c1c" }}>{error}</p> : null}
       {message ? <p role="status" className="text-sm mt-2" style={{ color: "#166534" }}>{message}</p> : null}
 
-      <p className="text-sm mt-3">Save draft does not email anyone. Send quote emails {booking?.email || booking?.hirerEmail || "the address on this booking, once one is saved"}.</p>
       <div className="quote-actions">
+        <p className="fare-mail-note">Saving the booking does not email the customer. Send quote emails {booking?.email || booking?.hirerEmail || "the address on this booking, once one is saved"}.</p>
         <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => run("draft", async () => {
           const fare = fareValue();
           if (!fare) return;
@@ -343,73 +446,7 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
             }
           })}>{busy === "send" ? "Sending…" : quoteState.reissue ? "Send updated quote" : "Send quote"}</button>
         ) : null}
-        {canPay ? <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => { setPanel(panel === "pay" ? "" : "pay"); setRequestKind("balance"); setRequestAmount(outstanding); payRequest.current = requestId(); }}>Request payment</button> : null}
-        {canPay ? <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => { setPanel(panel === "record" ? "" : "record"); setReceivedAmount(""); recordRequest.current = requestId(); }}>Record payment</button> : null}
       </div>
-
-      {panel === "pay" ? (
-        <div className="mt-3 p-3 border rounded bg-white">
-          <p className="text-sm mb-2">This sends a request. It does not record money received.</p>
-          <label className="text-sm block mb-2">
-            <input type="radio" checked={requestKind === "balance"} onChange={() => { setRequestKind("balance"); setRequestAmount(outstanding); }} /> Full outstanding balance (£{outstanding})
-          </label>
-          <label className="text-sm block mb-2">
-            <input type="radio" checked={requestKind === "deposit"} onChange={() => { setRequestKind("deposit"); setRequestAmount(depositDue); }} /> Deposit or other amount
-          </label>
-          <label className="text-sm">Amount (£)
-            <input className="form-input" value={requestAmount} onChange={(e) => setRequestAmount(e.target.value)} />
-          </label>
-          <button type="button" className="btn btn-primary mt-2" disabled={Boolean(busy)} onClick={() => run("paymail", async () => {
-            const res = await sendPaymentRequestFn({
-              bookingId,
-              amountRequestedPounds: requestAmount,
-              paymentDescription: requestKind === "deposit" ? "deposit" : "full",
-              paymentLinkUrl: paymentLink,
-              method: form.paymentMethod,
-              clientRequestId: payRequest.current,
-            });
-            const data = res.data as { emailState?: string };
-            if (data.emailState === "skipped") setMessage("This request was already sent.");
-            else setMessage("Payment request sent. The booking is not marked paid.");
-            setPanel("");
-          })}>{busy === "paymail" ? "Sending…" : "Send request"}</button>
-        </div>
-      ) : null}
-
-      {panel === "record" ? (
-        <div className="mt-3 p-3 border rounded bg-white grid grid-cols-1 md:grid-cols-2 gap-3">
-          <label className="text-sm">Amount received (£)
-            <input className="form-input" value={receivedAmount} onChange={(e) => setReceivedAmount(e.target.value)} />
-          </label>
-          <label className="text-sm">Method
-            <select className="form-input" value={receivedMethod} onChange={(e) => setReceivedMethod(e.target.value)}>
-              {paymentMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
-            </select>
-          </label>
-          <label className="text-sm">Date
-            <input className="form-input" type="date" value={receivedDate} onChange={(e) => setReceivedDate(e.target.value)} />
-          </label>
-          <label className="text-sm">Reference or note
-            <input className="form-input" value={receivedNote} onChange={(e) => setReceivedNote(e.target.value)} />
-          </label>
-          <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => run("paid", async () => {
-            const res = await recordManualPaymentFn({
-              bookingId,
-              mode: "add",
-              amountPounds: receivedAmount,
-              method: receivedMethod,
-              paidOn: receivedDate,
-              note: receivedNote,
-              clientRequestId: recordRequest.current,
-            });
-            const data = res.data as { label?: string; duplicate?: boolean; confirmed?: boolean };
-            if (data.confirmed) onWorkflowStatus?.("confirmed");
-            setMessage(data.duplicate ? "This payment was already recorded." : `Payment recorded. Status: ${data.label || "updated"}.`);
-            setPanel("");
-            recordRequest.current = requestId();
-          })}>{busy === "paid" ? "Saving…" : "Save payment"}</button>
-        </div>
-      ) : null}
 
       <details className="quote-section">
         <summary>Payment history</summary>

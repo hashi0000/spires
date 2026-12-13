@@ -42,7 +42,7 @@ export function bookingNextAction(booking: Booking): BookingNextAction {
     if (!isAccountJob(booking) && paymentStatus !== "paid" && hasFare(booking) && hasEmail(booking) && plan.reason === "charges_pending") {
       return { code: "record_payment", label: "Record payment" };
     }
-    return { code: "complete", label: plan.primaryLabel === "Mark complete" ? "Mark completed" : plan.primaryLabel };
+    return { code: "complete", label: plan.primaryLabel };
   }
   if (status === "completed") {
     const row = booking as Booking & { invoiceStatus?: string };

@@ -39,7 +39,7 @@ import {
 } from "../utils/generalInvoiceStorage";
 import { downloadGeneralInvoicePdf } from "../utils/generalInvoicePdf";
 import { askInvoiceRecipient, emailGeneralInvoicePdf, SPIRES_OFFICE_EMAIL } from "../utils/generalInvoiceEmail";
-import type { AccountInvoiceDraftHandoff } from "../utils/accountBilling";
+import type { AccountInvoiceDraftHandoff, BillableUnit } from "../utils/accountBilling";
 import {
   filterUnitsNotAlreadyInvoiced,
   invoicedKeysFromHistory,
@@ -47,6 +47,7 @@ import {
   mergeUniqueStrings,
   buildInvoiceLines,
 } from "../utils/accountBilling";
+import { getBookingPickupDate } from "../utils/bookingSchedule";
 import { linksFromDraft, stampAccountInvoiceBookings } from "../utils/stampAccountInvoice";
 
 function emptyLine(): GeneralInvoiceLine {
@@ -126,6 +127,7 @@ const GeneralInvoices: React.FC<{
   const [billingBookingIds, setBillingBookingIds] = useState<string[]>([]);
   const [billingRevisions, setBillingRevisions] = useState<Record<string, number>>({});
   const [addTripKeys, setAddTripKeys] = useState<string[]>([]);
+  const [tripQuery, setTripQuery] = useState("");
   const appliedDraftRef = useRef<string>("");
 
   useEffect(() => {
@@ -438,6 +440,7 @@ const GeneralInvoices: React.FC<{
     setBillingBookingIds([]);
     setBillingRevisions({});
     setAddTripKeys([]);
+    setTripQuery("");
   };
 
   const stampLinkedBookings = async (issued: GeneratedGeneralInvoice) => {
@@ -485,6 +488,7 @@ const GeneralInvoices: React.FC<{
     setBillingBookingIds([]);
     setBillingRevisions({});
     setAddTripKeys([]);
+    setTripQuery("");
     setError("");
     setStatus(
       isInvoicePaid(row)
@@ -496,47 +500,164 @@ const GeneralInvoices: React.FC<{
     });
   };
 
-  const readyTripsForEditingClient = useMemo(() => {
-    if (!editingInvoice || isInvoicePaid(editingInvoice)) return [];
-    const client =
-      clients.find((row) => row.id === selectedClientId) ||
-      clients.find((row) => row.id === editingInvoice.clientId) ||
-      null;
-    if (!client) return [];
-    const claimed = invoicedKeysFromHistory(history);
-    const existingKeys = new Set(mergeUniqueStrings(editingInvoice.billingLineKeys, billingLineKeys));
-    return filterUnitsNotAlreadyInvoiced(
-      listReadyBillableUnits(bookings, clients).filter((unit) => unit.clientId === client.id),
-      claimed
-    ).allowed.filter((unit) => !existingKeys.has(unit.key));
-  }, [editingInvoice, selectedClientId, clients, history, billingLineKeys, bookings]);
-
-  const appendReadyTripsToEdit = (keys: string[]) => {
-    if (!editingInvoice || isInvoicePaid(editingInvoice)) {
-      setError("Only unpaid invoices can take extra trips.");
-      return;
-    }
-    const units = readyTripsForEditingClient.filter((unit) => keys.includes(unit.key));
-    if (!units.length) {
-      setError("Choose one or more ready trips to add.");
-      return;
-    }
-    const nextLines = buildInvoiceLines(units);
-    setLines((current) => [...current, ...nextLines]);
-    setBillingLineKeys((prev) => mergeUniqueStrings(prev, units.map((unit) => unit.key)));
-    setBillingBookingIds((prev) => mergeUniqueStrings(prev, units.map((unit) => unit.bookingId)));
-    setBillingRevisions((prev) => {
-      const next = { ...prev };
-      for (const unit of units) next[unit.bookingId] = unit.bookingRevision;
-      return next;
-    });
-    const refs = mergeUniqueStrings(
-      bookingNumber.split(",").map((part) => part.trim()),
-      units.map((unit) => unit.bookingNumber)
+  const tripChoices = useMemo(() => {
+    if (editingInvoice && isInvoicePaid(editingInvoice)) return [];
+    const claimed = invoicedKeysFromHistory(
+      editingInvoice ? history.filter((row) => row.id !== editingInvoice.id) : history
     );
-    setBookingNumber(refs.join(", "));
+    const existingKeys = new Set(mergeUniqueStrings(editingInvoice?.billingLineKeys, billingLineKeys));
+    const usedRefs = new Set(
+      bookingNumber
+        .split(",")
+        .map((part) => part.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const ready = filterUnitsNotAlreadyInvoiced(listReadyBillableUnits(bookings, clients), claimed).allowed.filter(
+      (unit) => !existingKeys.has(unit.key) && !usedRefs.has(unit.bookingNumber.toLowerCase())
+    );
+    const readyBookingIds = new Set(ready.map((unit) => unit.bookingId));
+    const choices: Array<
+      | { kind: "unit"; key: string; name: string; detail: string; fare: number; search: string; bookingNumber: string; unit: BillableUnit }
+      | { kind: "booking"; key: string; name: string; detail: string; fare: number; search: string; bookingNumber: string; booking: Booking; lineDescription: string }
+    > = ready.map((unit) => ({
+      kind: "unit" as const,
+      key: unit.key,
+      name: unit.passengerName,
+      detail: [
+        unit.serviceDate ? formatUkDate(unit.serviceDate) : "",
+        unit.route,
+        unit.bookingNumber,
+        unit.legLabel !== "Journey" ? unit.legLabel : "",
+        unit.clientName,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      fare: unit.farePounds,
+      search: [unit.passengerName, unit.clientName, unit.bookingNumber, unit.route, unit.serviceDate].join(" ").toLowerCase(),
+      bookingNumber: unit.bookingNumber,
+      unit,
+    }));
+    for (const booking of bookings) {
+      const bookingId = booking.id || "";
+      if (!booking.bookingNumber || readyBookingIds.has(bookingId)) continue;
+      if (usedRefs.has(booking.bookingNumber.toLowerCase())) continue;
+      if (billingBookingIds.includes(bookingId)) continue;
+      const name = String(booking.passengerName || booking.hirerName || "").trim() || "Unnamed passenger";
+      const when = getBookingPickupDate(booking);
+      const dateLabel = when
+        ? when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+        : "";
+      const route = [booking.pickupLocation, booking.destination].map((part) => String(part || "").trim()).filter(Boolean).join(" → ");
+      const fare = Number(booking.actualFare) > 0 ? Number(booking.actualFare) : 0;
+      choices.push({
+        kind: "booking",
+        key: `booking:${bookingId || booking.bookingNumber}`,
+        name,
+        detail: [dateLabel, route, booking.bookingNumber].filter(Boolean).join(" · "),
+        fare,
+        search: [name, booking.hirerName, booking.bookingNumber, route, dateLabel].join(" ").toLowerCase(),
+        bookingNumber: booking.bookingNumber,
+        booking,
+        lineDescription: [dateLabel, booking.bookingNumber, name, route].filter(Boolean).join(" · "),
+      });
+    }
+    return choices;
+  }, [bookings, clients, history, editingInvoice, billingLineKeys, billingBookingIds, bookingNumber]);
+
+  const visibleTripChoices = useMemo(() => {
+    const needle = tripQuery.trim().toLowerCase();
+    const pool = needle
+      ? tripChoices.filter((row) => row.search.includes(needle))
+      : selectedClientId
+        ? tripChoices.filter((row) => row.kind === "unit" && row.unit.clientId === selectedClientId)
+        : [];
+    return pool.slice(0, 40);
+  }, [tripChoices, tripQuery, selectedClientId]);
+
+  const addSelectedTrips = () => {
+    if (editingInvoice && isInvoicePaid(editingInvoice)) {
+      setError("This invoice is paid. Create a new invoice to add trips.");
+      return;
+    }
+    const picked = tripChoices.filter((row) => addTripKeys.includes(row.key));
+    if (!picked.length) {
+      setError("Choose one or more trips to add.");
+      return;
+    }
+    const units = picked.flatMap((row) => (row.kind === "unit" ? [row.unit] : []));
+    const plain = picked.flatMap((row) => (row.kind === "booking" && row.fare > 0 ? [row] : []));
+    const nextLines = [
+      ...buildInvoiceLines(units),
+      ...plain.map((row) => ({
+        description: row.lineDescription,
+        quantity: 1,
+        unitPrice: Math.round(row.fare * 100) / 100,
+        vatRatePercent: 0,
+      })),
+    ];
+    if (!nextLines.length) {
+      setError("Those trips have no fare to add. Set the fare on the booking first.");
+      return;
+    }
+    setLines((current) => {
+      const kept = current.filter(
+        (line) => line.unitPrice > 0 || (line.description.trim() && line.description !== "Private hire journey")
+      );
+      return [...kept, ...nextLines];
+    });
+    if (units.length) {
+      setBillingLineKeys((prev) => mergeUniqueStrings(prev, units.map((unit) => unit.key)));
+      setBillingBookingIds((prev) => mergeUniqueStrings(prev, units.map((unit) => unit.bookingId)));
+      setBillingRevisions((prev) => {
+        const next = { ...prev };
+        for (const unit of units) next[unit.bookingId] = unit.bookingRevision;
+        return next;
+      });
+    }
+    setBookingNumber(
+      mergeUniqueStrings(
+        bookingNumber.split(",").map((part) => part.trim()),
+        picked.map((row) => row.bookingNumber)
+      ).join(", ")
+    );
+    if (!customer.name.trim()) {
+      const client = units[0] ? clients.find((row) => row.id === units[0].clientId) : null;
+      if (client) {
+        setSelectedClientId(client.id);
+        setCustomer({
+          name: client.name,
+          address: client.address,
+          email: client.email,
+          phone: client.phone,
+        });
+      } else {
+        const booking = plain[0]?.booking || bookings.find((row) => row.id === units[0]?.bookingId);
+        if (booking) {
+          const contact = booking as Booking & { email?: string; hirerEmail?: string };
+          setCustomer({
+            name: booking.hirerName || booking.passengerName || "",
+            address: booking.hirerAddress || "",
+            email: contact.email || contact.hirerEmail || "",
+            phone: booking.hirerPhone || "",
+          });
+        }
+      }
+    }
+    if (!travelDate) {
+      const date = units[0]?.serviceDate || "";
+      if (date) setTravelDate(date.slice(0, 10));
+    }
+    if (!pickup.trim()) {
+      const booking = plain[0]?.booking || (units[0] ? bookings.find((row) => row.id === units[0].bookingId) : null);
+      if (booking) {
+        setPickup(booking.pickupLocation || "");
+        setDestination(booking.destination || "");
+      }
+    }
     setAddTripKeys([]);
-    setStatus(`Added ${units.length} trip${units.length === 1 ? "" : "s"} to ${editingInvoice.invoiceNumber}. Save or download to keep them.`);
+    setTripQuery("");
+    const where = editingInvoice ? editingInvoice.invoiceNumber : "this invoice";
+    setStatus(`Added ${nextLines.length} trip${nextLines.length === 1 ? "" : "s"} to ${where}. Save or download to keep them.`);
     setError("");
   };
 
@@ -1108,81 +1229,61 @@ const GeneralInvoices: React.FC<{
             Changes keep invoice number {editingInvoice.invoiceNumber}. Save, download, or email to update the stored invoice.
           </p>
         ) : null}
-        {editingInvoice && !isInvoicePaid(editingInvoice) ? (
+        {editingInvoice && isInvoicePaid(editingInvoice) ? (
+          <p className="text-sm text-gray-600 mb-4">This invoice is paid. Create a new invoice to add more trips.</p>
+        ) : (
           <div className="border border-gray-200 rounded p-3 mb-4 space-y-2">
-            <p className="text-sm font-medium text-gray-800">Add ready trips for this client</p>
-            {readyTripsForEditingClient.length === 0 ? (
-              <p className="text-xs text-gray-600">No other completed unbilled trips are ready for this client.</p>
+            <p className="text-sm font-medium text-gray-800">Add trips</p>
+            <label className="block text-sm text-gray-700">
+              Search by name
+              <input
+                type="search"
+                className="form-input mt-1"
+                value={tripQuery}
+                onChange={(event) => setTripQuery(event.target.value)}
+                placeholder="Passenger, client, or booking reference"
+              />
+            </label>
+            {visibleTripChoices.length === 0 ? (
+              <p className="text-xs text-gray-600">
+                {tripQuery.trim()
+                  ? `No trips match “${tripQuery.trim()}”.`
+                  : "Type a passenger name to find trips. Choose a saved client to see that client’s ready trips."}
+              </p>
             ) : (
-              <>
-                <ul className="space-y-1 max-h-48 overflow-y-auto">
-                  {readyTripsForEditingClient.map((unit) => (
-                    <li key={unit.key} className="flex items-start gap-2 text-xs text-gray-700">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5"
-                        checked={addTripKeys.includes(unit.key)}
-                        onChange={() =>
-                          setAddTripKeys((prev) =>
-                            prev.includes(unit.key) ? prev.filter((key) => key !== unit.key) : [...prev, unit.key]
-                          )
-                        }
-                        aria-label={`Add ${unit.bookingNumber}`}
-                      />
-                      <span>
-                        {unit.bookingNumber} · {unit.passengerName} · {unit.route} · {formatGbp(unit.farePounds)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={!addTripKeys.length || Boolean(busy)}
-                  onClick={() => appendReadyTripsToEdit(addTripKeys)}
-                >
-                  Add selected trips to this invoice
-                </button>
-              </>
+              <ul className="space-y-1 max-h-64 overflow-y-auto">
+                {visibleTripChoices.map((trip) => (
+                  <li key={trip.key} className="flex items-start gap-2 text-sm text-gray-800">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={addTripKeys.includes(trip.key)}
+                      onChange={() =>
+                        setAddTripKeys((prev) =>
+                          prev.includes(trip.key) ? prev.filter((key) => key !== trip.key) : [...prev, trip.key]
+                        )
+                      }
+                      aria-label={`Add ${trip.name}`}
+                    />
+                    <span className="flex-1 min-w-0">
+                      <span className="font-semibold">{trip.name}</span>
+                      {trip.fare > 0 ? <span className="float-right">{formatGbp(trip.fare)}</span> : null}
+                      <span className="block text-xs text-gray-600">{trip.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
-          </div>
-        ) : null}
-        {bookings.length > 0 && !editingInvoice ? (
-          <label className="block text-sm font-medium text-gray-700 mb-3">
-            Create from booking
-            <select
-              className="form-input"
-              defaultValue=""
-              onChange={(event) => {
-                const booking = bookings.find((row) => row.bookingNumber === event.target.value);
-                if (!booking) return;
-                const contact = booking as Booking & { email?: string; hirerEmail?: string };
-                setCustomer({
-                  name: booking.hirerName || "",
-                  address: booking.hirerAddress || "",
-                  email: contact.email || contact.hirerEmail || "",
-                  phone: booking.hirerPhone || "",
-                });
-                setBookingNumber(booking.bookingNumber || "");
-                setPickup(booking.pickupLocation || "");
-                setDestination(booking.destination || "");
-                setTravelDate(String(booking.pickupTime || booking.dateTime || "").slice(0, 10));
-                if (Number(booking.actualFare) > 0) {
-                  setLines([{ ...emptyLine(), description: `Journey ${booking.bookingNumber}`, unitPrice: Number(booking.actualFare) }]);
-                }
-                const existing = history.find((row) => row.bookingNumber === booking.bookingNumber);
-                setStatus(existing
-                  ? `${booking.bookingNumber} already has invoice ${existing.invoiceNumber}. The form is filled for review and is not saved yet.`
-                  : `${booking.bookingNumber} is filled in. Download when the invoice is ready.`);
-              }}
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!addTripKeys.length || Boolean(busy)}
+              onClick={addSelectedTrips}
             >
-              <option value="">Choose a booking</option>
-              {bookings.slice(0, 200).map((booking) => (
-                <option key={booking.id || booking.bookingNumber} value={booking.bookingNumber}>{booking.bookingNumber} · {booking.hirerName}</option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+              Add selected trips to this invoice
+            </button>
+          </div>
+        )}
         <div className="school-invoice-grid">
           <label className="form-group">
             <span className="form-label">Saved client</span>

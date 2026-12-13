@@ -118,7 +118,8 @@ function BookingRow({
         {['confirmed', 'allocated'].includes(String(row.booking.status || '')) ||
         row.nextAction.startsWith('Complete') ||
         row.nextAction === 'Mark completed' ||
-        row.nextAction === 'Mark complete' ? (
+        row.nextAction === 'Mark complete' ||
+        row.nextAction === 'Mark journey complete' ? (
           <CompleteJobActions
             booking={row.booking}
             leg={resolveJobCardLeg(row.legLabel === 'Return' ? 'return' : row.legLabel === 'Outbound' ? 'outbound' : null)}

@@ -31,17 +31,29 @@
     return amount == null ? "Request a quote" : "£" + amount;
   }
 
+  function cell(label, amount, note) {
+    return "<td data-label=\"" + label + "\"><span class=\"fare-amount\">" + money(amount) + "</span>" + (note || "") + "</td>";
+  }
+
+  function saveNote(oneWay, ret) {
+    if (oneWay == null || ret == null) return "";
+    var save = oneWay * 2 - ret;
+    if (save <= 0) return "";
+    return "<span class=\"fare-save\">Save £" + save + " on a return</span>";
+  }
+
   function fillPrices() {
     var fares = window.SPIRES_SOHO_FARES;
     var body = document.getElementById("soho-airport-rows");
     if (!fares || !body) return;
     body.innerHTML = ["heathrow", "gatwick", "luton", "stansted", "birmingham", "bristol", "londonCity"].map(function (id) {
       var row = fares[id];
-      return "<tr><th scope=\"row\">" + row.name + "</th><td data-label=\"Standard one way\">" + money(row.standard.oneWay) + "</td><td data-label=\"Standard return\">" + money(row.standard.return) + "</td><td data-label=\"8 Seater one way\">" + money(row.eight.oneWay) + "</td><td data-label=\"8 Seater return\">" + money(row.eight.return) + "</td></tr>";
+      return "<tr" + (id === "heathrow" ? " class=\"airport-fare-table__row--featured\"" : "") + "><th scope=\"row\">" + row.name + "</th>" + cell("Standard Car one way", row.standard.oneWay) + cell("Standard Car return", row.standard.return, saveNote(row.standard.oneWay, row.standard.return)) + cell("8 Seater one way", row.eight.oneWay) + cell("8 Seater return", row.eight.return, saveNote(row.eight.oneWay, row.eight.return)) + "</tr>";
     }).join("");
   }
 
   function boot() {
+    fillPrices();
     var place = document.getElementById("soho-place");
     var fares = document.getElementById("soho-fares");
     if (!place || !fares || !window.SPIRES_sohoFare) return;

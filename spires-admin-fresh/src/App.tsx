@@ -37,6 +37,7 @@ import Loading from './components/Loading';
 import DriverModal from './components/DriverModal';
 import VehicleModal from './components/VehicleModal';
 import BookingModal from './components/BookingModal';
+import BookingDialogPreview from './components/BookingDialogPreview';
 import ReturnJourneyPreview from './components/ReturnJourneyPreview';
 import ReportingPreview from './components/ReportingPreview';
 import {
@@ -222,6 +223,14 @@ const App: React.FC = () => {
     new URLSearchParams(window.location.search).get('reportingPreview') === '1'
   ) {
     return <ReportingPreview />;
+  }
+
+  if (
+    process.env.NODE_ENV === 'development' &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('bookingPreview') === '1'
+  ) {
+    return <BookingDialogPreview />;
   }
 
   if (authLoading) {

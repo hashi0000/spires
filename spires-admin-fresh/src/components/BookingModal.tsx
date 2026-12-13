@@ -7,7 +7,7 @@ import JourneyAssistance from './JourneyAssistance';
 import CollectionChoices from './CollectionChoices';
 import { CURRENT_WAITING_VERSION, airportWaitingTextForBooking } from '../utils/airportWaitingPolicy';
 import servicePolicy from '../data/servicePolicy.json';
-import { bookingMoney, paidDepositAlreadyRecorded, paidDepositPaymentFields } from '../utils/bookingMoney';
+import { paidDepositAlreadyRecorded, paidDepositPaymentFields } from '../utils/bookingMoney';
 import { expenseTypes, paymentMethods } from '../utils/constants';
 import { SPIRES_BANK_DETAILS, isBankTransferMethod } from '../utils/bankDetails';
 import { VEHICLE_TYPE_OPTIONS } from '../utils/vehicleTypes';
@@ -18,7 +18,6 @@ import {
 import { effectiveWorkflowStatus } from '../utils/bookingWorkflow';
 import { applyRequestedLegStatus, hasTimedReturn, proposedLegacyReturnCorrection, reopenCompletedLeg } from '../utils/journeyLegs';
 import { airportCollectionNotes, vehicleClassRequiredMessage } from '../utils/bookingOps';
-import { paymentSummary } from '../utils/farePayment';
 import { getExpiryStatus } from '../utils/driverExpiry';
 import { generateSpiresBookingNumber } from '../utils/bookingNumber';
 import { toDatetimeLocalValue, fromDatetimeLocalValue } from '../utils/bookingDateTime';
@@ -44,7 +43,6 @@ import type { BillingAccountSuggestion } from '../utils/billingAccounts';
 import type { SavedInvoiceClient } from '../utils/generalInvoiceTypes';
 import QuoteEditor from './QuoteEditor';
 import JourneyStopsEditor from './JourneyStopsEditor';
-import { CompleteJobActions } from './CompleteJobActions';
 import { hasExtraStops, keepStoredItinerary, normaliseStops, OPEN_RETURN_NOTICE, validateStops } from '../utils/journeyStops';
 import TermsAcceptance from './TermsAcceptance';
 import {
@@ -207,6 +205,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const [formError, setFormError] = useState('');
   const [undoBusy, setUndoBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [previewNote, setPreviewNote] = useState('');
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [createMode, setCreateMode] = useState<CreateMode>('choose');
   const [airportManualOverride, setAirportManualOverride] = useState(false);
@@ -513,6 +512,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
   // ✅ Submit booking (create or update)
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (String(editingBooking?.id || '').startsWith('preview-')) {
+      setFormError('');
+      setDirty(false);
+      setPreviewNote('Checked. This preview was not saved to the office.');
+      return;
+    }
     const newBookingNumber =
       editingBooking && formData.bookingNumber
         ? formData.bookingNumber
@@ -1154,16 +1159,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
     setFormError(message);
     if (sectionId) showSection(sectionId, focusSelector);
   };
-  const moneyTotals = bookingMoney({
-    ...editingBooking,
-    ...formData,
-    amountReceivedPence: (editingBooking as { amountReceivedPence?: number } | null)?.amountReceivedPence,
-    paymentEntries: (editingBooking as { paymentEntries?: unknown } | null)?.paymentEntries,
-    depositRequired: formData.depositRequired ?? editingBooking?.depositRequired,
-    depositAmount: formData.depositAmount || editingBooking?.depositAmount,
-    depositStatus: formData.depositStatus || editingBooking?.depositStatus,
-  });
-  const money = paymentSummary(moneyTotals.totalPence / 100, moneyTotals.receivedPence, editingBooking?.paymentStatus);
   const airportNotes = airportCollectionNotes({
     airportCollection: Boolean(formData.airportCollection),
     returnAirportCollection: Boolean(formData.returnAirportCollection),
@@ -1173,6 +1168,20 @@ const BookingModal: React.FC<BookingModalProps> = ({
     returnDestination: formData.returnDestination,
     hasReturn: formData.bookingType === 'return',
   });
+  const pickupWhen = (() => {
+    const raw = String(formData.pickupTime || formData.dateTime || '');
+    if (!raw) return '';
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return raw.replace('T', ' ').slice(0, 16);
+    return date.toLocaleString('en-GB', {
+      timeZone: 'Europe/London',
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  })();
   const selectedVehicle = availableVehicles.find((vehicle) => vehicle.id === formData.vehicleId);
   const vehicleDateNotes = selectedVehicle
     ? ([['MOT', selectedVehicle.compliance?.motExpiry], ['insurance', selectedVehicle.compliance?.insuranceExpiry], ['PH licence', selectedVehicle.compliance?.phLicenceExpiry], ['road tax', selectedVehicle.compliance?.taxExpiry]] as const)
@@ -1200,32 +1209,33 @@ const BookingModal: React.FC<BookingModalProps> = ({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="modal-header">
+        <div className="modal-header booking-dialog-header">
           <button className="modal-close" type="button" onClick={requestClose} aria-label="Close booking">×</button>
-          <h3 className="modal-title" id="booking-panel-title">
-            {editingBooking ? 'Edit Booking' : showCreateChooser ? 'New booking' : (
-              createMode === 'enquiry' ? 'New enquiry' : createMode === 'account' ? 'New account job' : 'New agreed booking'
-            )}
-          </h3>
-          <p className="modal-subtitle">
-            {editingBooking ? editingBooking.bookingNumber : (showCreateChooser ? 'Choose how to record this job' : 'New booking')}
-            {showCreateChooser ? null : (
-              <>
-                {' · '}
-                {formData.pickupLocation || 'Pickup not set'} to {formData.destination || 'destination not set'}
-              </>
-            )}
-          </p>
-            <p className="booking-summary">{editingBooking ? `Outstanding £${(money.outstandingPence / 100).toFixed(2)}. ` : ''}Saving does not email the customer. Confirm the journey separately when needed.</p>
-          {editingBooking && !['completed', 'cancelled'].includes(String(formData.status || '')) ? (
-            <div className="booking-header-complete">
-              <CompleteJobActions
-                booking={{ ...formData, id: editingBooking.id, revision: editingBooking.revision, paymentEntries: (editingBooking as any).paymentEntries || (formData as any).paymentEntries } as any}
-                leg={hasTimedReturn(formData as any) && String(formData.outboundStatus || '') === 'completed' ? 'return' : 'outbound'}
-                onDone={(text) => window.alert(text)}
-              />
-            </div>
-          ) : null}
+          {editingBooking ? (
+            <>
+              <h3 className="modal-title" id="booking-panel-title">
+                <span>{formData.pickupLocation || 'Pickup not set'}</span>
+                <span className="booking-route-arrow" aria-hidden="true"> → </span>
+                <span>{formData.destination || 'Destination not set'}</span>
+              </h3>
+              <p className="modal-subtitle">
+                {[editingBooking.bookingNumber, pickupWhen].filter(Boolean).join(' · ')}
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="modal-title" id="booking-panel-title">
+                {showCreateChooser ? 'New booking' : (
+                  createMode === 'enquiry' ? 'New enquiry' : createMode === 'account' ? 'New account job' : 'New agreed booking'
+                )}
+              </h3>
+              <p className="modal-subtitle">
+                {showCreateChooser
+                  ? 'Choose how to record this job'
+                  : `${formData.pickupLocation || 'Pickup not set'} → ${formData.destination || 'Destination not set'}`}
+              </p>
+            </>
+          )}
           {!showCreateChooser ? (
           <nav className="booking-section-nav" aria-label="Booking sections">
             <button type="button" onClick={() => showSection('booking-section-customer')}>Customer</button>
@@ -2161,6 +2171,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   }}
                   onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }) as ExtendedBooking)}
                   onWorkflowStatus={(status) => setFormData((prev) => ({ ...prev, status: status as ExtendedBooking['status'] }))}
+                  completionBooking={{
+                    ...formData,
+                    id: editingBooking.id,
+                    revision: editingBooking.revision,
+                    paymentEntries: (editingBooking as { paymentEntries?: unknown }).paymentEntries || (formData as { paymentEntries?: unknown }).paymentEntries,
+                    amountReceivedPence: (editingBooking as { amountReceivedPence?: number }).amountReceivedPence,
+                  }}
+                  seedBooking={String(editingBooking.id).startsWith('preview-') ? editingBooking : undefined}
                 />
               ) : (
               <>
@@ -2431,15 +2449,15 @@ const BookingModal: React.FC<BookingModalProps> = ({
               )}
             </div> : null}
 
-            {editingBooking ? <div id="booking-section-history" className="mb-6">
-              <h4 className="text-md font-semibold text-gray-900 mb-2">History</h4>
+            {editingBooking ? <section id="booking-section-history" className="booking-panel">
+              <h4 className="booking-panel__title">History</h4>
               <p className="text-sm text-gray-600">Status {effectiveWorkflowStatus(editingBooking)}. Payment {editingBooking.paymentStatus || 'not recorded'}.</p>
-            </div> : null}
+            </section> : null}
 
-            {editingBooking ? <div id="booking-section-documents" className="mb-6">
-              <h4 className="text-md font-semibold text-gray-900 mb-2">Communications</h4>
-              <p className="text-sm text-gray-600 mb-3">Saving does not send a quote, confirmation, payment request, or reminder. The recipient is {formData.email || formData.hirerEmail || 'not recorded yet'}.</p>
-              <button type="button" className="btn btn-secondary btn-sm mb-3" onClick={() => showSection('booking-section-fare')}>Open fare and message actions</button>
+            {editingBooking ? <section id="booking-section-documents" className="booking-panel">
+              <h4 className="booking-panel__title">Communications</h4>
+              <p className="text-sm text-gray-600 mb-3">Quotes and payment requests are sent from Fare. The recipient is {formData.email || formData.hirerEmail || 'not recorded yet'}.</p>
+              <button type="button" className="btn btn-secondary btn-sm mb-3" onClick={() => showSection('booking-section-fare')}>Open send quote</button>
               {editingBooking?.heardAbout ? (
                 <p className="text-sm text-gray-700 mb-3">How they heard about us: {heardAboutText(editingBooking.heardAbout, editingBooking.heardAboutDetail)}. This is what the customer chose on the website form.</p>
               ) : null}
@@ -2449,7 +2467,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
               {(editingBooking as any)?.websiteLandingPath ? (
                 <p className="text-sm text-gray-700 mb-3">Form submitted from {(editingBooking as any).websiteLandingPath}.</p>
               ) : null}
-            </div> : null}
+            </section> : null}
             <TermsAcceptance booking={editingBooking || {}} />
           </div>
 
@@ -2458,6 +2476,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
               <p className="text-sm" style={{ color: '#b91c1c', marginRight: 'auto' }}>{formError}</p>
             ) : null}
             {dirty ? <p className="text-sm" style={{ marginRight: 'auto' }}>Unsaved changes</p> : null}
+            {!dirty && previewNote ? <p className="text-sm" style={{ marginRight: 'auto' }}>{previewNote}</p> : null}
             <button
               type="button"
               onClick={requestClose}

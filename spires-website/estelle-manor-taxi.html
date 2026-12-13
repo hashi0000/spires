@@ -30,6 +30,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&amp;family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <style>
+    main .price-options { grid-template-columns: 1fr; }
+    @media (min-width: 640px) {
+      main .price-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    main .media-figure img {
+      height: 22rem;
+      object-fit: cover;
+      object-position: center 42%;
+    }
+    .nowrap { white-space: nowrap; }
+  </style>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -377,61 +389,96 @@
 </aside>
 <!-- /SITE-HEADER -->
 
-<main id="main-content" class="venue-page">
-  <section class="hero hero--venue">
-    <img class="hero--venue__photo" src="/images/estelle-manor.webp" alt="Eynsham Hall, the country house at Eynsham Park now used as Estelle Manor, seen from the front drive" width="1600" height="1000" fetchpriority="high" decoding="async">
-    <div class="container">
-      <div class="hero__inner">
-        <h1>Taxis to and from Estelle Manor</h1>
-        <p class="hero__lead">Airport and Oxford Station transfers, pre booked in either direction.</p>
-        <div class="btn-group">
-          <a class="btn btn--primary" href="#estelle-journey">See fares</a>
-          <a class="btn btn--outline js-estelle-quote" href="/contact?pickup=Estelle%20Manor%2C%20Eynsham%20Park%2C%20North%20Leigh%2C%20Witney%2C%20OX29%206PN&amp;destination=Heathrow%20Airport#booking">Request a quote</a>
-        </div>
-        <p class="hero--venue__credit">Photo of Eynsham Hall by Peter Pearson, <a href="https://www.geograph.org.uk/photo/3557009">Geograph 3557009</a>, <a href="https://creativecommons.org/licenses/by-sa/2.0/">Creative Commons Attribution ShareAlike 2.0</a>.</p>
+<main id="main-content">
+  <section class="hero hero--compact">
+    <div class="container hero__inner fade-in">
+      <h1>Taxis to and from Estelle Manor from £45</h1>
+      <p class="hero__lead">Oxford Station and city centre is <strong>£45 each way</strong> for a Standard Car and <strong>£65 each way</strong> for an 8 Seater. Heathrow is <strong>£115 one way</strong> or <strong>£220 return</strong> for a Standard Car. The airport fare is the same in either direction and includes the standard airport charge.</p>
+      <div class="btn-group">
+        <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
+        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
+        <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27m%20enquiring%20about%20a%20transfer%20to%20or%20from%20Estelle%20Manor.%0A%0ATravel%20date%3A%0APreferred%20pickup%20time%3A%0APickup%20address%3A%0ADestination%3A%0APassengers%3A%0ALuggage%3A%0AOne%20way%20or%20return%3A%0A%0ACould%20you%20please%20confirm%20availability%3F" class="btn btn--whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp for a quote</a>
+        <a href="tel:+447776897772" class="btn btn--outline">Call 07776 897772</a>
       </div>
     </div>
   </section>
 
-  <section class="section section--soft" id="airport-fares">
+  <section class="section" id="route-at-a-glance">
     <div class="container">
-      <div id="estelle-journey" class="venue-journey">
-        <div class="venue-mode" role="radiogroup" aria-label="Journey">
-          <label class="venue-mode__option"><input type="radio" name="estelle-mode" value="airport" checked> Airport transfers</label>
-          <label class="venue-mode__option"><input type="radio" name="estelle-mode" value="oxford"> Oxford Station &amp; city centre</label>
-        </div>
-        <div class="venue-controls">
-          <fieldset class="venue-direction">
-            <legend>Direction</legend>
-            <label><input type="radio" name="estelle-direction" value="from-venue" checked> From Estelle Manor</label>
-            <label><input type="radio" name="estelle-direction" value="to-venue"> To Estelle Manor</label>
-          </fieldset>
-          <div class="form-field" id="estelle-place-field">
-            <label for="estelle-place">Airport</label>
-            <select id="estelle-place">
-              <option value="Heathrow Airport" selected>Heathrow</option>
-              <option value="Gatwick Airport">Gatwick</option>
-              <option value="Stansted Airport">Stansted</option>
-              <option value="Luton Airport">Luton</option>
-              <option value="Birmingham Airport">Birmingham</option>
-              <option value="Bristol Airport">Bristol</option>
-              <option value="London City Airport">London City</option>
-            </select>
+      <div class="route-glance fade-in">
+        <h2 class="route-glance__title">Route at a glance</h2>
+        <dl class="route-glance__grid">
+          <div>
+            <dt>Routes</dt>
+            <dd>Estelle Manor to Heathrow, Gatwick, Stansted, Luton, or Oxford Station</dd>
           </div>
-          <label class="check-line" id="estelle-return" for="estelle-return-check">
-            <input type="checkbox" id="estelle-return-check">
-            <span>Book the return as well</span>
-          </label>
-        </div>
-        <div id="estelle-return-offer" class="venue-return-offer" hidden>
-          <p><strong>Heading back to Heathrow after your stay?</strong></p>
-          <button type="button" class="btn btn--outline" id="estelle-add-return">Add a return</button>
-        </div>
-        <p id="estelle-route" class="venue-route"></p>
-        <div id="estelle-fares" class="venue-fares"></div>
-        <p id="estelle-compare"><a href="#estelle-fare-table">View all airport fares</a></p>
-        <a class="btn btn--whatsapp js-estelle-whatsapp" href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%20would%20like%20a%20private%20transfer%20for%20Estelle%20Manor." target="_blank" rel="noopener noreferrer">WhatsApp</a>
+          <div>
+            <dt>Either direction</dt>
+            <dd>The published airport fare is the same to or from the manor</dd>
+          </div>
+          <div>
+            <dt>Standard Car</dt>
+            <dd>Hyundai Ioniq or similar · up to 4 passengers · per vehicle</dd>
+          </div>
+          <div>
+            <dt>Heathrow Standard Car</dt>
+            <dd>£115 one way · £220 return</dd>
+          </div>
+          <div>
+            <dt>8 Seater</dt>
+            <dd>Mercedes Vito or similar · up to 8 passengers · per vehicle</dd>
+          </div>
+          <div>
+            <dt>Heathrow 8 Seater</dt>
+            <dd>£145 one way · £285 return</dd>
+          </div>
+          <div>
+            <dt>Oxford Station</dt>
+            <dd>£45 each way Standard Car · £65 each way <span class="nowrap">8 Seater</span></dd>
+          </div>
+        </dl>
+        <p class="route-glance__note">Prices are <strong>per vehicle</strong>, not per passenger. Oxford Station has no separate return fare.</p>
       </div>
+    </div>
+  </section>
+
+  <section class="section section--soft" id="estelle-journey">
+    <div class="container">
+      <div class="section__header fade-in">
+        <p class="section__eyebrow">Prices</p>
+        <h2>Clear price and vehicle options</h2>
+        <p>Heathrow is shown here. The full airport list is below. Prices are per vehicle and include the standard airport pickup or drop off charge. The fare confirmed at the time of booking is the fare you pay.</p>
+      </div>
+      <div class="price-options fade-in" id="heathrow">
+        <article class="price-option">
+          <h3>Standard Car</h3>
+          <p class="price-option__examples">Hyundai Ioniq or similar</p>
+          <p class="price-option__amount"><span>£115</span> <span class="price-option__unit">one way</span></p>
+          <p class="price-option__amount price-option__amount--secondary"><span>£220</span> <span class="price-option__unit">return</span></p>
+          <p class="price-save" data-one-way="115" data-return="220">Save £10 on a return</p>
+          <p class="price-option__meta">Per vehicle · up to 4 passengers · Heathrow, either direction</p>
+        </article>
+        <article class="price-option">
+          <h3>8 Seater</h3>
+          <p class="price-option__examples">Mercedes Vito or similar</p>
+          <p class="price-option__amount"><span>£145</span> <span class="price-option__unit">one way</span></p>
+          <p class="price-option__amount price-option__amount--secondary"><span>£285</span> <span class="price-option__unit">return</span></p>
+          <p class="price-save" data-one-way="145" data-return="285">Save £5 on a return</p>
+          <p class="price-option__meta">Per vehicle · up to 8 passengers · Heathrow, either direction</p>
+        </article>
+      </div>
+      <p class="fade-in">Oxford Station and city centre is £45 each way for a Standard Car and £65 each way for an 8 Seater. A Toyota RAV4 Hybrid can be requested with a Standard Car. We confirm it before adding the supplement: £15 extra from the manor, £10 extra towards the manor, or £25 extra for both journeys.</p>
+      <div class="btn-group fade-in" style="margin-top:1.75rem;">
+        <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27m%20enquiring%20about%20a%20transfer%20to%20or%20from%20Estelle%20Manor.%0A%0ATravel%20date%3A%0APreferred%20pickup%20time%3A%0APickup%20address%3A%0ADestination%3A%0APassengers%3A%0ALuggage%3A%0AOne%20way%20or%20return%3A%0A%0ACould%20you%20please%20confirm%20availability%3F" class="btn btn--whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp for a quote</a>
+        <a href="tel:+447776897772" class="btn btn--outline">Call Spires Taxis</a>
+        <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
+        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="airport-fares">
+    <div class="container">
       <div class="section__header" id="estelle-fare-table">
         <h2>Fixed airport fares</h2>
         <p>Prices are per vehicle and include the standard airport pickup or drop off charge. A return price is the total for both journeys. The same fare applies in either direction.</p>
@@ -491,6 +538,10 @@
       <div class="section__header">
         <h2>The transfer</h2>
       </div>
+      <figure class="media-figure">
+        <img src="/images/estelle-manor.webp" alt="Eynsham Hall, the country house at Eynsham Park now used as Estelle Manor, seen from the front drive" width="1600" height="1000" decoding="async">
+        <figcaption>Photo of Eynsham Hall by Peter Pearson, <a href="https://www.geograph.org.uk/photo/3557009">Geograph 3557009</a>, <a href="https://creativecommons.org/licenses/by-sa/2.0/">Creative Commons Attribution ShareAlike 2.0</a>.</figcaption>
+      </figure>
       <div class="grid grid-2">
         <article class="card">
           <h3>Vehicles and luggage</h3>
@@ -508,6 +559,35 @@
     <div class="container">
       <p><a data-wa-preserve="true" href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%20would%20like%20to%20arrange%20regular%20travel%20for%20Estelle%20Manor.%0A%0AI%20am%20booking%20privately%2C%20not%20through%20the%20venue.%0A%0ARoutes%20I%20use%3A%0ATypical%20days%3A%0AOne%20way%20or%20return%3A%0APassengers%3A%0APreferred%20driver%2C%20if%20one%20is%20available%3A%0A%0APlease%20agree%20the%20rate%20before%20I%20travel." target="_blank" rel="noopener noreferrer">Visit regularly? Arrange your next trip</a></p>
       <p class="form-help">Spires Taxis Ltd is an independent Oxford private hire operator. We are not part of Estelle Manor.</p>
+    </div>
+  </section>
+
+  <section class="section" id="how-to-book">
+    <div class="container">
+      <div class="section__header fade-in">
+        <h2>How booking works</h2>
+      </div>
+      <ol class="steps steps--3 fade-in">
+        <li><strong>Send your details</strong> Use the booking form, WhatsApp or call. Tell us the date, pickup time, pickup address, destination, passengers, luggage, and whether you need one way or a return.</li>
+        <li><strong>Get a confirmed fare</strong> We confirm the vehicle and the fare before you travel. A return is booked as both journeys. An airport collection needs the flight number.</li>
+        <li><strong>Travel on the day</strong> For an airport collection we monitor the flight and allow 50 minutes from the verified landing. Manage a booking you have already made from the customer page.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section section--soft">
+    <div class="container">
+      <div class="section__header fade-in">
+        <h2>What is included</h2>
+      </div>
+      <ul class="included-list fade-in">
+        <li>Fixed fare confirmed before travel</li>
+        <li>Licensed Oxford private hire</li>
+        <li>The same airport fare in either direction</li>
+        <li>Flight monitoring on airport collections</li>
+        <li>No surge pricing</li>
+        <li>Card, bank transfer or cash, arranged when you book</li>
+      </ul>
     </div>
   </section>
 
@@ -538,6 +618,21 @@
           <p>No. Spires Taxis Ltd is an independent Oxford private hire operator. We are not part of Estelle Manor and this is not a hotel chauffeur service.</p>
         </details>
       </div>
+    </div>
+  </section>
+
+  <section class="section section--blue" id="book">
+    <div class="container">
+      <div class="section__header fade-in">
+        <h2>Book your Estelle Manor taxi</h2>
+        <p>Send the date, pickup time, addresses, passengers, luggage and whether you need one way or a return. We confirm the fare before you travel.</p>
+      </div>
+      <div class="btn-group fade-in">
+        <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27m%20enquiring%20about%20a%20transfer%20to%20or%20from%20Estelle%20Manor.%0A%0ATravel%20date%3A%0APreferred%20pickup%20time%3A%0APickup%20address%3A%0ADestination%3A%0APassengers%3A%0ALuggage%3A%0AOne%20way%20or%20return%3A%0A%0ACould%20you%20please%20confirm%20availability%3F" class="btn btn--primary" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a href="tel:+447776897772" class="btn btn--outline">Call 07776 897772</a>
+        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
+      </div>
+      <p class="fade-in" style="margin-top:1.25rem;">Or email <a href="mailto:bookings@spires-taxis.com">bookings@spires-taxis.com</a> · <a href="/contact#booking">Contact form</a></p>
     </div>
   </section>
 </main>
@@ -605,7 +700,6 @@
 <script src="/js/airport-prices.js" defer></script>
 <script src="/js/share-teaser.js" defer></script>
 <script src="/js/main.js" defer></script>
-<script src="/js/estelle-manor.js" defer></script>
 <script src="/js/lang-switcher.js" defer></script>
 <!-- /SITE-FOOTER -->
 </body>

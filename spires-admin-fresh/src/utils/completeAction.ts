@@ -43,7 +43,7 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
       outstandingPence: money.outstandingPence,
       paymentMethod: method || "account",
       methodKnown: true,
-      primaryLabel: "Mark complete",
+      primaryLabel: "Mark journey complete",
       reason: "account",
     };
   }
@@ -54,7 +54,7 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
       outstandingPence: 0,
       paymentMethod: method,
       methodKnown,
-      primaryLabel: "Mark complete",
+      primaryLabel: "Mark journey complete",
       reason: "paid",
     };
   }
@@ -65,7 +65,7 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
       outstandingPence: money.outstandingPence,
       paymentMethod: method,
       methodKnown,
-      primaryLabel: "Mark complete",
+      primaryLabel: "Mark journey complete",
       reason: "fare_unknown",
     };
   }
@@ -76,7 +76,7 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
       outstandingPence: money.outstandingPence,
       paymentMethod: method,
       methodKnown,
-      primaryLabel: "Mark complete",
+      primaryLabel: "Mark journey complete",
       reason: "charges_pending",
     };
   }
@@ -99,7 +99,7 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
       outstandingPence: money.outstandingPence,
       paymentMethod: method,
       methodKnown,
-      primaryLabel: "Mark complete",
+      primaryLabel: "Mark journey complete",
       reason: "no_leg_split",
     };
   }
@@ -120,7 +120,7 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
     outstandingPence: due.outstandingPence,
     paymentMethod: method,
     methodKnown,
-    primaryLabel: "Mark complete",
+    primaryLabel: "Mark journey complete",
     reason: "paid",
   };
 }

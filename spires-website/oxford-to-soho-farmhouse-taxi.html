@@ -31,6 +31,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <style>
+    main .price-options { grid-template-columns: 1fr; }
+    @media (min-width: 640px) {
+      main .price-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .nowrap { white-space: nowrap; }
+  </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Service","@id":"https://www.spires-taxis.com/oxford-to-soho-farmhouse-taxi#service","name":"Oxford to Soho Farmhouse taxi","serviceType":"Pre booked private transfer","url":"https://www.spires-taxis.com/oxford-to-soho-farmhouse-taxi","provider":{"@type":"TaxiService","name":"Spires Taxis","url":"https://www.spires-taxis.com"},"areaServed":["Oxford City Centre","Oxford Railway Station","Soho Farmhouse"],"offers":[{"@type":"Offer","price":"55","priceCurrency":"GBP","description":"Standard Car each way between Oxford City Centre, including Oxford Railway Station, and Soho Farmhouse"},{"@type":"Offer","price":"75","priceCurrency":"GBP","description":"8 Seater each way between Oxford City Centre, including Oxford Railway Station, and Soho Farmhouse"}]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.spires-taxis.com/"},{"@type":"ListItem","position":2,"name":"Oxford to Soho Farmhouse","item":"https://www.spires-taxis.com/oxford-to-soho-farmhouse-taxi"}]}]}</script>
 </head>
 <body data-page="long-distance">
@@ -287,57 +294,90 @@
 </aside>
 <!-- /SITE-HEADER -->
 
-<main id="main-content" class="cotswolds-page venue-page">
+<main id="main-content">
   <section class="hero hero--compact">
-    <div class="container hero__inner">
-      <p class="section__eyebrow">Private transfer</p>
-      <h1>Taxis to and from Soho Farmhouse</h1>
-      <p class="hero__lead">Airport and Oxford Station transfers, pre booked in either direction.</p>
+    <div class="container hero__inner fade-in">
+      <h1>Taxis to and from Soho Farmhouse from £55</h1>
+      <p class="hero__lead">Oxford Station and city centre is <strong>£55 each way</strong> for a Standard Car and <strong>£75 each way</strong> for an 8 Seater. Heathrow is <strong>£150 one way</strong> or <strong>£290 return</strong> for a Standard Car. The airport fare is the same in either direction. The Oxford fare is city centre and the station only.</p>
       <div class="btn-group">
-        <a class="btn btn--primary" href="#soho-journey">See fares</a>
-        <a class="btn btn--outline js-soho-quote" href="/contact?pickup=Oxford%20City%20Centre%20(including%20Railway%20Station)&amp;destination=Soho%20Farmhouse#booking">Request a quote</a>
+        <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
+        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
+        <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27m%20enquiring%20about%20a%20transfer%20to%20or%20from%20Soho%20Farmhouse.%0A%0ATravel%20date%3A%0APreferred%20pickup%20time%3A%0APickup%20address%3A%0ADestination%3A%0APassengers%3A%0ALuggage%3A%0AOne%20way%20or%20return%3A%0A%0ACould%20you%20please%20confirm%20availability%3F" class="btn btn--whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp for a quote</a>
+        <a href="tel:+447776897772" class="btn btn--outline">Call 07776 897772</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="route-at-a-glance">
+    <div class="container">
+      <div class="route-glance fade-in">
+        <h2 class="route-glance__title">Route at a glance</h2>
+        <dl class="route-glance__grid">
+          <div>
+            <dt>Oxford Station</dt>
+            <dd>£55 each way Standard Car · £75 each way <span class="nowrap">8 Seater</span></dd>
+          </div>
+          <div>
+            <dt>Where that fare applies</dt>
+            <dd>Oxford city centre and Oxford Railway Station. Not the rest of Oxford</dd>
+          </div>
+          <div>
+            <dt>Standard Car</dt>
+            <dd>Hyundai Ioniq or similar · up to 4 passengers · per vehicle</dd>
+          </div>
+          <div>
+            <dt>Heathrow Standard Car</dt>
+            <dd>£150 one way · £290 return</dd>
+          </div>
+          <div>
+            <dt>8 Seater</dt>
+            <dd>Mercedes Vito or similar · up to 8 passengers · per vehicle</dd>
+          </div>
+          <div>
+            <dt>Heathrow 8 Seater</dt>
+            <dd>£190 one way · £370 return</dd>
+          </div>
+          <div>
+            <dt>Either direction</dt>
+            <dd>The published airport fare is the same to or from Soho Farmhouse</dd>
+          </div>
+        </dl>
+        <p class="route-glance__note">Prices are <strong>per vehicle</strong>, not per passenger. Oxford Station has no separate return fare. These are not the Oxford airport fares.</p>
       </div>
     </div>
   </section>
 
   <section class="section section--soft" id="soho-journey">
     <div class="container">
-      <div class="venue-journey">
-        <div class="venue-mode" role="radiogroup" aria-label="Journey">
-          <label class="venue-mode__option"><input type="radio" name="soho-mode" value="airport"> Airport transfers</label>
-          <label class="venue-mode__option"><input type="radio" name="soho-mode" value="oxford" checked> Oxford Station &amp; city centre</label>
-        </div>
-        <div class="venue-controls">
-          <fieldset class="venue-direction">
-            <legend>Direction</legend>
-            <label><input type="radio" name="soho-direction" value="from-venue"> From Soho Farmhouse</label>
-            <label><input type="radio" name="soho-direction" value="to-venue" checked> To Soho Farmhouse</label>
-          </fieldset>
-          <div class="form-field" id="soho-place-field">
-            <label for="soho-place">Airport</label>
-            <select id="soho-place">
-              <option value="Heathrow Airport" selected>Heathrow</option>
-              <option value="Gatwick Airport">Gatwick</option>
-              <option value="Stansted Airport">Stansted</option>
-              <option value="Luton Airport">Luton</option>
-              <option value="Birmingham Airport">Birmingham</option>
-              <option value="Bristol Airport">Bristol</option>
-              <option value="London City Airport">London City</option>
-            </select>
-          </div>
-          <label class="check-line" id="soho-return" for="soho-return-check">
-            <input type="checkbox" id="soho-return-check">
-            <span>Book the return as well</span>
-          </label>
-        </div>
-        <div id="soho-return-offer" class="venue-return-offer" hidden>
-          <p><strong>Heading back to Heathrow after your stay?</strong></p>
-          <button type="button" class="btn btn--outline" id="soho-add-return">Add a return</button>
-        </div>
-        <p id="soho-route" class="venue-route"></p>
-        <div id="soho-fares" class="venue-fares"></div>
-        <p id="soho-compare"><a href="#airport-fares">View all airport fares</a></p>
-        <a class="btn btn--whatsapp js-soho-whatsapp" href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%20would%20like%20a%20private%20transfer%20for%20Soho%20Farmhouse." target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <div class="section__header fade-in">
+        <p class="section__eyebrow">Prices</p>
+        <h2>Clear price and vehicle options</h2>
+        <p>Heathrow is shown here. The full airport list is below. Prices are per vehicle and include the standard airport pickup or drop off charge. The fare confirmed at the time of booking is the fare you pay.</p>
+      </div>
+      <div class="price-options fade-in" id="heathrow">
+        <article class="price-option">
+          <h3>Standard Car</h3>
+          <p class="price-option__examples">Hyundai Ioniq or similar</p>
+          <p class="price-option__amount"><span>£150</span> <span class="price-option__unit">one way</span></p>
+          <p class="price-option__amount price-option__amount--secondary"><span>£290</span> <span class="price-option__unit">return</span></p>
+          <p class="price-save" data-one-way="150" data-return="290">Save £10 on a return</p>
+          <p class="price-option__meta">Per vehicle · up to 4 passengers · Heathrow, either direction</p>
+        </article>
+        <article class="price-option">
+          <h3>8 Seater</h3>
+          <p class="price-option__examples">Mercedes Vito or similar</p>
+          <p class="price-option__amount"><span>£190</span> <span class="price-option__unit">one way</span></p>
+          <p class="price-option__amount price-option__amount--secondary"><span>£370</span> <span class="price-option__unit">return</span></p>
+          <p class="price-save" data-one-way="190" data-return="370">Save £10 on a return</p>
+          <p class="price-option__meta">Per vehicle · up to 8 passengers · Heathrow, either direction</p>
+        </article>
+      </div>
+      <p class="fade-in">Oxford Station and city centre is £55 each way for a Standard Car and £75 each way for an 8 Seater. That fare does not apply to the rest of Oxford. A Toyota RAV4 Hybrid can be requested with a Standard Car. We confirm it before adding the supplement: £15 extra from Soho Farmhouse, £10 extra towards Soho Farmhouse, or £25 extra for both journeys.</p>
+      <div class="btn-group fade-in" style="margin-top:1.75rem;">
+        <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27m%20enquiring%20about%20a%20transfer%20to%20or%20from%20Soho%20Farmhouse.%0A%0ATravel%20date%3A%0APreferred%20pickup%20time%3A%0APickup%20address%3A%0ADestination%3A%0APassengers%3A%0ALuggage%3A%0AOne%20way%20or%20return%3A%0A%0ACould%20you%20please%20confirm%20availability%3F" class="btn btn--whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp for a quote</a>
+        <a href="tel:+447776897772" class="btn btn--outline">Call Spires Taxis</a>
+        <a href="/contact#booking" class="btn btn--primary">Request a quote</a>
+        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
       </div>
     </div>
   </section>
@@ -364,14 +404,14 @@
         <h2>Airport prices for Soho Farmhouse</h2>
         <p>The one way price is the same in either direction. A return price is the total for both journeys. These are not the Oxford airport fares.</p>
       </div>
-      <div class="table-scroll" role="region" aria-label="Soho Farmhouse airport fares" tabindex="0">
-        <table class="plain-table">
-          <caption class="form-help">Standard Car and 8 Seater. Return prices are the total for both airport journeys.</caption>
+      <div class="airport-fare-table-wrap">
+        <table class="airport-fare-table">
+          <caption class="visually-hidden">Soho Farmhouse airport transfer fares</caption>
           <thead>
             <tr>
               <th scope="col">Airport</th>
-              <th scope="col">Standard one way</th>
-              <th scope="col">Standard return</th>
+              <th scope="col">Standard Car one way</th>
+              <th scope="col">Standard Car return</th>
               <th scope="col">8 Seater one way</th>
               <th scope="col">8 Seater return</th>
             </tr>
@@ -381,6 +421,76 @@
       </div>
       <p><a data-wa-preserve="true" href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%20would%20like%20to%20arrange%20regular%20travel%20for%20Soho%20Farmhouse.%0A%0AI%20am%20booking%20privately%2C%20not%20through%20the%20venue.%0A%0ARoutes%20I%20use%3A%0ATypical%20days%3A%0AOne%20way%20or%20return%3A%0APassengers%3A%0APreferred%20driver%2C%20if%20one%20is%20available%3A%0A%0APlease%20agree%20the%20rate%20before%20I%20travel." target="_blank" rel="noopener noreferrer">Visit regularly? Arrange your next trip</a></p>
       <p class="form-help">Spires Taxis is an independent Oxford private hire operator. We are not part of Soho Farmhouse or Soho House.</p>
+    </div>
+  </section>
+
+  <section class="section" id="how-to-book">
+    <div class="container">
+      <div class="section__header fade-in">
+        <h2>How booking works</h2>
+      </div>
+      <ol class="steps steps--3 fade-in">
+        <li><strong>Send your details</strong> Use the booking form, WhatsApp or call. Tell us the date, pickup time, pickup address, destination, passengers, luggage, and whether you need one way or a return.</li>
+        <li><strong>Get a confirmed fare</strong> We confirm the vehicle and the fare before you travel. A return is booked as both journeys. An airport collection needs the flight number.</li>
+        <li><strong>Travel on the day</strong> For an airport collection we monitor the flight and allow 50 minutes from the verified landing. Manage a booking you have already made from the customer page.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section section--soft">
+    <div class="container">
+      <div class="section__header fade-in">
+        <h2>What is included</h2>
+      </div>
+      <ul class="included-list fade-in">
+        <li>Fixed fare confirmed before travel</li>
+        <li>Licensed Oxford private hire</li>
+        <li>The same airport fare in either direction</li>
+        <li>Flight monitoring on airport collections</li>
+        <li>No surge pricing</li>
+        <li>Card, bank transfer or cash, arranged when you book</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container">
+      <div class="section__header">
+        <h2>Soho Farmhouse taxi questions</h2>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>How much is a taxi from Oxford Station to Soho Farmhouse?</summary>
+          <p>A Standard Car is £55 each way. An 8 Seater is £75 each way. That fare is for Oxford city centre and Oxford Railway Station only. It does not apply to the rest of Oxford.</p>
+        </details>
+        <details>
+          <summary>How much is a taxi from Soho Farmhouse to Heathrow?</summary>
+          <p>A Standard Car is £150 one way or £290 return. An 8 Seater is £190 one way or £370 return. The fare is per vehicle and is the same in either direction.</p>
+        </details>
+        <details>
+          <summary>Do you collect from Heathrow to Soho Farmhouse?</summary>
+          <p>Yes. Heathrow to Soho Farmhouse uses the same fixed fare as Soho Farmhouse to Heathrow. Send the flight number and we monitor the landing.</p>
+        </details>
+        <details>
+          <summary>Are you the Soho Farmhouse chauffeur?</summary>
+          <p>No. Spires Taxis is an independent Oxford private hire operator. We are not part of Soho Farmhouse or Soho House.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--blue" id="book">
+    <div class="container">
+      <div class="section__header fade-in">
+        <h2>Book your Soho Farmhouse taxi</h2>
+        <p>Send the date, pickup time, addresses, passengers, luggage and whether you need one way or a return. We confirm the fare before you travel.</p>
+      </div>
+      <div class="btn-group fade-in">
+        <a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27m%20enquiring%20about%20a%20transfer%20to%20or%20from%20Soho%20Farmhouse.%0A%0ATravel%20date%3A%0APreferred%20pickup%20time%3A%0APickup%20address%3A%0ADestination%3A%0APassengers%3A%0ALuggage%3A%0AOne%20way%20or%20return%3A%0A%0ACould%20you%20please%20confirm%20availability%3F" class="btn btn--primary" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a href="tel:+447776897772" class="btn btn--outline">Call 07776 897772</a>
+        <a href="https://customer.spires-taxis.com" class="btn btn--outline" target="_blank" rel="noopener noreferrer">Manage booking</a>
+      </div>
+      <p class="fade-in" style="margin-top:1.25rem;">Or email <a href="mailto:bookings@spires-taxis.com">bookings@spires-taxis.com</a> · <a href="/contact#booking">Contact form</a></p>
     </div>
   </section>
 </main>

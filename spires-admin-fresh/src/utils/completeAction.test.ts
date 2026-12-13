@@ -27,7 +27,7 @@ describe("completeActionPlan", () => {
       "outbound"
     );
     expect(plan.mode).toBe("complete_only");
-    expect(plan.primaryLabel).toBe("Mark complete");
+    expect(plan.primaryLabel).toBe("Mark journey complete");
     expect(plan.reason).toBe("account");
   });
 });

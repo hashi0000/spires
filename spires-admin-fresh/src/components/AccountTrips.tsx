@@ -35,6 +35,13 @@ function formatJourneyDate(booking: Booking): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+function formatServiceDate(iso: string): string {
+  if (!iso) return '—';
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 function invoiceStateLabel(booking: Booking): string {
   if (booking.invoiceStatus === 'invoiced') {
     return booking.invoiceReference ? `Invoiced · ${booking.invoiceReference}` : 'Invoiced';
@@ -52,6 +59,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
   onCreateInvoiceDraft,
 }) => {
   const [clientFilter, setClientFilter] = useState('');
+  const [nameQuery, setNameQuery] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [invoiceFilter, setInvoiceFilter] = useState<'all' | 'ready' | 'blocked' | 'invoiced'>('ready');
@@ -109,8 +117,21 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
     const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
     const toMs = dateTo ? new Date(`${dateTo}T23:59:59`).getTime() : null;
 
+    const nameNeedle = nameQuery.trim().toLowerCase();
     return assessments
       .filter((row) => {
+        if (nameNeedle) {
+          const haystack = [
+            row.passengerName,
+            row.clientName,
+            row.booking.hirerName,
+            row.booking.bookingNumber,
+            routeSummary(row.booking),
+          ]
+            .map((part) => String(part || '').toLowerCase())
+            .join(' ');
+          if (!haystack.includes(nameNeedle)) return false;
+        }
         if (clientFilter) {
           if (row.clientId !== clientFilter) return false;
         }
@@ -128,7 +149,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
         const db = getBookingPickupDate(b.booking)?.getTime() || 0;
         return db - da;
       });
-  }, [assessments, clientFilter, dateFrom, dateTo, invoiceFilter]);
+  }, [assessments, clientFilter, nameQuery, dateFrom, dateTo, invoiceFilter]);
 
   const readyUnits = useMemo(() => {
     const units: BillableUnit[] = [];
@@ -285,6 +306,16 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+        <label className="text-sm text-gray-700 md:col-span-2">
+          Search by name
+          <input
+            type="search"
+            className="form-input mt-1 w-full"
+            value={nameQuery}
+            onChange={(e) => setNameQuery(e.target.value)}
+            placeholder="Passenger, client, or booking reference"
+          />
+        </label>
         <label className="text-sm text-gray-700">
           Billing client
           <select
@@ -442,96 +473,111 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
       ) : null}
 
       <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-        {filtered.length === 0 ? (
-          <p className="text-sm text-gray-600 px-4 py-6">No account journeys match these filters.</p>
-        ) : (
+        {invoiceFilter === 'ready' || invoiceFilter === 'all' ? (
+          readyUnits.length === 0 && (invoiceFilter === 'ready' || filtered.every((row) => row.ready)) ? (
+            <p className="text-sm text-gray-600 px-4 py-6">
+              {nameQuery.trim() ? `No trips match “${nameQuery.trim()}”.` : 'No account journeys match these filters.'}
+            </p>
+          ) : null
+        ) : filtered.length === 0 ? (
+          <p className="text-sm text-gray-600 px-4 py-6">
+            {nameQuery.trim() ? `No trips match “${nameQuery.trim()}”.` : 'No account journeys match these filters.'}
+          </p>
+        ) : null}
+        {(invoiceFilter === 'ready' || invoiceFilter === 'all') && readyUnits.length > 0 ? (
           <ul className="divide-y divide-gray-100">
-            {filtered.map((row) => {
-              const booking = row.booking;
-              const id = booking.id || '';
+            {readyUnits.map((unit) => {
+              const booking = bookings.find((row) => row.id === unit.bookingId);
               return (
-                <li key={id || booking.bookingNumber} className="px-4 py-3 space-y-2">
-                  <div className="flex flex-col lg:flex-row lg:items-start gap-3">
-                    <div className="flex-1 min-w-0">
-                      <button
-                        type="button"
-                        className="text-sm font-medium text-indigo-700 hover:underline text-left"
-                        onClick={() => onOpenBooking(booking)}
-                      >
-                        {booking.bookingNumber}
-                      </button>
-                      <p className="text-xs text-gray-600 mt-0.5">{routeSummary(booking)}</p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {formatJourneyDate(booking)}
-                        {' · Bill to '}
-                        {row.clientName}
-                        {' · Passenger '}
-                        {row.passengerName}
-                        {' · '}
-                        {invoiceStateLabel(booking)}
-                        {' · Payment: '}
-                        {booking.paymentStatus || 'pending'}
-                      </p>
-                      {row.ready ? (
-                        <ul className="mt-2 space-y-1">
-                          {row.units.map((unit) => {
-                            const claimed = claimedKeys.has(unit.key) || claimedKeys.has(unit.bookingId);
-                            const selectable = !claimed;
-                            return (
-                              <li key={unit.key} className="flex items-start gap-2 text-xs text-gray-700">
-                                {selectable ? (
-                                  <input
-                                    type="checkbox"
-                                    className="mt-0.5"
-                                    checked={selectedKeys.includes(unit.key)}
-                                    onChange={() => toggleSelected(unit)}
-                                    aria-label={`Select ${unit.bookingNumber} ${unit.legLabel}`}
-                                  />
-                                ) : (
-                                  <span className="w-4" />
-                                )}
-                                <span>
-                                  Ready · {unit.legLabel} · {formatGbp(unit.farePounds)}
-                                  {unit.receivedPounds > 0 ? ` · recorded payments ${formatGbp(unit.receivedPounds)}` : ''}
-                                  {claimed ? ' · already on an issued invoice' : ''}
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : (
-                        <ul className="mt-2 space-y-1">
-                          {row.blockedUnits.map((blocked) => (
-                            <li key={`${blocked.key}-${blocked.reason}`} className="text-xs text-amber-800">
-                              Blocked · {blockReasonLabel(blocked.reason)} — {blocked.detail}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                <li key={unit.key} className="px-4 py-3 flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={selectedKeys.includes(unit.key)}
+                    onChange={() => toggleSelected(unit)}
+                    aria-label={`Select ${unit.passengerName} ${unit.bookingNumber}`}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-sm font-semibold text-gray-900">{unit.passengerName}</p>
+                      <p className="text-sm font-semibold text-gray-900">{formatGbp(unit.farePounds)}</p>
                     </div>
-                    <div className="flex gap-2 flex-shrink-0">
-                      <button type="button" className="text-sm text-indigo-700" onClick={() => onOpenBooking(booking)}>
-                        Open
-                      </button>
-                      {id ? (
-                        <button
-                          type="button"
-                          className="text-sm text-gray-700"
-                          onClick={() => {
-                            setLinkBookingId(id);
-                            setLinkClientId(booking.billingAccountId || '');
-                          }}
-                        >
-                          Link client
-                        </button>
-                      ) : null}
-                    </div>
+                    <p className="text-sm text-gray-700 mt-0.5">
+                      {formatServiceDate(unit.serviceDate)} · {unit.route}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {unit.bookingNumber}
+                      {unit.legLabel !== 'Journey' ? ` · ${unit.legLabel}` : ''}
+                      {' · '}
+                      {unit.clientName}
+                      {unit.receivedPounds > 0 ? ` · recorded payments ${formatGbp(unit.receivedPounds)}` : ''}
+                    </p>
                   </div>
+                  {booking ? (
+                    <button type="button" className="text-sm text-indigo-700 flex-shrink-0" onClick={() => onOpenBooking(booking)}>
+                      Open
+                    </button>
+                  ) : null}
                 </li>
               );
             })}
           </ul>
-        )}
+        ) : null}
+        {invoiceFilter !== 'ready' && filtered.some((row) => !row.ready || invoiceFilter === 'invoiced') ? (
+          <ul className="divide-y divide-gray-100">
+            {filtered
+              .filter((row) => invoiceFilter === 'invoiced' || !row.ready)
+              .map((row) => {
+                const booking = row.booking;
+                const id = booking.id || '';
+                return (
+                  <li key={id || booking.bookingNumber} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-gray-900">{row.passengerName}</p>
+                        <p className="text-sm text-gray-700 mt-0.5">
+                          {formatJourneyDate(booking)} · {routeSummary(booking)}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          {booking.bookingNumber}
+                          {' · '}
+                          {row.clientName}
+                          {' · '}
+                          {invoiceStateLabel(booking)}
+                        </p>
+                        {!row.ready ? (
+                          <ul className="mt-2 space-y-1">
+                            {row.blockedUnits.map((blocked) => (
+                              <li key={`${blocked.key}-${blocked.reason}`} className="text-xs text-amber-800">
+                                {blockReasonLabel(blocked.reason)} — {blocked.detail}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                      <div className="flex gap-2 flex-shrink-0">
+                        <button type="button" className="text-sm text-indigo-700" onClick={() => onOpenBooking(booking)}>
+                          Open
+                        </button>
+                        {id && invoiceFilter !== 'invoiced' ? (
+                          <button
+                            type="button"
+                            className="text-sm text-gray-700"
+                            onClick={() => {
+                              setLinkBookingId(id);
+                              setLinkClientId(booking.billingAccountId || '');
+                            }}
+                          >
+                            Link client
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+          </ul>
+        ) : null}
       </div>
     </div>
   );
