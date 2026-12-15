@@ -45,13 +45,11 @@ function collectionError(form, prefix) {
   if (!active) return "";
   const kind = form[named(prefix, "collectionLocationKind")] === "hotel" ? "hotel" : "terminal";
   const arrangement = kind === "hotel" || form[named(prefix, "collectionArrangement")] === "fixed_time" ? "fixed_time" : "flight_monitored";
-  if (!String(form[named(prefix, "collectionLocation")] || "").trim()) return "Enter the exact collection location, including the terminal or hotel.";
-  const flight = prefix ? form.returnFlightNumber : form.flightNumber;
-  if (arrangement === "flight_monitored") {
-    if (!String(flight || "").trim()) return "Flight monitored collection needs the flight number.";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(form[named(prefix, "arrivalDate")] || ""))) return "Flight monitored collection needs the arrival date.";
-  }
-  if (arrangement === "fixed_time" && form[named(prefix, "fixedTimeAcknowledged")] !== true) {
+  const location = String(form[named(prefix, "collectionLocation")] || "").trim();
+  const fallback = prefix ? form.returnPickupLocation : form.pickup;
+  if (!location && !String(fallback || "").trim()) return "Enter the exact collection location, including the terminal or hotel.";
+  const clock = prefix ? form.returnPickupTime : form.dateTime;
+  if (arrangement === "fixed_time" && clock && form[named(prefix, "fixedTimeAcknowledged")] !== true) {
     return "Tick the box to confirm this collection time will not be flight monitored.";
   }
   return "";
@@ -94,16 +92,33 @@ function CollectionChoices({ formData, setFormData, prefix }) {
       </label>
       {kind === "terminal" ? (
         <label>Collection arrangement
-          <select value={arrangement} onChange={(event) => set({ [named(prefix, "collectionArrangement")]: event.target.value, [named(prefix, "fixedTimeAcknowledged")]: false })}>
+          <select value={arrangement} onChange={(event) => {
+            const next = event.target.value;
+            const patch = { [named(prefix, "collectionArrangement")]: next, [named(prefix, "fixedTimeAcknowledged")]: false };
+            if (prefix === "return" && next === "flight_monitored" && !formData.returnLandingTime) {
+              const time = splitLocalDateTime(formData.returnPickupTime).time;
+              if (time) patch.returnLandingTime = time;
+            }
+            set(patch);
+          }}>
             <option value="flight_monitored">Flight monitored collection</option>
             <option value="fixed_time">Fixed time collection</option>
           </select>
         </label>
       ) : <p>A hotel collection uses the fixed time arrangement. A delay to an earlier flight does not move this pickup unless we agree a different time.</p>}
       {arrangement === "flight_monitored" ? (
-        <label>Arrival date
-          <input type="date" value={formData[named(prefix, "arrivalDate")] || ""} onChange={(event) => set({ [named(prefix, "arrivalDate")]: event.target.value })} />
-        </label>
+        <>
+          <label>Arrival date
+            <input type="date" value={formData[named(prefix, "arrivalDate")] || ""} onChange={(event) => set({ [named(prefix, "arrivalDate")]: event.target.value })} />
+          </label>
+          <label>Scheduled landing time
+            <input type="time" value={formData[named(prefix, "landingTime")] || ""} onChange={(event) => set({ [named(prefix, "landingTime")]: event.target.value })} />
+          </label>
+          <label>
+            <input type="checkbox" checked={formData[named(prefix, "flightDetailsToFollow")] === true} onChange={(event) => set({ [named(prefix, "flightDetailsToFollow")]: event.target.checked })} />
+            {" "}Flight details to follow
+          </label>
+        </>
       ) : (
         <div>
           <p>{fixedTimeExplanation()}</p>
@@ -206,9 +221,13 @@ function splitLocalDateTime(value) {
   return { date: "", time: "" };
 }
 
+function looksLikeAirport(value) {
+  return /heathrow|gatwick|stansted|luton|\bairport\b/i.test(String(value || ""));
+}
+
 function combineLocalDateTime(date, time) {
-  if (!date) return "";
-  return `${date}T${time || "00:00"}`;
+  if (!date || !time) return "";
+  return `${date}T${time}`;
 }
 
 function requestedBooking() {
@@ -265,6 +284,10 @@ export default function BookingForm({ onClose, onBookingCreated }) {
     returnArrivalDate: "",
     returnFixedTimeAcknowledged: false,
     returnFlightNumber: "",
+    landingTime: "",
+    returnLandingTime: "",
+    flightDetailsToFollow: false,
+    returnFlightDetailsToFollow: false,
     notes: "",
     paymentMethod: "",
     flightNumber: "",
@@ -284,6 +307,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
   const submitLock = useRef(false);
   const submissionId = useRef(null);
   const [submitting, setSubmitting] = useState(false);
+  const [received, setReceived] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -441,10 +465,12 @@ export default function BookingForm({ onClose, onBookingCreated }) {
       submitLock.current = false;
       return;
     }
+    const returnFlightMonitored = isReturn && formData.returnAirportCollection === true && formData.returnCollectionLocationKind !== "hotel" && formData.returnCollectionArrangement !== "fixed_time";
     if (isReturn) {
       const returnStops = buildStops(formData.returnPickupLocation, formData.returnDestination, null, null, formData.returnMiddleStops);
-      if (returnStops.some((stop) => !stop.address) || !(formData.openReturn ? formData.returnDate : formData.returnPickupTime)) {
-        setError(formData.openReturn ? "An open return needs the return date, pickup and destination." : "Return bookings need a return date, pickup time, pickup address and destination.");
+      const returnReady = formData.openReturn || returnFlightMonitored ? formData.returnDate : formData.returnPickupTime;
+      if (returnStops.some((stop) => !stop.address) || !returnReady) {
+        setError(formData.openReturn || returnFlightMonitored ? "An open return or flight-monitored collection needs the return date, pickup and destination." : "Return bookings need a return date, pickup time, pickup address and destination.");
         setSubmitting(false);
         submitLock.current = false;
         return;
@@ -505,9 +531,15 @@ export default function BookingForm({ onClose, onBookingCreated }) {
         stops,
         returnStops: isReturn ? buildStops(formData.returnPickupLocation, formData.returnDestination, null, null, formData.returnMiddleStops) : [],
         openReturn: isReturn && formData.openReturn === true,
-        returnDate: isReturn ? (formData.openReturn ? formData.returnDate : String(formData.returnPickupTime || "").slice(0, 10)) : "",
+        returnDate: isReturn ? (formData.returnDate || String(formData.returnPickupTime || "").slice(0, 10)) : "",
         returnNoticeNote: isReturn && formData.openReturn ? formData.returnNoticeNote : "",
-        returnPickupTime: isReturn && !formData.openReturn ? formData.returnPickupTime : "",
+        returnPickupTime: isReturn && !formData.openReturn && !returnFlightMonitored ? formData.returnPickupTime : "",
+        returnLandingTime: isReturn && returnFlightMonitored
+          ? (String(formData.returnLandingTime || "").slice(0, 5) || (formData.openReturn ? "" : splitLocalDateTime(formData.returnPickupTime).time))
+          : "",
+        landingTime: formData.airportCollection === true && formData.collectionLocationKind !== "hotel" && formData.collectionArrangement !== "fixed_time"
+          ? String(formData.landingTime || "").slice(0, 5)
+          : "",
         returnPickupLocation: isReturn ? String(formData.returnPickupLocation || "").trim() : "",
         returnDestination: isReturn ? String(formData.returnDestination || "").trim() : "",
         airportCollection: formData.airportCollection === true,
@@ -540,7 +572,21 @@ export default function BookingForm({ onClose, onBookingCreated }) {
         });
       } catch (_) { /* Measurement must not interrupt a saved booking. */ }
       submissionId.current = null;
-      onBookingCreated();
+      const gaps = [];
+      if (isReturn && formData.openReturn && !formData.returnLandingTime) gaps.push("Return time to be confirmed.");
+      if (isReturn && formData.returnAirportCollection && !String(formData.returnFlightNumber || "").trim()) gaps.push("Flight details to follow.");
+      setReceived({
+        name: String(user.displayName || "there").trim().split(/\s+/)[0] || "there",
+        reference: (result && result.data && (result.data.bookingNumber || result.data.bookingId)) || "",
+        summary: [
+          [formData.pickup, formData.destination].filter(Boolean).join(" to "),
+          formData.dateTime ? new Date(formData.dateTime).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "",
+          isReturn ? "Return journey" : "",
+        ].filter(Boolean).join(". "),
+        outstanding: gaps.join(" "),
+        otherEnquiries: result && result.data && typeof result.data.otherEnquiries === "number" ? result.data.otherEnquiries : null,
+      });
+      setSubmitting(false);
     } catch (err) {
       console.error("Error creating booking:", err);
       const serverMessage = err && typeof err.message === "string" ? err.message : "";
@@ -570,6 +616,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
   const outbound = splitLocalDateTime(formData.dateTime);
   const ret = splitLocalDateTime(formData.returnPickupTime);
   const isReturn = formData.bookingType === "return";
+  const returnFlightMonitored = isReturn && formData.returnAirportCollection === true && formData.returnCollectionLocationKind !== "hotel" && formData.returnCollectionArrangement !== "fixed_time";
   const labelStyle = { display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' };
   const journeyBox = (color) => ({
     padding: '1rem',
@@ -584,17 +631,37 @@ export default function BookingForm({ onClose, onBookingCreated }) {
         <button className="modal-close" onClick={onClose}>
           ×
         </button>
-        <h2>Create New Booking</h2>
-        {error && <div className="error">{error}</div>}
-        <form onSubmit={handleSubmit} className="modal-form">
-          <input
-            type="tel"
-            name="phone"
-            placeholder="Phone Number"
-            value={formData.phone}
-            onChange={handleChange}
-            required
-          />
+        <h2>Request a journey</h2>
+        {received ? (
+          <div>
+            <p style={{ color: "#b8956a", fontWeight: 700, marginBottom: "0.25rem" }}>Request received</p>
+            <h3>Thank you, {received.name}</h3>
+            <p>We've successfully received your journey request. This is an enquiry awaiting review, not a confirmed booking.{received.reference ? ` Reference ${received.reference}.` : ""}</p>
+            {received.summary ? <p>{received.summary}</p> : null}
+            {received.outstanding ? <p><strong>Still to send us:</strong> {received.outstanding} You can tell us when we contact you.</p> : null}
+            <p>We'll personally review your journey, check availability and contact you with a quotation. In most cases this matches our advertised prices unless extra requirements affect the journey.</p>
+            <p>There's nothing else you need to do. We're a small, family-run team, and we'll be in touch as soon as possible. Unless your journey is urgent, there's no need to contact us separately.</p>
+            <p>Thank you for choosing Spires Taxis.</p>
+            {typeof received.otherEnquiries === "number" ? (
+              <div id="enquiry-queue">
+                <p><strong>Your request is in our queue</strong></p>
+                <p>{received.otherEnquiries === 0
+                  ? "Your request is currently the only enquiry awaiting review."
+                  : received.otherEnquiries === 1
+                    ? "There is currently 1 other enquiry awaiting a response."
+                    : received.otherEnquiries < 10
+                      ? `There are currently ${received.otherEnquiries} other enquiries awaiting a response.`
+                      : `We're currently working through ${received.otherEnquiries} other enquiries. Thank you for your patience.`}</p>
+                {received.otherEnquiries < 10 ? <p>We personally review every enquiry and prioritise journeys approaching their travel date.</p> : null}
+              </div>
+            ) : null}
+            <button type="button" className="btn-primary" onClick={onBookingCreated}>View my request</button>
+            <p style={{ fontSize: "0.875rem" }}>Urgent journey? Call <a href="tel:+447776897772">07776 897772</a>.</p>
+          </div>
+        ) : null}
+        {error && !received && <div className="error">{error}</div>}
+        {!received && <p style={{ borderLeft: "3px solid #002147", paddingLeft: "0.75rem" }}><strong>You're in good hands.</strong> We're a small, family-run team based in Oxford. Every request is personally reviewed. Once this is submitted, there's no need to contact us separately unless your journey is urgent.</p>}
+        <form onSubmit={handleSubmit} className="modal-form" hidden={Boolean(received)}>
           <div>
             <JourneyAssistance formData={formData} setFormData={setFormData} />
             <CotswoldsFields value={formData} vehicleType={formData.vehicleType} onChange={change => setFormData(previous => ({ ...previous, ...change }))} />
@@ -604,19 +671,17 @@ export default function BookingForm({ onClose, onBookingCreated }) {
               value={isReturn ? "return" : "one_way"}
               onChange={(e) => {
                 const nextType = e.target.value === "return" ? "return" : "one_way";
-                setFormData((prev) => ({
-                  ...prev,
-                  bookingType: nextType,
-                  returnTrip: nextType === "return",
-                  returnPickupLocation:
-                    nextType === "return"
-                      ? (prev.returnPickupLocation || prev.destination)
-                      : prev.returnPickupLocation,
-                  returnDestination:
-                    nextType === "return"
-                      ? (prev.returnDestination || prev.pickup)
-                      : prev.returnDestination,
-                }));
+                setFormData((prev) => {
+                  const returnPickup = nextType === "return" ? (prev.returnPickupLocation || prev.destination) : prev.returnPickupLocation;
+                  return {
+                    ...prev,
+                    bookingType: nextType,
+                    returnTrip: nextType === "return",
+                    returnPickupLocation: returnPickup,
+                    returnDestination: nextType === "return" ? (prev.returnDestination || prev.pickup) : prev.returnDestination,
+                    returnAirportCollection: nextType === "return" && !prev.returnAirportTouched ? looksLikeAirport(returnPickup) : prev.returnAirportCollection,
+                  };
+                });
               }}
               required
             >
@@ -689,7 +754,10 @@ export default function BookingForm({ onClose, onBookingCreated }) {
               value={formData.pickup}
               required
               localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
-              onChange={(value, place) => setFormData((prev) => ({ ...prev, pickup: value, pickupPlace: place }))}
+              onChange={(value, place) => setFormData((prev) => {
+                const mirror = prev.bookingType === "return" && !prev.returnDestinationEdited && (!prev.returnDestination || prev.returnDestination === prev.pickup);
+                return { ...prev, pickup: value, pickupPlace: place, ...(mirror ? { returnDestination: value } : {}) };
+              })}
             />
             {savedAddresses.length > 0 && (
               <div>
@@ -727,7 +795,17 @@ export default function BookingForm({ onClose, onBookingCreated }) {
               localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
               value={formData.destination}
               required
-              onChange={(value, place) => setFormData((prev) => ({ ...prev, destination: value, destinationPlace: place }))}
+              onChange={(value, place) => setFormData((prev) => {
+                const mirror = prev.bookingType === "return" && !prev.returnPickupEdited && (!prev.returnPickupLocation || prev.returnPickupLocation === prev.destination);
+                const returnPickup = mirror ? value : prev.returnPickupLocation;
+                return {
+                  ...prev,
+                  destination: value,
+                  destinationPlace: place,
+                  ...(mirror ? { returnPickupLocation: returnPickup } : {}),
+                  returnAirportCollection: mirror && !prev.returnAirportTouched ? looksLikeAirport(returnPickup) : prev.returnAirportCollection,
+                };
+              })}
             />
             <ExtraStops stops={formData.middleStops} localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)} onChange={(middleStops) => setFormData({ ...formData, middleStops })} />
             <p style={{ margin: 0, fontSize: "0.85rem", color: "#0b1c3d" }}>{describeStops(buildStops(formData.pickup, formData.destination, formData.pickupPlace, formData.destinationPlace, formData.middleStops))}</p>
@@ -798,7 +876,9 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                     required
                   />
                 </div>
-                {formData.openReturn ? null : (
+                {formData.openReturn || returnFlightMonitored ? (
+                <p style={{ fontSize: "0.85rem" }}>{returnFlightMonitored ? "Flight-monitored collection uses the scheduled landing time. No separate pickup time is stored." : null}</p>
+                ) : (
                 <div>
                   <label style={labelStyle}>Pickup time *</label>
                   <input
@@ -821,14 +901,19 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 value={formData.returnPickupLocation || ''}
                 required
                 localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
-                onChange={(value) => setFormData({ ...formData, returnPickupLocation: value })}
+                onChange={(value) => setFormData({
+                  ...formData,
+                  returnPickupLocation: value,
+                  returnPickupEdited: true,
+                  returnAirportCollection: formData.returnAirportTouched ? formData.returnAirportCollection : looksLikeAirport(value),
+                })}
               />
               <LocationField
                 placeholder="Return destination"
                 value={formData.returnDestination || ''}
                 required
                 localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)}
-                onChange={(value) => setFormData({ ...formData, returnDestination: value })}
+                onChange={(value) => setFormData({ ...formData, returnDestination: value, returnDestinationEdited: true })}
               />
               <ExtraStops stops={formData.returnMiddleStops} localSuggestions={savedAddresses.map(formatAddress).filter(Boolean)} onChange={(returnMiddleStops) => setFormData({ ...formData, returnMiddleStops })} />
               <p style={{ margin: 0, fontSize: "0.85rem" }}>{describeStops(buildStops(formData.returnPickupLocation, formData.returnDestination, null, null, formData.returnMiddleStops))}</p>
@@ -840,11 +925,13 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                     setFormData({
                       ...formData,
                       returnAirportCollection: e.target.checked,
+                      returnAirportTouched: true,
                       returnFlightNumber: e.target.checked ? formData.returnFlightNumber : "",
                       returnCollectionLocation: e.target.checked ? formData.returnCollectionLocation : "",
                       returnArrivalDate: e.target.checked ? formData.returnArrivalDate : "",
                       returnCollectionLocationKind: e.target.checked ? formData.returnCollectionLocationKind || "terminal" : "terminal",
                       returnCollectionArrangement: e.target.checked ? formData.returnCollectionArrangement || "flight_monitored" : "flight_monitored",
+                      returnLandingTime: e.target.checked ? (formData.returnLandingTime || splitLocalDateTime(formData.returnPickupTime).time) : formData.returnLandingTime,
                       returnFixedTimeAcknowledged: e.target.checked ? formData.returnFixedTimeAcknowledged : false,
                     })
                   }
@@ -884,6 +971,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
             </div>
           )}
 
+          <div style={{ fontWeight: 600, color: '#0b1c3d' }}>Passengers and luggage</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' }}>
@@ -924,14 +1012,14 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 vehicleType: formData.vehicleType,
                 bookingType: formData.bookingType,
               });
-              if (suggested != null) return <p>Soho Farmhouse fare £{suggested}. We confirm this before you travel. It is not the Oxford airport rate.</p>;
+              if (suggested != null) return <p>Estimated fare £{suggested}. We confirm this before you commit. It is not the Oxford airport rate.</p>;
               const estelle = estelleManorFare({
                 pickup: formData.pickup,
                 destination: formData.destination,
                 vehicleType: formData.vehicleType,
                 bookingType: formData.bookingType,
               });
-              return estelle == null ? null : <p>Estelle Manor fare £{estelle}. The same price applies in either direction. We confirm this before you travel.</p>;
+              return estelle == null ? null : <p>Estimated fare £{estelle}. We confirm this before you commit.</p>;
             })()}
             <span style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' }}>
               Vehicle class *
@@ -1004,6 +1092,11 @@ export default function BookingForm({ onClose, onBookingCreated }) {
             )}
           </div>
 
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: '0.5rem', color: '#0b1c3d' }}>Your details</div>
+            <label style={labelStyle} htmlFor="customer-phone">Phone number *</label>
+            <input id="customer-phone" type="tel" name="phone" inputMode="tel" autoComplete="tel" placeholder="Phone number" value={formData.phone} onChange={handleChange} required />
+          </div>
           <div>
             <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' }} htmlFor="payment-method">
               How would you like to pay? *
@@ -1145,12 +1238,13 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 {termsError}
               </p>
             </div>
+            <p style={{ fontSize: "0.85rem", margin: "0 0 0.5rem" }}>In most cases we quote the advertised website price. We'll confirm your fare before you commit. Submitting does not confirm the booking or take payment.</p>
             <button
               type="submit"
               className="btn-primary"
               disabled={submitting}
             >
-              {submitting ? "Creating..." : "Create Booking"}
+              {submitting ? "Submitting..." : "Submit journey request"}
             </button>
           </div>
         </form>

@@ -149,7 +149,11 @@
     var open = isReturn && form._openReturn === true;
     var returnTime = field(form, "returnTime");
     var returnDate = field(form, "returnDate");
-    if (isReturn && !open && returnTime && !returnTime.value) return { error: "Enter the return pickup time, or choose return time to be confirmed." };
+    var returnAirport = field(form, "returnAirportCollection");
+    var returnKind = field(form, "returnCollectionLocationKind");
+    var returnArrangement = field(form, "returnCollectionArrangement");
+    var flightMonitoredReturn = isReturn && returnAirport && returnAirport.checked && (!returnKind || returnKind.value !== "hotel") && (!returnArrangement || returnArrangement.value !== "fixed_time");
+    if (isReturn && !open && !flightMonitoredReturn && returnTime && !returnTime.value) return { error: "Enter the return pickup time, or choose return time to be confirmed." };
     if (isReturn && open && returnDate && !returnDate.value) return { error: "Return bookings need a return date." };
     var note = field(form, "returnNoticeNote");
     return {

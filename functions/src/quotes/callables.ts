@@ -18,6 +18,8 @@ import {
 } from "./emails";
 import { decideHalfTermPromotion, formatPence, poundsToPence, qualifyingReturnNow, quoteTotals, JourneyShape } from "./halfTerm";
 import { handleGuestBookingHttp } from "../bookings/guestHandlers";
+import { confirmationBlockReason } from "../bookings/guestRequest";
+import { leaveEnquiryQueue, restoreQuoteQueue } from "../bookings/enquiryQueueHandlers";
 import { normaliseStops, openReturnSummary, routeSentence } from "../bookings/journeyStops";
 import { onlineTermsAcceptance, CURRENT_BOOKING_TERMS } from "../terms/bookingTerms";
 import { paymentLinkAllowlist, validatePaymentLinkUrl } from "./paymentLink";
@@ -257,6 +259,15 @@ export const processEmailJob = functions.firestore.document("emailJobs/{jobId}")
         { quoteEmailStatus: "sent", quoteEmailSentAt: FieldValue.serverTimestamp(), emailError: FieldValue.delete(), revision: FieldValue.increment(1) },
         { merge: true }
       );
+      try {
+        await leaveEnquiryQueue(String(after.bookingId), {
+          staffRespondedAt: FieldValue.serverTimestamp(),
+          staffRespondedBy: "quote",
+          staffResponseMethod: "quote",
+        });
+      } catch (queueErr) {
+        functions.logger.error("enquiry queue update failed", queueErr);
+      }
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Email failed";
@@ -272,6 +283,13 @@ export const processEmailJob = functions.firestore.document("emailJobs/{jobId}")
         .collection("bookings")
         .doc(String(after.bookingId))
         .set({ [field]: "failed", emailError: message.slice(0, 300), revision: FieldValue.increment(1) }, { merge: true });
+      if (after.kind === "quote") {
+        try {
+          await restoreQuoteQueue(String(after.bookingId));
+        } catch (queueErr) {
+          functions.logger.error("enquiry queue restore failed", queueErr);
+        }
+      }
     }
   }
 });
@@ -897,7 +915,7 @@ export const recordManualPayment = functions.https.onCall(async (data, context) 
     };
     const required = Number(booking.issuedQuote?.amountRequestedPence) || Number(booking.amountRequestedPence) || finalFarePence(booking);
     const paymentVerified = amountReceivedPence >= required && required > 0;
-    const move = shouldMoveToConfirmedAfterPayment({
+    const move = !confirmationBlockReason(booking) && shouldMoveToConfirmedAfterPayment({
       acceptedVersion: Number(booking.quoteAcceptedVersion) || null,
       issuedVersion: Number(booking.quoteIssuedVersion) || null,
       paymentVerified, status: str(booking.status),
@@ -1006,6 +1024,8 @@ async function applyAcceptance(
       };
       throw httpsError("failed-precondition", messages[decision.code]);
     }
+    const followUpBlock = decision.nextStatus === "confirmed" ? confirmationBlockReason(booking) : "";
+    if (followUpBlock) throw httpsError("failed-precondition", followUpBlock);
     let mail: AcceptanceMail | null = null;
     if (!decision.already || (decision.nextStatus === "confirmed" && !["confirmed", "allocated", "completed"].includes(str(booking.status)))) {
       const patch: Record<string, unknown> = {

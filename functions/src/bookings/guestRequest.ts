@@ -10,7 +10,7 @@ import { cotswoldsRequest } from "../cotswoldsPolicy";
 import { CURRENT_WAITING_VERSION } from "../airportWaitingPolicy";
 import { normaliseCustomerPaymentMethod } from "./customerPaymentMethod";
 import { requestedRav4Upgrade } from "../rav4Upgrade";
-import { readJourneyCounts } from "./vehicleExtras";
+import { customerRav4Request, readJourneyCounts } from "./vehicleExtras";
 
 export const OFFICE_PHONE = "07776 897772";
 export const CONTACT_HELPER = "Please provide a phone number or email address so we can respond to your request.";
@@ -111,11 +111,100 @@ function flag(value: unknown): boolean {
   return value === true || value === "true" || value === "yes" || value === "on";
 }
 
+function isYmd(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function isHm(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+function splitDateTime(value: string): { date: string; time: string } {
+  if (!value.includes("T")) return { date: "", time: "" };
+  const [date, rest] = value.split("T");
+  return { date: date || "", time: (rest || "").slice(0, 5) };
+}
+
+export type QuoteReturn = {
+  openReturn: boolean;
+  returnDate: string;
+  returnWhen: string;
+  returnLandingTime: string;
+  returnTimeToBeConfirmed: boolean;
+};
+
+/** Quote requests may omit a return clock time. A flight-monitored landing is not stored as a pickup time. */
+export function resolveQuoteReturn(body: Record<string, unknown>, dateTime: string): { ok: true; value: QuoteReturn } | { ok: false; error: string } {
+  if (str(body.bookingType) !== "return") {
+    return { ok: true, value: { openReturn: false, returnDate: "", returnWhen: "", returnLandingTime: "", returnTimeToBeConfirmed: false } };
+  }
+  const explicitOpen = body.openReturn === true || body.openReturn === "yes";
+  const direct = splitDateTime(str(body.returnDateTime) || str(body.returnPickupTime));
+  const returnDate = str(body.returnDate) || direct.date;
+  let rawTime = explicitOpen ? "" : str(body.returnTime) || direct.time;
+  const airport = flag(body.returnAirportCollection);
+  const flightMonitored = airport && str(body.returnCollectionLocationKind) !== "hotel" && str(body.returnCollectionArrangement) !== "fixed_time";
+  const landingField = str(body.returnLandingTime).slice(0, 5);
+  let landing = flightMonitored && isHm(landingField) ? landingField : "";
+  if (flightMonitored && !explicitOpen && !landing && isHm(rawTime)) {
+    landing = rawTime.slice(0, 5);
+    rawTime = "";
+  }
+  const hasTime = isHm(rawTime);
+  if (!isYmd(returnDate)) return { ok: false, error: "Return bookings need a return date." };
+  if (!hasTime && !explicitOpen && !flightMonitored) {
+    return { ok: false, error: "Enter the return pickup time, or choose return time to be confirmed." };
+  }
+  const outboundDate = dateTime.slice(0, 10);
+  if (hasTime && `${returnDate}T${rawTime}` < dateTime) {
+    return { ok: false, error: "The return needs to be at the same time as the outward journey, or later." };
+  }
+  if (!hasTime && returnDate < outboundDate) {
+    return { ok: false, error: "The return date needs to be the same day as the outward journey, or later." };
+  }
+  const returnWhen = hasTime ? `${returnDate}T${rawTime}` : "";
+  return {
+    ok: true,
+    value: {
+      openReturn: explicitOpen && !returnWhen,
+      returnDate,
+      returnWhen,
+      returnLandingTime: landing,
+      returnTimeToBeConfirmed: !returnWhen && !landing,
+    },
+  };
+}
+
+export function requestFollowUpText(input: {
+  returnTimeToBeConfirmed?: boolean;
+  flightDetailsToFollow?: boolean;
+  returnFlightDetailsToFollow?: boolean;
+}): string {
+  const parts: string[] = [];
+  if (input.returnTimeToBeConfirmed) parts.push("Return time to be confirmed.");
+  if (input.flightDetailsToFollow || input.returnFlightDetailsToFollow) parts.push("Flight details to follow.");
+  return parts.join(" ");
+}
+
+export function confirmationBlockReason(booking: Record<string, unknown>): string {
+  const text = requestFollowUpText({
+    returnTimeToBeConfirmed: booking.returnTimeToBeConfirmed === true,
+    flightDetailsToFollow: booking.flightDetailsToFollow === true,
+    returnFlightDetailsToFollow: booking.returnFlightDetailsToFollow === true,
+  });
+  if (!text) return "";
+  return `${text} Confirmation and driver allocation stay blocked until those details are saved.`;
+}
+
 function collectionLeg(
   body: Record<string, unknown>,
   prefix: "" | "return",
   active: boolean,
-  now: number
+  now: number,
+  hints: { deferFixedAck?: boolean; locationFallback?: string; knownDate?: string } = {}
 ): { ok: true; fields: Record<string, unknown> } | { ok: false; error: string } {
   if (!active) return { ok: true, fields: {} };
   const key = (name: string) => (prefix ? `${prefix}${name[0].toUpperCase()}${name.slice(1)}` : name);
@@ -124,14 +213,15 @@ function collectionLeg(
   const arrangement = kind === "hotel" || requested === "fixed_time" ? "fixed_time" : "flight_monitored";
   const flight = str(body[prefix ? "returnFlightNumber" : "flightNumber"]);
   const arrival = str(body[key("arrivalDate")]);
-  if (arrangement === "flight_monitored") {
-    if (!flight) return { ok: false, error: "Flight monitored collection needs the flight number." };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(arrival)) return { ok: false, error: "Flight monitored collection needs the arrival date." };
-  }
-  if (arrangement === "fixed_time" && !flag(body[key("fixedTimeAcknowledged")])) {
+  const landingRaw = str(body[key("landingTime")]).slice(0, 5);
+  const landingTime = arrangement === "flight_monitored" && isHm(landingRaw) ? landingRaw : "";
+  let arrivalDate = isYmd(arrival) ? arrival : "";
+  if (!arrivalDate && flight && isYmd(hints.knownDate || "")) arrivalDate = hints.knownDate || "";
+  const flightDetailsToFollow = arrangement === "flight_monitored" && (!flight || !arrivalDate);
+  if (arrangement === "fixed_time" && !hints.deferFixedAck && !flag(body[key("fixedTimeAcknowledged")])) {
     return { ok: false, error: "Tick the box to confirm this collection time will not be flight monitored." };
   }
-  const location = str(body[key("collectionLocation")]).slice(0, 240);
+  const location = (str(body[key("collectionLocation")]) || hints.locationFallback || "").slice(0, 240);
   if (!location) return { ok: false, error: "Enter the exact collection location, including the terminal or hotel." };
   const acceptedAt = new Date(now).toISOString();
   return {
@@ -140,7 +230,9 @@ function collectionLeg(
       [key("collectionLocationKind")]: kind,
       [key("collectionArrangement")]: arrangement,
       [key("collectionLocation")]: location,
-      [key("arrivalDate")]: arrival.slice(0, 10),
+      [key("arrivalDate")]: arrivalDate,
+      [key("landingTime")]: landingTime,
+      [key("flightDetailsToFollow")]: flightDetailsToFollow,
       [key("precedingFlight")]: flag(body[key("precedingFlight")]),
       [key("travellingIndependently")]: flag(body[key("travellingIndependently")]),
       [key("assistanceRequested")]: flag(body[key("assistanceRequested")]),
@@ -158,7 +250,8 @@ export function collectionTerms(
   body: Record<string, unknown>,
   airportCollection: boolean,
   returnAirportCollection: boolean,
-  now: number
+  now: number,
+  hints: { outboundDate?: string; returnDate?: string; outboundPlace?: string; returnPlace?: string; returnClockSet?: boolean } = {}
 ): { ok: true; fields: Record<string, unknown> } | { ok: false; error: string } {
   const requested = flag(body.assistanceRequested) || Boolean(str(body.assistanceNote)) || flag(body.walkingAid) || flag(body.wheelchairCarriage);
   const note = str(body.assistanceNote).slice(0,500);
@@ -166,9 +259,16 @@ export function collectionTerms(
   const general = { assistanceRequested:requested, assistanceNote:requested ? note : '', walkingAid:requested && flag(body.walkingAid), wheelchairCarriage:requested && flag(body.wheelchairCarriage) };
   if (!airportCollection && !returnAirportCollection) return { ok: true, fields: general };
   if (str(body.waitingPolicyVersion) !== CURRENT_WAITING_VERSION) return { ok: false, error: "The collection terms have changed. Reload the booking form and review the current waiting policy." };
-  const outbound = collectionLeg(body, "", airportCollection, now);
+  const outbound = collectionLeg(body, "", airportCollection, now, {
+    locationFallback: hints.outboundPlace,
+    knownDate: hints.outboundDate,
+  });
   if (!outbound.ok) return outbound;
-  const returning = collectionLeg(body, "return", returnAirportCollection, now);
+  const returning = collectionLeg(body, "return", returnAirportCollection, now, {
+    deferFixedAck: hints.returnClockSet === false,
+    locationFallback: hints.returnPlace,
+    knownDate: hints.returnDate,
+  });
   if (!returning.ok) return returning;
   return {
     ok: true,
@@ -211,23 +311,6 @@ export function newGuestClaimToken(): { token: string; hash: string } {
 
 export function guestBookingNumber(now: number): string {
   return `SP${now.toString(36).toUpperCase()}${randomBytes(4).toString("hex").toUpperCase()}`;
-}
-
-function isYmd(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
-function isHm(value: string): boolean {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-}
-
-function splitDateTime(value: string): { date: string; time: string } {
-  if (!value.includes("T")) return { date: "", time: "" };
-  const [date, rest] = value.split("T");
-  return { date: date || "", time: (rest || "").slice(0, 5) };
 }
 
 export function nextGuestRate(
@@ -321,11 +404,6 @@ export function prepareGuestBooking(
   }
 
   const bookingType = bookingTypeEarly;
-  const openReturn = bookingType === "return" && (body.openReturn === true || body.openReturn === "yes");
-  const returnDirect = splitDateTime(str(body.returnDateTime) || str(body.returnPickupTime));
-  const returnDate = str(body.returnDate) || returnDirect.date;
-  const returnTime = openReturn ? "" : str(body.returnTime) || returnDirect.time;
-  const returnWhen = !openReturn && returnDate && returnTime && isHm(returnTime) ? `${returnDate}T${returnTime}` : "";
   const returnStops = bookingType === "return" ? readStops(body, "returnStops", str(body.returnPickupLocation), str(body.returnDestination)) : [];
   const returnEnds = applyStopEnds(returnStops);
   const returnPickupLocation = returnEnds.pickup.slice(0, 240);
@@ -334,17 +412,10 @@ export function prepareGuestBooking(
   if (bookingType === "return") {
     const returnStopError = validateStops(returnStops);
     if (returnStopError) return { ok: false, error: `Return: ${returnStopError}` };
-    if (!isYmd(returnDate)) return { ok: false, error: "Return bookings need a return date." };
-    if (!openReturn && !isHm(returnTime)) {
-      return { ok: false, error: "Enter the return pickup time, or choose return time to be confirmed." };
-    }
-    if (!openReturn && `${returnDate}T${returnTime}` < dateTime) {
-      return { ok: false, error: "The return needs to be at the same time as the outward journey, or later." };
-    }
-    if (openReturn && returnDate < date) {
-      return { ok: false, error: "The return date needs to be the same day as the outward journey, or later." };
-    }
   }
+  const resolvedReturn = resolveQuoteReturn(body, dateTime);
+  if (!resolvedReturn.ok) return resolvedReturn;
+  const { openReturn, returnDate, returnWhen, returnLandingTime, returnTimeToBeConfirmed } = resolvedReturn.value;
 
   const terms = onlineTermsAcceptance({
     termsAccepted: body.termsAccepted === true || body.termsAccepted === "yes",
@@ -355,7 +426,13 @@ export function prepareGuestBooking(
 
   const airportCollection = flag(body.airportCollection);
   const returnAirportCollection = bookingType === "return" && flag(body.returnAirportCollection);
-  const collection = collectionTerms(body, airportCollection, returnAirportCollection, options.now);
+  const collection = collectionTerms(body, airportCollection, returnAirportCollection, options.now, {
+    outboundDate: date,
+    returnDate,
+    outboundPlace: ends.pickup,
+    returnPlace: returnPickupLocation,
+    returnClockSet: Boolean(returnWhen),
+  });
   if (!collection.ok) return collection;
   const hire = cotswoldsRequest(body, dateTime, vehicleType, options.now);
   if (!hire.ok) return hire;
@@ -429,12 +506,29 @@ export function prepareGuestBooking(
     terminal: airportCollection ? str(body.terminal).slice(0, 40) : "",
     returnFlightNumber: returnAirportCollection ? str(body.returnFlightNumber).slice(0, 40) : "",
     ...collection.fields,
+    returnLandingTime: bookingType === "return" ? returnLandingTime : "",
+    returnTimeToBeConfirmed: bookingType === "return" && returnTimeToBeConfirmed,
+    requestFollowUp: requestFollowUpText({
+      returnTimeToBeConfirmed: bookingType === "return" && returnTimeToBeConfirmed,
+      flightDetailsToFollow: collection.fields.flightDetailsToFollow === true,
+      returnFlightDetailsToFollow: collection.fields.returnFlightDetailsToFollow === true,
+    }),
     vehicleType,
     paymentMethod,
     paymentStatus: "pending",
     status: "pending",
     customerStatus: "pending",
     adminStatus: "pending",
+    awaitingStaffResponse: true,
+    ...customerRav4Request({
+      vehicleType,
+      bookingType,
+      requested: flag(body.rav4UpgradeRequested),
+      dateTime,
+      returnDateTime: bookingType === "return" ? returnWhen : "",
+      pickup: ends.pickup,
+      destination: ends.destination,
+    }),
     ...(() => {
       const rav4 = flag(body.rav4UpgradeRequested)
         ? requestedRav4Upgrade(vehicleType, bookingType, ends.pickup, ends.destination)

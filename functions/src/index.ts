@@ -36,6 +36,7 @@ import {
 import { submitBusinessAccountEnquiry } from "./businessAccounts/callables";
 import { claimGuestBooking, guestClaimPreview } from "./bookings/guestHandlers";
 import { bookingPickupHasPassed, shouldSendConfirmation } from "./quotes/quoteWorkflow";
+import { leaveEnquiryQueueIfClosed, markEnquiryResponded, reconcileEnquiryQueue } from "./bookings/enquiryQueueHandlers";
 import { skipsTaxisPaymentReceipt, skipsTaxisSideEffects } from "./international/rules";
 
 admin.initializeApp();
@@ -54,6 +55,13 @@ export const onBookingWrite = functions.firestore
     const bookingId = context.params.bookingId as string;
 
     if (!after) return;
+    if (after.awaitingStaffResponse === true) {
+      try {
+        await leaveEnquiryQueueIfClosed(bookingId, after);
+      } catch (err) {
+        functions.logger.error("enquiry queue status update failed", err);
+      }
+    }
     await touchDriverJobVersions(before || null, after);
 
     if (!before) {
@@ -159,6 +167,7 @@ export {
 };
 export { submitBusinessAccountEnquiry };
 export { claimGuestBooking, guestClaimPreview };
+export { markEnquiryResponded, reconcileEnquiryQueue };
 export { internationalPreview } from "./international/preview";
 export {
   spiresShareSession,

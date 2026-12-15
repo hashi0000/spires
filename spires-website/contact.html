@@ -370,30 +370,15 @@
     <section class="section" id="quote">
     <div class="container contact-grid contact-grid--quote-first">
       <div class="card fade-in" id="booking">
-        <h2>Request a quote</h2>
-        <p class="form-privacy">No account is required. Tell us the journey and we will send a quote before anything is confirmed. Sending this form does not confirm the booking.</p>
+        <h2 id="booking-heading">Request a quote</h2>
+        <p class="form-privacy" id="booking-privacy">No account is required. We confirm your fare before you commit to a booking.</p>
+        <aside id="booking-reassurance" class="form-help" style="border-left:3px solid #002147;padding-left:0.75rem;">
+          <p><strong>You're in good hands</strong></p>
+          <p>We're a small, family-run team based in Oxford, dedicated to providing the best possible service to every customer. Every request is personally reviewed. As we may also be on the road looking after passengers, we may not always be able to respond immediately. Once your request is submitted, there's no need to contact us separately by WhatsApp or email unless your journey is urgent.</p>
+        </aside>
         <div id="booking-result" hidden></div>
         <form class="booking-form" id="booking-form" novalidate>
           <input type="text" name="_gotcha" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
-
-          <div class="form-field">
-            <label for="name">Full name</label>
-            <input type="text" id="name" name="name" autocomplete="name" required>
-          </div>
-
-          <p class="form-help" id="contact-help">A phone number or email is enough. International numbers are welcome.</p>
-          <div class="form-row">
-            <div class="form-field">
-              <label for="phone">Phone number</label>
-              <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" aria-describedby="contact-help phone-help" placeholder="+44 7776 897772">
-              <p class="form-help" id="phone-help">Add the country code if you are outside the UK.</p>
-            </div>
-            <div class="form-field">
-              <label for="email">Email address</label>
-              <input type="email" id="email" name="email" autocomplete="email" aria-describedby="contact-help">
-            </div>
-          </div>
-          <p id="contact-error" class="form-status" role="alert" hidden></p>
 
           <fieldset class="journey-box">
             <legend>Journey</legend>
@@ -405,9 +390,7 @@
                 <label for="hire-hours">Duration</label><select id="hire-hours" name="hireHours"><option value="4">4 hours total hire</option><option value="6" selected>6 hours total hire</option><option value="8">8 hours total hire</option></select>
                 <p id="hire-price"></p>
                 <label for="hire-itinerary">Places to visit and final drop off</label><textarea id="hire-itinerary" name="hireItinerary" maxlength="2000"></textarea>
-                <p>Your duration includes the drive from Oxford, all travel between stops, visits, meals, shopping and final drop off. It starts at your agreed pickup time if the driver is ready. Passenger lateness uses the booked time; driver lateness shifts the finish. Driver travel to collect you does not count. Four hours total hire is not four hours sightseeing.</p>
-                <p>Additional time is £10 per started 20 minutes, per vehicle, for all car types. For example, 21 extra minutes costs £20. Extensions and route changes are subject to availability. Unexpected accidents, unplanned closures, emergency diversions and severe weather delays are reviewed separately; passenger delays and longer visits remain chargeable.</p>
-                <p>We confirm a realistic itinerary, duration and price before accepting. Private transport without guided commentary. Tickets, meals and drinks are excluded. Parking arrangements will be stated in your quote.</p>
+                <p>The hours include driving, stops and the final drop off. Extra time is £10 per started 20 minutes, per vehicle. We confirm the itinerary and price before accepting. Tickets, meals and drinks are excluded.</p>
                 <label><input id="hire-accepted" name="timedHireAccepted" type="checkbox" value="yes"> I understand that all driving and stops count towards the total hire and accept £10 per started 20 minutes after the booked duration.</label>
               </fieldset>
               <label for="journey">Journey type</label>
@@ -471,6 +454,13 @@
                   <label for="arrival-date">Arrival date</label>
                   <input type="date" id="arrival-date" name="arrivalDate">
                 </div>
+                <div class="form-field" id="landing-time-field">
+                  <label for="landing-time">Scheduled landing time</label>
+                  <input type="time" id="landing-time" name="landingTime">
+                </div>
+                <div class="form-field form-field--wide" id="flight-follow-field">
+                  <label class="check-line"><input type="checkbox" name="flightDetailsToFollow" value="yes"><span>Flight details to follow</span></label>
+                </div>
               </div>
               <div id="fixed-time-note" class="form-help" hidden>
                 <p>Your driver is scheduled for your chosen collection time. Flight monitoring is not included with this option, and your pickup will not automatically change if your flight arrives early or late. Earlier collection or rescheduling is subject to availability. Please contact us promptly if you are delayed.</p>
@@ -514,6 +504,7 @@
                 <div class="form-field">
                   <label for="return-time">Return pickup time</label>
                   <input type="time" id="return-time" name="returnTime">
+                  <p class="form-help">Leave this blank for a flight-monitored collection, or choose return time to be confirmed. Do not enter a landing time here.</p>
                 </div>
               </div>
               <div class="form-field">
@@ -525,8 +516,8 @@
                 <input type="text" id="return-destination" name="returnDestination">
               </div>
               <label class="check-line" for="reuse-outbound-counts">
-                <input type="checkbox" id="reuse-outbound-counts" name="reuseOutboundCounts" value="yes">
-                <span>Use the same passenger and luggage counts for the return</span>
+                <input type="checkbox" id="reuse-outbound-counts" name="reuseOutboundCounts" value="yes" checked>
+                <span>Same passengers and luggage as the outward journey</span>
               </label>
               <div class="form-row" id="return-counts">
                 <div class="form-field">
@@ -585,11 +576,16 @@
                     <label for="return-arrival-date">Arrival date</label>
                     <input type="date" id="return-arrival-date" name="returnArrivalDate">
                   </div>
+                  <div class="form-field" id="return-landing-time-field">
+                    <label for="return-landing-time">Scheduled landing time</label>
+                    <input type="time" id="return-landing-time" name="returnLandingTime">
+                  </div>
+                  <div class="form-field form-field--wide" id="return-flight-follow-field">
+                    <label class="check-line"><input type="checkbox" name="returnFlightDetailsToFollow" value="yes"><span>Flight details to follow</span></label>
+                  </div>
                 </div>
                 <div id="return-fixed-time-note" class="form-help" hidden>
-                  <p>The driver is booked for the return time you choose. The flight is not monitored, and the pickup does not move if the flight is early or late.</p>
-                  <p>A flight number on this booking is reference information only.</p>
-                  <label class="check-line"><input type="checkbox" name="returnFixedTimeAcknowledged"><span>I understand the return flight will not be monitored.</span></label>
+                  <label class="check-line"><input type="checkbox" name="returnFixedTimeAcknowledged"><span>I understand the return flight will not be monitored and the collection time will not change.</span></label>
                 </div>
                 <div id="return-collection-help" hidden>
                   <label class="check-line"><input type="checkbox" name="returnPrecedingFlight" value="yes"><span>I am arriving on a flight before a hotel collection</span></label>
@@ -600,6 +596,8 @@
             </fieldset>
           </div>
 
+          <fieldset class="journey-box">
+            <legend>Passengers and luggage</legend>
           <div class="form-row">
             <div class="form-field">
               <label for="passengers">Passengers</label>
@@ -629,6 +627,7 @@
             <label for="luggage-note">Luggage notes</label>
             <textarea id="luggage-note" name="luggageNote" rows="2" placeholder="Large cases, pushchairs, or other bulky items"></textarea>
           </div>
+          </fieldset>
 
           <fieldset class="vehicle-choice">
             <legend>Vehicle</legend>
@@ -656,9 +655,28 @@
               <input type="radio" name="vehicleType" value="executive">
               <span><strong>Executive Car</strong><br>Mercedes E Class or equivalent for Heathrow transfers and private Cotswolds trips. Advance booking required, subject to availability.</span>
             </label>
-            <p class="form-help" id="executive-note" hidden>Tell us how many passengers and how much luggage you have. We confirm the car is suitable before we accept the booking. This sends a request. It does not confirm a vehicle or take payment.</p>
-            <p class="form-help">The vehicle may vary. Luggage space depends on how many people are travelling and the size of the bags.</p>
-            <p class="form-help" id="luggage-warning">Your fare includes luggage that fits in the boot of your booked vehicle. Please choose a vehicle with enough boot space for everything you're bringing. If your luggage needs space outside the boot at pickup, a £15 excess luggage charge applies to that journey where the driver can safely carry it. The driver has the final say on whether the luggage can be carried.</p>
+            <p class="form-help" id="executive-note" hidden>We confirm an Executive Car is suitable before we accept. This is a request, not a confirmed vehicle.</p>
+            <p class="form-help" id="luggage-warning">Luggage that fits in the boot is included. If it needs space outside the boot, a £15 excess luggage charge applies to that journey where the driver can safely carry it.</p>
+          </fieldset>
+
+          <fieldset class="journey-box">
+            <legend>Your details</legend>
+            <div class="form-field">
+              <label for="name">Full name</label>
+              <input type="text" id="name" name="name" autocomplete="name" required>
+            </div>
+            <p class="form-help" id="contact-help">A phone number or email is enough. International numbers are welcome.</p>
+            <div class="form-row">
+              <div class="form-field">
+                <label for="phone">Phone number</label>
+                <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" aria-describedby="contact-help" placeholder="+44 7776 897772">
+              </div>
+              <div class="form-field">
+                <label for="email">Email address</label>
+                <input type="email" id="email" name="email" autocomplete="email" inputmode="email" aria-describedby="contact-help">
+              </div>
+            </div>
+            <p id="contact-error" class="form-status" role="alert" hidden></p>
           </fieldset>
 
           <div class="form-field">
@@ -706,13 +724,16 @@
             <p id="terms-agreement-error" class="terms-agreement__error" role="alert" hidden>Please agree to the Terms and Conditions before submitting.</p>
           </div>
 
+          <p id="booking-summary" class="form-help" aria-live="polite"></p>
+          <p class="form-help" id="fare-reassurance">In most cases, we'll quote the same price advertised on our website. Your fare may vary if your journey involves additional stops, different pickup or drop-off locations, specific vehicle requirements or other circumstances that affect the journey. We'll always confirm your fare before you commit to a booking.</p>
           <p id="booking-status" class="form-status" role="alert" hidden></p>
           <div class="btn-group">
-            <button type="submit" class="btn btn--primary" id="booking-submit">Send booking request</button>
+            <button type="submit" class="btn btn--primary" id="booking-submit">Submit journey request</button>
           </div>
+          <p class="form-help">Submitting a request does not confirm the booking or take payment.</p>
         </form>
       </div>
-      <div class="fade-in">
+      <div class="fade-in" id="contact-aside">
         <h2>Contact details</h2>
         <div class="grid grid-1">
           <article class="card contact-card">
@@ -723,12 +744,12 @@
           <article class="card contact-card">
             <h3>WhatsApp</h3>
             <p><a href="https://wa.me/447776897772?text=Hi%20Spires%20Taxis%2C%20I%27d%20like%20a%20quote%20please" target="_blank" rel="noopener noreferrer">Message 07776 897772</a></p>
-            <p>Usually answered within an hour.</p>
+            <p>For an urgent journey, please call.</p>
           </article>
           <article class="card contact-card">
             <h3>Email</h3>
             <p><a href="mailto:bookings@spires-taxis.com">bookings@spires-taxis.com</a></p>
-            <p>We usually reply the same day.</p>
+            <p>We email you after your request has been reviewed.</p>
           </article>
         </div>
         <div class="prose prose--spaced">
@@ -736,13 +757,13 @@
           <p>Oxford city: Headington, Summertown, Cowley, Jericho and Marston. Surrounding towns including <a href="/kidlington-taxis">Kidlington</a>, <a href="/abingdon-taxis">Abingdon</a>, <a href="/bicester-taxis">Bicester</a>, <a href="/witney-taxis">Witney</a>, <a href="/didcot-taxis">Didcot</a>, <a href="/woodstock-taxis">Woodstock</a> and <a href="/banbury-to-oxford-taxi">Banbury</a>. Published airport fares for Oxford are on the rates page. <a href="/abingdon-airport-transfers#airport-fares">Abingdon</a>, <a href="/didcot-airport-transfers#airport-fares">Didcot</a>, <a href="/bicester-airport-transfers#airport-fares">Bicester</a> and <a href="/witney-airport-transfers#airport-fares">Witney</a> each have their own published airport fares. Other places are quoted individually.</p>
           <p>See <a href="/oxford-taxis">Oxford local taxis</a> and the <a href="/rates#regional-fares">Oxfordshire indicative fares</a>. Airport pickups from towns outside Oxford: <a href="/airport-transfers#areas-we-serve">areas we serve</a>. Longer pre booked runs are on <a href="/long-distance-taxis">long distance taxis</a>.</p>
           <h3>Response times</h3>
-          <p>Phone calls are answered when available. WhatsApp is usually within an hour, and emails are typically answered the same day.</p>
+          <p>Call us if your journey is urgent. Otherwise we will be in touch after we have reviewed your request.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section section--soft">
+  <section class="section section--soft" id="contact-faq">
     <div class="container faq fade-in">
       <h2>Contact FAQ</h2>
       <details>
@@ -767,7 +788,7 @@
 
 <script src="/js/service-policy.js" defer></script>
 <script src="/js/cotswolds-booking.js" defer></script>
-<script src="/js/guest-booking.js?v=12" defer></script>
+<script src="/js/guest-booking.js?v=18" defer></script>
 <!-- SITE-FOOTER -->
 <footer class="site-footer no-print">
   <div class="container site-footer__grid">

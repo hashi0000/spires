@@ -79,6 +79,10 @@
     if (note) note.hidden = type !== "executive";
   }
 
+  function looksLikeAirport(value) {
+    return /heathrow|gatwick|stansted|luton|birmingham airport|bristol airport|\bairport\b/i.test(String(value || ""));
+  }
+
   function mirrorReturn() {
     var pickup = document.getElementById("pickup");
     var destination = document.getElementById("destination");
@@ -86,6 +90,9 @@
     var returnDestination = document.getElementById("return-destination");
     if (returnPickup && returnPickup.dataset.edited !== "1" && destination) returnPickup.value = destination.value;
     if (returnDestination && returnDestination.dataset.edited !== "1" && pickup) returnDestination.value = pickup.value;
+    if (returnAirport && returnAirport.dataset.edited !== "1" && returnPickup && looksLikeAirport(returnPickup.value)) {
+      returnAirport.checked = true;
+    }
   }
 
   function syncAirportInputs() {
@@ -180,17 +187,14 @@
     var kindName = prefix ? "returnCollectionLocationKind" : "collectionLocationKind";
     var arrangementName = prefix ? "returnCollectionArrangement" : "collectionArrangement";
     var locationName = prefix ? "returnCollectionLocation" : "collectionLocation";
-    var arrivalName = prefix ? "returnArrivalDate" : "arrivalDate";
     var ackName = prefix ? "returnFixedTimeAcknowledged" : "fixedTimeAcknowledged";
-    var flightName = prefix ? "returnFlightNumber" : "flightNumber";
     var kind = String((form.elements[kindName] && form.elements[kindName].value) || "terminal");
     var arrangement = kind === "hotel" ? "fixed_time" : String((form.elements[arrangementName] && form.elements[arrangementName].value) || "flight_monitored");
-    if (!String((form.elements[locationName] && form.elements[locationName].value) || "").trim()) return "Enter the exact collection location, including the terminal or hotel.";
-    if (arrangement === "flight_monitored") {
-      if (!String((form.elements[flightName] && form.elements[flightName].value) || "").trim()) return "Flight monitored collection needs the flight number.";
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String((form.elements[arrivalName] && form.elements[arrivalName].value) || ""))) return "Flight monitored collection needs the arrival date.";
-    }
-    if (arrangement === "fixed_time" && !(form.elements[ackName] && form.elements[ackName].checked)) {
+    var location = String((form.elements[locationName] && form.elements[locationName].value) || "").trim();
+    var fallback = prefix ? String((form.elements.returnPickupLocation && form.elements.returnPickupLocation.value) || "") : String((form.elements.pickup && form.elements.pickup.value) || "");
+    if (!location && !fallback.trim()) return "Enter the exact collection location, including the terminal or hotel.";
+    var clock = prefix ? String((form.elements.returnTime && form.elements.returnTime.value) || "") : String((form.elements.time && form.elements.time.value) || "");
+    if (arrangement === "fixed_time" && clock && !(form.elements[ackName] && form.elements[ackName].checked)) {
       return "Tick the box to confirm this collection time will not be flight monitored.";
     }
     return "";
@@ -210,7 +214,7 @@
       return prefix ? prefix + name.charAt(0).toUpperCase() + name.slice(1) : name;
     };
     if (!on) {
-      return { kind: "", arrangement: "", location: "", arrival: "", flight: "", ack: false, preceding: false, independent: false };
+      return { kind: "", arrangement: "", location: "", arrival: "", landing: "", flight: "", ack: false, preceding: false, independent: false };
     }
     var kind = fieldValue(named("collectionLocationKind")) === "hotel" ? "hotel" : "terminal";
     var arrangement = kind === "hotel" || fieldValue(named("collectionArrangement")) === "fixed_time" ? "fixed_time" : "flight_monitored";
@@ -223,6 +227,7 @@
       arrangement: arrangement,
       location: fieldValue(named("collectionLocation")),
       arrival: arrangement === "flight_monitored" ? fieldValue(named("arrivalDate")) : "",
+      landing: arrangement === "flight_monitored" ? fieldValue(prefix ? "returnLandingTime" : "landingTime") : "",
       flight: fieldValue(prefix ? "returnFlightNumber" : "flightNumber"),
       ack: arrangement === "fixed_time" && boxChecked(named("fixedTimeAcknowledged")),
       preceding: preceding,
@@ -240,6 +245,8 @@
     show(document.getElementById("terminal-field"), outbound && !outMode.hotel);
     show(document.getElementById("collection-arrangement-field"), outbound && !outMode.hotel);
     show(document.getElementById("arrival-date-field"), outbound && outMode.monitored);
+    show(document.getElementById("landing-time-field"), outbound && outMode.monitored);
+    show(document.getElementById("flight-follow-field"), outbound && outMode.monitored);
     show(document.getElementById("fixed-time-note"), outbound && outMode.fixed);
     show(document.getElementById("collection-help"), outbound && outMode.hotel);
     var allowance = document.getElementById("airport-allowance");
@@ -247,6 +254,8 @@
     if (!outMode.hotel) clearChecks(["precedingFlight", "travellingIndependently"]);
     show(document.getElementById("return-collection-arrangement-field"), inbound && !returnMode.hotel);
     show(document.getElementById("return-arrival-date-field"), inbound && returnMode.monitored);
+    show(document.getElementById("return-landing-time-field"), inbound && returnMode.monitored);
+    show(document.getElementById("return-flight-follow-field"), inbound && returnMode.monitored);
     show(document.getElementById("return-fixed-time-note"), inbound && returnMode.fixed);
     show(document.getElementById("return-collection-help"), inbound && returnMode.hotel);
     var returnAllowance = document.getElementById("return-airport-allowance");
@@ -261,7 +270,7 @@
   var returnDate = document.getElementById("return-date");
   if (dateField) dateField.min = today();
   if (returnDate) returnDate.min = today();
-  if (journey) journey.addEventListener("change", function () { toggleJourney(); toggleAirport(); syncRav4Upgrade(); showSohoFare(); });
+  if (journey) journey.addEventListener("change", function () { toggleJourney(); toggleAirport(); syncRav4Upgrade(); showSohoFare(); refreshSummary(); });
   ["pickup", "destination"].forEach(function (id) {
     var field = document.getElementById(id);
     if (!field) return;
@@ -276,6 +285,7 @@
       followOutbound();
       showSohoFare();
       syncRav4Upgrade();
+      refreshSummary();
     });
     field.addEventListener("change", followOutbound);
   });
@@ -303,7 +313,10 @@
   });
   var paymentSelect = document.getElementById("payment");
   if (paymentSelect) paymentSelect.addEventListener("change", validatePayment);
-  if (returnAirport) returnAirport.addEventListener("change", toggleAirport);
+  if (returnAirport) returnAirport.addEventListener("change", function () {
+    returnAirport.dataset.edited = "1";
+    toggleAirport();
+  });
   ["assistanceRequested", "walkingAid", "wheelchairCarriage"].forEach(function (name) {
     if (form.elements[name]) form.elements[name].addEventListener("change", syncAssistance);
   });
@@ -402,8 +415,8 @@
     }
     slot.hidden = false;
     slot.textContent = fare.kind === "return"
-      ? label + " return total £" + fare.amount + ". This is the price for both journeys, not two one way fares."
-      : label + " one way fare £" + fare.amount + ". The same price applies in either direction.";
+      ? "Estimated fare £" + fare.amount + " for both journeys. We confirm this before you commit."
+      : "Estimated fare £" + fare.amount + ". We confirm this before you commit.";
   }
   function applyRequestedVehicle() {
     var allowed = { executive: true, "8_seater": true, standard: true };
@@ -431,6 +444,9 @@
   syncRav4Upgrade();
   syncPassengers();
   syncReturnCounts();
+  form.addEventListener("input", refreshSummary);
+  form.addEventListener("change", refreshSummary);
+  refreshSummary();
   ["passengers", "luggage", "return-passengers", "return-luggage"].forEach(function (id) {
     var field = document.getElementById(id);
     if (!field) return;
@@ -567,43 +583,97 @@
     var reuse = document.getElementById("reuse-outbound-counts");
     var returnPassengers = document.getElementById("return-passengers");
     var returnLuggage = document.getElementById("return-luggage");
-    var copied = Boolean(reuse && reuse.checked);
+    var box = document.getElementById("return-counts");
+    var copied = !reuse || reuse.checked;
+    if (box) box.hidden = copied;
+    if (returnPassengers) returnPassengers.disabled = copied;
+    if (returnLuggage) returnLuggage.disabled = copied;
     if (!copied) return;
     if (returnPassengers) returnPassengers.value = countValue("passengers");
     if (returnLuggage) returnLuggage.value = countValue("luggage");
   }
 
+  function ukDate(value) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+    if (!match) return value || "";
+    var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    return Number(match[3]) + " " + months[Number(match[2]) - 1] + " " + match[1];
+  }
+
+  function refreshSummary() {
+    var slot = document.getElementById("booking-summary");
+    if (!slot) return;
+    var pickup = String((document.getElementById("pickup") && document.getElementById("pickup").value) || "").trim();
+    var destination = String((document.getElementById("destination") && document.getElementById("destination").value) || "").trim();
+    var date = ukDate(String((document.getElementById("date") && document.getElementById("date").value) || ""));
+    var time = String((document.getElementById("time") && document.getElementById("time").value) || "");
+    var parts = [];
+    if (pickup && destination) parts.push(pickup + " to " + destination);
+    if (date || time) parts.push([date, time].filter(Boolean).join(" at "));
+    if (journey && journey.value === "return") {
+      var returnDate = ukDate(String((document.getElementById("return-date") && document.getElementById("return-date").value) || ""));
+      parts.push(returnDate ? "Return " + returnDate : "Return");
+    }
+    slot.textContent = parts.join(" · ");
+  }
+
+  function firstName() {
+    var name = String((document.getElementById("name") && document.getElementById("name").value) || "").trim();
+    return escapeHtml(name.split(/\s+/)[0] || "there");
+  }
+
+  function outstandingNote() {
+    var notes = [];
+    var open = document.querySelector("input[name='returnTimeChoice'][value='open']");
+    var monitored = document.getElementById("return-airport") && document.getElementById("return-airport").checked;
+    var flight = String((document.getElementById("return-flight") && document.getElementById("return-flight").value) || "").trim();
+    var landing = String((document.getElementById("return-landing-time") && document.getElementById("return-landing-time").value) || "").trim();
+    if (open && open.checked && !landing) notes.push("Return time to be confirmed.");
+    if (monitored && !flight) notes.push("Flight details to follow.");
+    if (!notes.length) return "";
+    return "<p><strong>Still to send us:</strong> " + escapeHtml(notes.join(" ")) + " You can reply when we contact you. You do not need to send this request again.</p>";
+  }
+
+  function queueBlock(count) {
+    if (typeof count !== "number" || count < 0 || !isFinite(count)) return "";
+    var line = count === 0
+      ? "Your request is currently the only enquiry awaiting review."
+      : count === 1
+        ? "There is currently 1 other enquiry awaiting a response."
+        : count < 10
+          ? "There are currently " + count + " other enquiries awaiting a response."
+          : "We're currently working through " + count + " other enquiries. Thank you for your patience.";
+    var note = count < 10
+      ? "<p>We personally review every enquiry and prioritise journeys approaching their travel date.</p>"
+      : "";
+    return "<div id=\"enquiry-queue\"><p><strong>Your request is in our queue</strong></p><p>" + line + "</p>" + note + "</div>";
+  }
+
   function successHtml(body) {
     body = body || {};
     var reference = escapeHtml(body.bookingNumber);
-    var parts = [
+    var summary = escapeHtml((document.getElementById("booking-summary") && document.getElementById("booking-summary").textContent) || "");
+    var view = body.claimUrl
+      ? "<a class=\"btn btn--primary\" href=\"" + escapeHtml(body.claimUrl) + "\">View my request</a> "
+      : "";
+    return [
       "<div class=\"guest-success\">",
-      "<h2>Your booking request has been received.</h2>",
-      "<p>Your reference is <strong>" + reference + "</strong>.</p>",
-      body.vehicleType === "executive"
-        ? "<p>This is an Executive Car request for a Heathrow transfer. It is not a confirmed booking. No vehicle is reserved, and we will not take payment until we confirm availability. We confirm the car is suitable for your passengers and luggage before we accept it.</p>"
-        : "<p>This is not a confirmed booking yet. We will review the journey and send a quote. The journey is confirmed only after that quote is accepted.</p>"
-    ];
-    parts.push("<p>Your fare includes luggage that fits in the boot of your booked vehicle. Please choose a vehicle with enough boot space for everything you're bringing. If your luggage needs space outside the boot at pickup, a £15 excess luggage charge applies to that journey where the driver can safely carry it. The driver has the final say on whether the luggage can be carried.</p>");
-    if (document.getElementById("rav4-upgrade-one-way") && document.getElementById("rav4-upgrade-one-way").checked || document.getElementById("rav4-upgrade-return") && document.getElementById("rav4-upgrade-return").checked) {
-      parts.push("<p>Your Toyota RAV4 Hybrid request is waiting for confirmation. The upgrade fee is not included until we confirm the car.</p>");
-    }
-    if (body.contactBy === "phone") {
-      parts.push("<p>Our team will contact you on the phone number you gave us. We do not send a text message for this request.</p>");
-      parts.push("<p>An account needs an email address. You do not need one for us to deal with this request.</p>");
-    } else if (body.duplicate && !body.claimUrl) {
-      parts.push("<p>This request was already received. You do not need to send it again. Use the email we sent if you want to create an account.</p>");
-    } else if (!body.emailSent) {
-      parts.push("<p>We have saved the request. If you do not see an email, you do not need to send the form again. Call " + officePhone + " and quote your reference.</p>");
-    } else {
-      parts.push("<p>We have emailed this reference to you.</p>");
-    }
-    if (body.claimUrl) {
-      parts.push("<p>Create an account to track and manage your bookings. This is optional, and your request is already saved.</p>");
-      parts.push("<p><a class=\"btn btn--primary\" href=\"" + escapeHtml(body.claimUrl) + "\">Create an account</a></p>");
-    }
-    parts.push("<p><button type=\"button\" class=\"btn btn--outline\" id=\"booking-another\">Send another request</button></p></div>");
-    return parts.join("");
+      "<p style=\"color:#b8956a;font-weight:700;margin:0 0 0.25rem;\">Request received</p>",
+      "<h2>Thank you, " + firstName() + "</h2>",
+      "<p>We've successfully received your journey request. This is an enquiry awaiting review, not a confirmed booking. Reference <strong>" + reference + "</strong>.</p>",
+      summary ? "<p>" + summary + "</p>" : "",
+      outstandingNote(),
+      "<h3>What happens next?</h3>",
+      "<p>We'll personally review your journey, check availability and contact you with a quotation. In most cases, your quotation will match our advertised website prices unless additional requirements affect your journey.</p>",
+      "<p><strong>There's nothing else you need to do</strong></p>",
+      "<p>We're a small, family-run team working hard to provide every customer with the best possible service. We may currently be on the road assisting other passengers, so we appreciate your patience while we review your request.</p>",
+      "<p>Please rest assured that we've received your enquiry. Unless your journey is urgent, there's no need to submit another request or contact us separately by WhatsApp or email. We'll be in touch as soon as possible.</p>",
+      queueBlock(body.otherEnquiries),
+      "<p>Thank you for choosing Spires Taxis.</p>",
+      "<p>" + view + "<a class=\"btn btn--outline\" href=\"/\">Return home</a></p>",
+      "<p class=\"form-help\">Urgent journey? Call <a href=\"tel:+447776897772\">" + officePhone + "</a>.</p>",
+      "</div>"
+    ].join("");
   }
 
   var sending = false;
@@ -731,15 +801,16 @@
       passengers: countValue("passengers"),
       luggage: countValue("luggage"),
       luggageNote: data.get("luggageNote") || "",
-      reuseOutboundCounts: Boolean(journey && journey.value === "return" && document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked),
-      returnPassengers: journey && journey.value === "return" ? (document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked ? countValue("passengers") : countValue("return-passengers")) : "",
-      returnLuggage: journey && journey.value === "return" ? (document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked ? countValue("luggage") : countValue("return-luggage")) : "",
+      reuseOutboundCounts: data.get("bookingType") === "return" && Boolean(document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked),
+      returnPassengers: data.get("bookingType") === "return" ? (document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked ? countValue("passengers") : countValue("return-passengers")) : "",
+      returnLuggage: data.get("bookingType") === "return" ? (document.getElementById("reuse-outbound-counts") && document.getElementById("reuse-outbound-counts").checked ? countValue("luggage") : countValue("return-luggage")) : "",
       paymentMethod: data.get("paymentMethod"),
       message: data.get("message"),
       heardAbout: data.get("heardAbout") || "",
       heardAboutDetail: heardAbout && heardAbout.value === "other" ? (data.get("heardAboutDetail") || "") : "",
       airportCollection: airportOn,
       flightNumber: outboundCollection.flight,
+      landingTime: outboundCollection.landing || "",
       terminal: airportOn && outboundCollection.kind === "terminal" ? (data.get("terminal") || "") : "",
       waitingPolicyVersion: airportOn || returnOn ? (window.SpiresServicePolicy && window.SpiresServicePolicy.version) || "2026-11-19" : "",
       collectionLocationKind: outboundCollection.kind,
@@ -754,7 +825,14 @@
       wheelchairCarriage: data.get("wheelchairCarriage") === "yes",
       fixedTimeAcknowledged: outboundCollection.ack,
       returnDate: data.get("returnDate") || "",
-      returnTime: journey && journey.openReturn ? "" : (data.get("returnTime") || ""),
+      returnTime: (function () {
+        var time = journey && journey.openReturn ? "" : (data.get("returnTime") || "");
+        if (returnOn && returnCollection.arrangement === "flight_monitored" && !returnCollection.landing && time) return "";
+        return time;
+      })(),
+      returnLandingTime: returnOn && returnCollection.arrangement === "flight_monitored"
+        ? (returnCollection.landing || (journey && journey.openReturn ? "" : String(data.get("returnTime") || "").slice(0, 5)))
+        : "",
       stops: journey ? journey.stops : [],
       returnStops: journey ? journey.returnStops : [],
       openReturn: journey ? journey.openReturn : false,
@@ -807,6 +885,13 @@
           } catch (_) { /* Saved requests must still show success. */ }
         }
         form.hidden = true;
+        ["booking-heading", "booking-privacy", "booking-reassurance", "contact-aside", "contact-faq"].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.hidden = true;
+        });
+        var hero = document.querySelector(".hero");
+        if (hero) hero.hidden = true;
+        if (button) button.disabled = false;
         if (result) {
           result.hidden = false;
           result.innerHTML = successHtml(response.body);
@@ -820,7 +905,7 @@
               result.innerHTML = "";
               if (button) {
                 button.disabled = false;
-                button.textContent = "Send booking request";
+                button.textContent = "Submit journey request";
               }
             });
           }
@@ -830,7 +915,7 @@
         sending = false;
         if (button) {
           button.disabled = false;
-          button.textContent = "Send booking request";
+          button.textContent = "Submit journey request";
         }
         setStatus((err && err.message) || ("We could not save your request. Your details are still on this page. Please try again, or call " + officePhone + "."));
       });

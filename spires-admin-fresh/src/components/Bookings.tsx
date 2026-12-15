@@ -28,7 +28,7 @@ import { JobsSelectionBar, selectedRowsFromKeys } from './JobsSelectionBar';
 import { jobSelectionKey, resolveJobCardLeg } from '../utils/jobCardActions';
 import { bookingNextAction } from '../utils/bookingNextAction';
 
-type QuickView = 'all' | 'today' | 'tomorrow' | 'upcoming' | 'past' | 'unassigned' | 'awaiting_payment';
+type QuickView = 'all' | 'today' | 'tomorrow' | 'upcoming' | 'past' | 'unassigned' | 'awaiting_payment' | 'unanswered';
 const FILTER_KEY = 'spires_admin_booking_filters';
 const SCROLL_KEY = 'spires_admin_bookings_scroll';
 
@@ -68,6 +68,69 @@ function isReturnBooking(booking: Booking): boolean {
 }
 
 const recordBookingSource = httpsCallable(functions, 'recordBookingSource');
+const markEnquiryResponded = httpsCallable(functions, 'markEnquiryResponded');
+
+function queueHints(booking: Booking): string[] {
+  const row = booking as Booking & { dateTime?: string; requestFollowUp?: string; createdAt?: Date | string };
+  const hints: string[] = [];
+  const created = row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt || 0);
+  const waited = (Date.now() - created.getTime()) / 36e5;
+  if (Number.isFinite(waited) && waited >= 0) {
+    hints.push(waited >= 1 ? `Received ${Math.floor(waited)}h ago` : 'Received just now');
+    if (waited >= 24) hints.push('Awaiting a response for over 24 hours');
+    else if (waited >= 12) hints.push('Awaiting a response for over 12 hours');
+  }
+  const pickup = new Date(booking.pickupTime || row.dateTime || 0).getTime();
+  const until = (pickup - Date.now()) / 36e5;
+  if (Number.isFinite(until) && until >= 0 && until <= 24) hints.push('Journey within 24 hours');
+  else if (Number.isFinite(until) && until > 24 && until <= 48) hints.push('Journey within 48 hours');
+  if (row.requestFollowUp) hints.push(String(row.requestFollowUp));
+  return hints;
+}
+
+function EnquiryQueueActions({ booking }: { booking: Booking }) {
+  const row = booking as Booking & { awaitingStaffResponse?: boolean; staffResponseMethod?: string };
+  const [method, setMethod] = useState('telephone');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  if (!booking.id) return null;
+  const manual = ['whatsapp', 'telephone', 'email', 'other'].includes(String(row.staffResponseMethod || ''));
+  async function send(undo: boolean) {
+    setBusy(true);
+    setNote('');
+    try {
+      await markEnquiryResponded({ bookingId: booking.id, method, undo });
+    } catch (error) {
+      setNote(getCallableErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (row.awaitingStaffResponse) {
+    return (
+      <div className="booking-ref">
+        {queueHints(booking).join(' · ')}
+        <div>
+          <select aria-label="Response method" value={method} onChange={(event) => setMethod(event.target.value)} disabled={busy}>
+            <option value="telephone">Telephone</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="email">Email</option>
+            <option value="other">Other</option>
+          </select>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void send(false)}>Mark as responded</button>
+        </div>
+        {note ? <span>{note}</span> : null}
+      </div>
+    );
+  }
+  if (!manual) return null;
+  return (
+    <div className="booking-ref">
+      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void send(true)}>Undo response mark</button>
+      {note ? <span>{note}</span> : null}
+    </div>
+  );
+}
 const sendDriverReminderManualCallable = httpsCallable(functions, 'sendDriverReminderManual');
 const sendBookingPdfToCustomerCallable = httpsCallable(functions, 'sendBookingPdfToCustomer');
 
@@ -251,7 +314,9 @@ const Bookings: React.FC<BookingsProps> = ({
     }
     const today = londonDay(new Date());
     const now = new Date();
-    if (quickView !== 'all') {
+    if (quickView === 'unanswered') {
+      filtered = filtered.filter((booking) => (booking as { awaitingStaffResponse?: boolean }).awaitingStaffResponse === true);
+    } else if (quickView !== 'all') {
       filtered = filtered.filter((booking) => {
         const day = londonDay(booking.pickupTime || booking.dateTime);
         if (quickView === 'today') return legsForQuickView(booking, 'today', now).length > 0;
@@ -271,6 +336,17 @@ const Bookings: React.FC<BookingsProps> = ({
   const sortedBookings = useMemo(() => {
     const nearestFirst = quickView === 'upcoming' || quickView === 'today' || quickView === 'tomorrow';
     return [...filteredBookings].sort((a, b) => {
+      if (quickView === 'unanswered') {
+        const soon = (booking: Booking) => {
+          const time = new Date(booking.pickupTime || booking.dateTime || 0).getTime();
+          return Number.isFinite(time) && time > 0 ? time : Number.MAX_SAFE_INTEGER;
+        };
+        const age = (booking: Booking) => {
+          const created = (booking as { createdAt?: Date }).createdAt;
+          return created instanceof Date ? created.getTime() : 0;
+        };
+        return soon(a) - soon(b) || age(a) - age(b);
+      }
       if (quickView === 'all' || quickView === 'upcoming') {
         const aPending = isPendingIncomingRequest(a);
         const bPending = isPendingIncomingRequest(b);
@@ -668,12 +744,16 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
     { id: 'past', label: 'Past' },
     { id: 'unassigned', label: 'Unassigned' },
     { id: 'awaiting_payment', label: 'Awaiting payment' },
+    { id: 'unanswered', label: 'Unanswered' },
     { id: 'all', label: 'All bookings' },
   ];
+
+  const unansweredCount = bookings.filter((booking) => (booking as { awaitingStaffResponse?: boolean }).awaitingStaffResponse === true).length;
 
   return (
     <div>
       <JourneyStatsCard />
+      {unansweredCount > 0 ? <p className="text-sm">{unansweredCount} outstanding {unansweredCount === 1 ? 'enquiry is' : 'enquiries are'} awaiting a first response.</p> : null}
       {bookings.filter(b => isPendingIncomingRequest(b)).length > 0 && (
         <div className="alert alert-warning">
           <AlertCircle className="h-5 w-5" />
@@ -919,6 +999,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                           <button type="button" className="booking-customer booking-customer-link" onClick={() => openBooking(booking)} aria-label={`Open booking for ${booking.hirerName}`}>{booking.hirerName}</button>
                           <div className="booking-ref">{booking.bookingNumber}{leg?.leg === 'return' ? ' · Return' : ''}</div>
                           {googleAdsToggle(booking)}
+                          {leg?.leg === 'return' ? null : <EnquiryQueueActions booking={booking} />}
                           {brandOf(booking) === 'spires_international' ? <div className="booking-ref">Spires International</div> : null}
                         </td>
                         <td className="booking-route-cell">
@@ -1016,6 +1097,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                       Select
                     </label>
                     {googleAdsToggle(booking)}
+                    {leg?.leg === 'return' ? null : <EnquiryQueueActions booking={booking} />}
                     <div className="booking-mobile-topline">
                       <span>{londonWhen(when)}</span>
                       <button type="button" className="booking-customer-link" onClick={() => openBooking(booking)} aria-label={`Open booking for ${booking.hirerName}`}>{booking.hirerName}</button>

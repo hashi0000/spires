@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CURRENT_BOOKING_TERMS } from '../terms/bookingTerms';
+import { CURRENT_WAITING_VERSION } from "../airportWaitingPolicy";
 import {
+  confirmationBlockReason,
   CONTACT_REQUIRED_MESSAGE,
   commitGuestBooking,
   decideGuestClaim,
@@ -363,6 +365,104 @@ describe("executive Heathrow requests", () => {
     assert.equal(result.record.adminStatus, "pending");
     assert.equal(result.record.serviceType, undefined);
     assert.equal(result.record.proposedFarePounds, undefined);
+  });
+});
+
+describe("return quotation gaps", () => {
+  const monitored = {
+    bookingType: "return",
+    pickup: "Witney",
+    destination: "Heathrow Terminal 3",
+    date: "2027-01-26",
+    time: "13:00",
+    returnDate: "2027-02-05",
+    returnPickupLocation: "Heathrow Terminal 3",
+    returnDestination: "Witney",
+    returnAirportCollection: true,
+    returnCollectionLocationKind: "terminal",
+    returnCollectionArrangement: "flight_monitored",
+    waitingPolicyVersion: CURRENT_WAITING_VERSION,
+  };
+
+  it("accepts a flight-monitored return landing without inventing a pickup time", () => {
+    const result = prepare({
+      ...monitored,
+      returnTime: "",
+      returnFlightNumber: "CX255",
+      returnLandingTime: "06:50",
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok || result.spam) return;
+    assert.equal(result.record.status, "pending");
+    assert.equal(result.record.returnPickupTime, "");
+    assert.equal(result.record.returnDateTime, "");
+    assert.equal(result.record.returnLandingTime, "06:50");
+    assert.equal(result.record.returnFlightNumber, "CX255");
+    assert.equal(result.record.returnArrivalDate, "2027-02-05");
+    assert.equal(result.record.returnCollectionLocation, "Heathrow Terminal 3");
+    assert.equal(result.record.returnCollectionArrangement, "flight_monitored");
+    assert.equal(result.record.returnTimeToBeConfirmed, false);
+    assert.equal(result.record.returnFlightDetailsToFollow, false);
+    assert.equal(result.record.requestFollowUp, "");
+    assert.equal(confirmationBlockReason(result.record), "");
+    assert.equal(String(result.record.returnPickupTime).includes("00:00"), false);
+  });
+
+  it("keeps a same-day landing that is earlier than the outbound pickup off the pickup clock", () => {
+    const result = prepare({
+      ...monitored,
+      date: "2027-02-05",
+      returnTime: "06:50",
+      returnFlightNumber: "CX255",
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok || result.spam) return;
+    assert.equal(result.record.returnPickupTime, "");
+    assert.equal(result.record.returnLandingTime, "06:50");
+  });
+
+  it("accepts an unknown return time and missing flight details, and blocks confirmation", () => {
+    const result = prepare({
+      ...monitored,
+      openReturn: true,
+      returnTime: "",
+      returnFlightNumber: "",
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok || result.spam) return;
+    assert.equal(result.record.returnPickupTime, "");
+    assert.equal(result.record.returnTimeToBeConfirmed, true);
+    assert.equal(result.record.returnFlightDetailsToFollow, true);
+    assert.match(String(result.record.requestFollowUp), /Return time to be confirmed/);
+    assert.match(String(result.record.requestFollowUp), /Flight details to follow/);
+    assert.match(confirmationBlockReason(result.record), /stay blocked/);
+    assert.equal(String(result.record.returnPickupTime).includes("00:00"), false);
+  });
+
+  it("ignores return fields after the journey is changed back to one way", () => {
+    const result = prepare({
+      ...monitored,
+      bookingType: "one_way",
+      returnTime: "",
+      returnFlightNumber: "",
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok || result.spam) return;
+    assert.equal(result.record.bookingType, "one_way");
+    assert.equal(result.record.returnPickupTime, "");
+    assert.equal(result.record.returnTimeToBeConfirmed, false);
+  });
+
+  it("still requires the fixed-time acknowledgement when a return clock time is set", () => {
+    const result = prepare({
+      ...monitored,
+      returnCollectionArrangement: "fixed_time",
+      returnTime: "16:00",
+      returnFixedTimeAcknowledged: false,
+    });
+    assert.equal(result.ok, false);
+    if (result.ok) return;
+    assert.match(result.error, /will not be flight monitored/);
   });
 });
 

@@ -3,9 +3,11 @@ import { customerSubmission } from "../bookings/submission";
 import { measurementWithdrawn } from "../marketing/consent";
 import { createHash, randomBytes } from "crypto";
 import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import { cotswoldsRequest } from "../cotswoldsPolicy";
-import { collectionTerms } from "../bookings/guestRequest";
-import { readJourneyCounts } from "../bookings/vehicleExtras";
+import { collectionTerms, requestFollowUpText, resolveQuoteReturn } from "../bookings/guestRequest";
+import { enterEnquiryQueue, otherEnquiryCountFor } from "../bookings/enquiryQueueHandlers";
+import { customerRav4Request, readJourneyCounts } from "../bookings/vehicleExtras";
 import { savedAccountBilling } from "../bookings/paymentMethod";
 import * as functions from "firebase-functions/v1";
 import { escapeHtml } from "../driverReminderEmail";
@@ -56,7 +58,7 @@ async function audit(bookingId: string, action: string, actor: string, extra: Re
   await db().collection("bookings").doc(bookingId).collection("audit").add({
     action,
     actor,
-    at: admin.firestore.FieldValue.serverTimestamp(),
+    at: FieldValue.serverTimestamp(),
     ...extra,
   });
 }
@@ -94,26 +96,15 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     throw httpsError("invalid-argument", "Pickup, destination, date and vehicle are required.");
   }
   const bookingType = str(data?.bookingType) === "return" ? "return" : "one_way";
-  const openReturn = bookingType === "return" && data?.openReturn === true;
   const returnStops = bookingType === "return" ? readStops(data || {}, "returnStops", str(data?.returnPickupLocation), str(data?.returnDestination)) : [];
   const returnEnds = applyStopEnds(returnStops);
-  const returnDate = str(data?.returnDate) || str(data?.returnPickupTime).slice(0, 10);
-  const returnWhen = openReturn ? "" : str(data?.returnPickupTime);
   if (bookingType === "return") {
     const returnStopError = validateStops(returnStops);
     if (returnStopError) throw httpsError("invalid-argument", `Return: ${returnStopError}`);
-    if (!returnDate) throw httpsError("invalid-argument", "Return bookings need a return date.");
-    if (!openReturn && !returnWhen) {
-      throw httpsError("invalid-argument", "Enter the return pickup time, or choose return time to be confirmed.");
-    }
-    const outboundDate = dateTime.slice(0, 10);
-    if (openReturn && outboundDate && returnDate < outboundDate) {
-      throw httpsError("invalid-argument", "The return date needs to be the same day as the outward journey, or later.");
-    }
-    if (!openReturn && returnWhen && returnWhen < dateTime) {
-      throw httpsError("invalid-argument", "The return needs to be at the same time as the outward journey, or later.");
-    }
   }
+  const resolvedReturn = resolveQuoteReturn({ ...(data || {}), bookingType }, dateTime);
+  if (!resolvedReturn.ok) throw httpsError("invalid-argument", resolvedReturn.error);
+  const { openReturn, returnDate, returnWhen, returnLandingTime, returnTimeToBeConfirmed } = resolvedReturn.value;
   const counts = readJourneyCounts({
     vehicleType: vehicleType === "8_seater" || vehicleType === "executive" ? vehicleType : "standard",
     bookingType,
@@ -150,7 +141,13 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
   const email = str(context.auth.token.email);
   const hire = cotswoldsRequest(data || {}, dateTime, vehicleType, Date.now());
   if (!hire.ok) throw httpsError("invalid-argument", hire.error);
-  const collection = collectionTerms(data || {}, data?.airportCollection === true, bookingType === 'return' && data?.returnAirportCollection === true, Date.now());
+  const collection = collectionTerms(data || {}, data?.airportCollection === true, bookingType === "return" && data?.returnAirportCollection === true, Date.now(), {
+    outboundDate: dateTime.slice(0, 10),
+    returnDate,
+    outboundPlace: ends.pickup,
+    returnPlace: returnEnds.pickup,
+    returnClockSet: Boolean(returnWhen),
+  });
   if (!collection.ok) throw httpsError("invalid-argument", collection.error);
   const record = {
     uid: context.auth.uid,
@@ -184,6 +181,13 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     returnAirportCollection: bookingType === "return" && data?.returnAirportCollection === true,
     returnFlightNumber:
       bookingType === "return" && data?.returnAirportCollection === true ? str(data?.returnFlightNumber) : "",
+    returnLandingTime: bookingType === "return" ? returnLandingTime : "",
+    returnTimeToBeConfirmed: bookingType === "return" && returnTimeToBeConfirmed,
+    requestFollowUp: requestFollowUpText({
+      returnTimeToBeConfirmed: bookingType === "return" && returnTimeToBeConfirmed,
+      flightDetailsToFollow: collection.fields.flightDetailsToFollow === true,
+      returnFlightDetailsToFollow: collection.fields.returnFlightDetailsToFollow === true,
+    }),
     notes: str(data?.notes).slice(0, 2000),
     paymentMethod,
     paymentStatus: "pending",
@@ -195,6 +199,15 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     depositStatus: "not_required",
     flightNumber: data?.airportCollection === true ? str(data?.flightNumber) : "",
     terminal: data?.airportCollection === true ? str(data?.terminal) : "",
+    ...customerRav4Request({
+      vehicleType,
+      bookingType,
+      requested: data?.rav4UpgradeRequested === true || data?.rav4UpgradeRequested === "yes",
+      dateTime,
+      returnDateTime: bookingType === "return" ? returnWhen : "",
+      pickup: ends.pickup,
+      destination: ends.destination,
+    }),
     ...(() => {
       const rav4 = data?.rav4UpgradeRequested === true || data?.rav4UpgradeRequested === "yes"
         ? requestedRav4Upgrade(vehicleType, bookingType, ends.pickup, ends.destination)
@@ -204,6 +217,7 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     status: "pending",
     customerStatus: "pending",
     adminStatus: "pending",
+    awaitingStaffResponse: true,
     revision: 1,
     ...(executive && executive.ok ? executive.fields : {}),
     ...(() => {
@@ -216,9 +230,9 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     ...collection.fields,
     termsAccepted: true,
     termsVersion: decision.version,
-    termsAcceptedAt: admin.firestore.FieldValue.serverTimestamp(),
+    termsAcceptedAt: FieldValue.serverTimestamp(),
     acceptanceMethod: "customer_portal",
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
   };
   const duplicate = await db().runTransaction(async tx => {
     const existing = await tx.get(ref);
@@ -230,15 +244,27 @@ export const createCustomerBooking = functions.https.onCall(async (data, context
     tx.create(ref, record);
     tx.create(ref.collection('audit').doc('terms_accepted'), {
       action: 'terms_accepted', actor: email || context.auth!.uid,
-      at: admin.firestore.FieldValue.serverTimestamp(),
+      at: FieldValue.serverTimestamp(),
       termsVersion: decision.version, acceptanceMethod: 'customer_portal',
     });
     return false;
   });
+  try {
+    await enterEnquiryQueue(ref.id);
+  } catch (err) {
+    functions.logger.error("enquiry queue update failed", err);
+  }
+  let otherEnquiries: number | null = null;
+  try {
+    otherEnquiries = await otherEnquiryCountFor(ref.id);
+  } catch (err) {
+    functions.logger.error("enquiry queue count failed", err);
+  }
   return {
     ok: true,
     bookingId: ref.id,
     duplicate,
+    ...(otherEnquiries == null ? {} : { otherEnquiries }),
     ...(executive && executive.ok ? { serviceType: "executive", airport: "heathrow" } : {}),
   };
 });
@@ -266,11 +292,11 @@ export const recordStaffTermsAcceptance = functions.https.onCall(async (data, co
       termsAccepted: true,
       termsVersion: CURRENT_BOOKING_TERMS.version,
       termsAcceptedAt: admin.firestore.Timestamp.fromMillis(report.acceptedAtMs),
-      termsAcceptanceRecordedAt: admin.firestore.FieldValue.serverTimestamp(),
+      termsAcceptanceRecordedAt: FieldValue.serverTimestamp(),
       termsAcceptanceRecordedBy: actor,
       termsAcceptanceNote: report.note.slice(0, 1000),
       acceptanceMethod: report.method,
-      revision: admin.firestore.FieldValue.increment(1),
+      revision: FieldValue.increment(1),
     },
     { merge: true }
   );
@@ -304,7 +330,7 @@ export const createTermsAcceptanceLink = functions.https.onCall(async (data, con
     termsVersion: CURRENT_BOOKING_TERMS.version,
     expiresAt,
     createdBy: actor,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
   });
   const url = `${TERMS_ACCEPT_PAGE}?t=${encodeURIComponent(token)}`;
   let emailed = false;
@@ -420,10 +446,10 @@ export const acceptTermsPublic = functions.https.onRequest(async (req, res) => {
       {
         termsAccepted: true,
         termsVersion: CURRENT_BOOKING_TERMS.version,
-        termsAcceptedAt: admin.firestore.FieldValue.serverTimestamp(),
-        termsAcceptanceRecordedAt: admin.firestore.FieldValue.serverTimestamp(),
+        termsAcceptedAt: FieldValue.serverTimestamp(),
+        termsAcceptanceRecordedAt: FieldValue.serverTimestamp(),
         acceptanceMethod: "terms_link",
-        revision: admin.firestore.FieldValue.increment(1),
+        revision: FieldValue.increment(1),
       },
       { merge: true }
     );
@@ -464,7 +490,7 @@ export const setRav4UpgradeStatus = functions.https.onCall(async (data, context)
   await ref.set(
     {
       rav4Upgrade: next,
-      revision: admin.firestore.FieldValue.increment(1),
+      revision: FieldValue.increment(1),
     },
     { merge: true }
   );

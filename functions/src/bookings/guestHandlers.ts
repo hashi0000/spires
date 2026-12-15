@@ -18,6 +18,7 @@ import {
   prepareGuestBooking,
 } from "./guestRequest";
 import { firestoreGuestDb } from "./guestStore";
+import { enterEnquiryQueue, otherEnquiryCountFor } from "./enquiryQueueHandlers";
 import { nextBookingRevision } from "./bookingRevision";
 import { CURRENT_BOOKING_TERMS } from "../terms/bookingTerms";
 
@@ -79,7 +80,7 @@ export async function handleGuestBookingHttp(req: functions.https.Request, res: 
       try {
         await sendHtmlEmail({
           to: saved.email,
-          subject: `Your Spires Taxis booking request ${saved.bookingNumber}`,
+          subject: "We've received your journey request | Spires Taxis",
           html: guestRequestEmailHtml({
             name: saved.name,
             bookingNumber: saved.bookingNumber,
@@ -90,6 +91,9 @@ export async function handleGuestBookingHttp(req: functions.https.Request, res: 
               typeof prepared.record.proposedFarePounds === "number"
                 ? `£${prepared.record.proposedFarePounds}`
                 : "",
+            journey: [prepared.record.pickup, prepared.record.destination].filter(Boolean).join(" to ")
+              + (prepared.record.dateTime ? `, ${prepared.record.dateTime}` : ""),
+            outstanding: String(prepared.record.requestFollowUp || ""),
           }),
           bccAdmin: false,
         });
@@ -116,6 +120,17 @@ export async function handleGuestBookingHttp(req: functions.https.Request, res: 
         functions.logger.error("guest request audit failed", err);
       }
     }
+    try {
+      await enterEnquiryQueue(saved.bookingId);
+    } catch (err) {
+      functions.logger.error("enquiry queue update failed", err);
+    }
+    let otherEnquiries: number | null = null;
+    try {
+      otherEnquiries = await otherEnquiryCountFor(saved.bookingId);
+    } catch (err) {
+      functions.logger.error("enquiry queue count failed", err);
+    }
     res.json({
       ok: true,
       bookingNumber: saved.bookingNumber,
@@ -123,6 +138,7 @@ export async function handleGuestBookingHttp(req: functions.https.Request, res: 
       emailSent,
       claimUrl,
       contactBy: String(prepared.record.contactBy || ""),
+      ...(otherEnquiries == null ? {} : { otherEnquiries }),
     });
   } catch (err) {
     if (isGuestRateError(err)) {

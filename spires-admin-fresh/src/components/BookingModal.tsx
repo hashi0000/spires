@@ -567,10 +567,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
         failValidation('Return bookings need a return date.', 'booking-section-journey');
         return;
       }
-      if (!formData.openReturn && !formData.returnPickupTime) {
-        failValidation('Enter the return pickup time, or choose return time to be confirmed.', 'booking-section-journey');
-        return;
-      }
     }
     const typedEmail = String(formData.email || formData.hirerEmail || '').trim();
     if (typedEmail && !normaliseCustomerEmail(typedEmail)) {
@@ -613,6 +609,26 @@ const BookingModal: React.FC<BookingModalProps> = ({
       formData.returnCollectionLocationKind === 'hotel'
         ? 'fixed_time'
         : (formData.returnCollectionArrangement || 'flight_monitored');
+    const flightMonitoredReturn = isReturnCollection && returnArrangement === 'flight_monitored';
+    const flightMonitoredOutbound = isOutboundCollection && outboundArrangement === 'flight_monitored';
+    const returnLanding = String(formData.returnLandingTime || '').trim();
+    const hasReturnPickup = Boolean(String(formData.returnPickupTime || '').trim()) && formData.openReturn !== true;
+    const returnTimeToBeConfirmed = isReturn && !hasReturnPickup && !(flightMonitoredReturn && /^([01]\d|2[0-3]):[0-5]\d$/.test(returnLanding));
+    const outboundFlightMissing = flightMonitoredOutbound && !String(formData.flightNumber || '').trim();
+    const returnFlightMissing = flightMonitoredReturn && !String(formData.returnFlightNumber || '').trim();
+    const locking = ['confirmed', 'allocated', 'completed'].includes(String(formData.status || '')) || Boolean(String(formData.driverId || '').trim());
+    if (isReturn && !cancellingSavedBooking && formData.openReturn !== true && !hasReturnPickup && !flightMonitoredReturn) {
+      failValidation('Enter the return pickup time, or choose return time to be confirmed.', 'booking-section-journey');
+      return;
+    }
+    if (!cancellingSavedBooking && locking && (returnTimeToBeConfirmed || outboundFlightMissing || returnFlightMissing)) {
+      const parts = [
+        returnTimeToBeConfirmed ? 'Return time to be confirmed.' : '',
+        outboundFlightMissing || returnFlightMissing ? 'Flight details to follow.' : '',
+      ].filter(Boolean);
+      failValidation(`${parts.join(' ')} Confirmation and driver allocation stay blocked until those details are saved.`, 'booking-section-journey');
+      return;
+    }
     const effectiveJobKind: ExtendedBooking['jobKind'] =
       formData.jobKind
       || (createMode === 'enquiry' || createMode === 'agreed' || createMode === 'account' ? createMode : undefined)
@@ -690,10 +706,10 @@ const BookingModal: React.FC<BookingModalProps> = ({
         ? (String(formData.returnCollectionLocation || '').trim() || String(formData.returnPickupLocation || '').trim())
         : '',
       returnArrivalDate: isReturnCollection
-        ? (formData.returnArrivalDate || String(formData.returnPickupTime || '').slice(0, 10))
+        ? (formData.returnArrivalDate || String(formData.returnDate || formData.returnPickupTime || '').slice(0, 10))
         : '',
       flightNumber: isOutboundCollection ? String(formData.flightNumber || '').trim() : '',
-      returnPickupTime: isReturn && !formData.openReturn ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : (isReturn && formData.returnPickupTime ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : ''),
+      returnPickupTime: isReturn && hasReturnPickup ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : '',
       returnDate: isReturn ? (String(formData.returnDate || '').slice(0, 10) || String(formData.returnPickupTime || '').slice(0, 10)) : '',
       openReturn: isReturn && formData.openReturn === true,
       returnNoticeNote: isReturn ? String(formData.returnNoticeNote || '').trim() : '',
@@ -709,11 +725,16 @@ const BookingModal: React.FC<BookingModalProps> = ({
       returnAirportDropOff: isReturnDropOff,
       returnFlightNumber: isReturnCollection ? String(formData.returnFlightNumber || '').trim() : '',
       returnTerminal: isReturnCollection ? String(formData.returnTerminal || '').trim() : '',
-      returnLandingTime: isReturnCollection && returnArrangement === 'flight_monitored'
-        ? String(formData.returnLandingTime || '').trim()
-        : '',
+      returnLandingTime: flightMonitoredReturn ? returnLanding : '',
+      returnTimeToBeConfirmed,
+      flightDetailsToFollow: outboundFlightMissing,
+      returnFlightDetailsToFollow: returnFlightMissing,
+      requestFollowUp: [
+        returnTimeToBeConfirmed ? 'Return time to be confirmed.' : '',
+        outboundFlightMissing || returnFlightMissing ? 'Flight details to follow.' : '',
+      ].filter(Boolean).join(' '),
       returnFixedTimeAcknowledged: isReturnCollection ? formData.returnFixedTimeAcknowledged === true : false,
-      returnDateTime: isReturn && formData.returnPickupTime ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : '',
+      returnDateTime: isReturn && hasReturnPickup ? fromDatetimeLocalValue(String(formData.returnPickupTime || '')) : '',
       dueOnOutbound: isReturn && dueOnOutbound != null ? dueOnOutbound : '',
       dueOnReturn: isReturn && dueOnReturn != null ? dueOnReturn : '',
       hirerName,
@@ -1221,6 +1242,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
               <p className="modal-subtitle">
                 {[editingBooking.bookingNumber, pickupWhen].filter(Boolean).join(' · ')}
               </p>
+              {String((editingBooking as { requestFollowUp?: string }).requestFollowUp || '') ? (
+                <p className="modal-subtitle">{String((editingBooking as { requestFollowUp?: string }).requestFollowUp)}</p>
+              ) : null}
             </>
           ) : (
             <>
