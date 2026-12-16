@@ -4,9 +4,17 @@ import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions } from "firebase/functions";
 import { connectStorageEmulator, getStorage } from "firebase/storage";
 
-const useEmulators = process.env.REACT_APP_FIREBASE_EMULATORS === "1";
+// Emulators are local-dev only. Never honour REACT_APP_FIREBASE_EMULATORS in a
+// production build — a prior hosting deploy baked the flag in and white-screened
+// booking.spires-taxis.com / spires-taxis.web.app with "Test mode refused…".
+const wantEmulators = process.env.REACT_APP_FIREBASE_EMULATORS === "1";
+const useEmulators = wantEmulators && process.env.NODE_ENV !== "production";
 const projectId = useEmulators ? "demo-spires" : (process.env.REACT_APP_FIREBASE_PROJECT_ID || "spires-taxis");
 
+if (wantEmulators && process.env.NODE_ENV === "production") {
+  // eslint-disable-next-line no-console
+  console.warn("Ignoring REACT_APP_FIREBASE_EMULATORS=1 in a production build; using live Firebase.");
+}
 if (useEmulators && projectId.includes("spires-taxis")) {
   throw new Error("Test mode refused to start because it would use the live Firebase project.");
 }
