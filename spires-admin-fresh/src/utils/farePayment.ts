@@ -39,6 +39,13 @@ export function quoteSendState(status: string | null | undefined): { send: boole
       reason: "A quote has already been sent. Send an updated quote only if the price or journey has changed.",
     };
   }
+  if (status === "quote_rejected") {
+    return {
+      send: false,
+      reissue: true,
+      reason: "The customer declined this quote. Tick reissue to send an updated quote.",
+    };
+  }
   return { send: true, reissue: false, reason: "" };
 }
 

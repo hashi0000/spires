@@ -22,6 +22,8 @@ export function workflowStatusLabel(status: string | null | undefined): string {
       return "Pending";
     case "awaiting_customer_confirmation":
       return "Awaiting customer confirmation";
+    case "quote_rejected":
+      return "Quote declined";
     case "confirmed":
       return "Confirmed";
     case "allocated":
@@ -41,6 +43,7 @@ export function workflowStatusLabel(status: string | null | undefined): string {
 
 export function workflowBadgeClass(status: string | null | undefined): string {
   if (status === "awaiting_customer_confirmation") return "badge-awaiting";
+  if (status === "quote_rejected") return "badge-quote-rejected";
   if (status === "paid" || status === "needs_review") return "badge-awaiting";
   return `badge-${status || "pending"}`;
 }

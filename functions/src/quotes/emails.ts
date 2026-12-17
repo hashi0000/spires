@@ -174,6 +174,26 @@ export function acceptanceAdminHtml(input: { bookingNumber: string; customerName
   `);
 }
 
+export function rejectionCustomerHtml(input: {
+  bookingNumber: string;
+  customerName: string;
+}): string {
+  return shell(`
+    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Quote declined</h1>
+    <p>Dear ${escapeHtml(input.customerName || "Customer")},</p>
+    <p>You declined quote ${escapeHtml(input.bookingNumber)}. No booking has been confirmed.</p>
+    <p>If you change your mind or need a different quote, reply to this email or call 07776 897772.</p>
+  `);
+}
+
+export function rejectionAdminHtml(input: { bookingNumber: string; customerName: string }): string {
+  return shell(`
+    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Quote declined</h1>
+    <p>${escapeHtml(input.customerName)} declined quote ${escapeHtml(input.bookingNumber)}.</p>
+    <p>The booking is not confirmed. You can reissue an updated quote from the admin booking.</p>
+  `);
+}
+
 export async function sendHtmlEmail(input: {
   to: string;
   subject: string;

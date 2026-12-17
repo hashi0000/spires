@@ -16,7 +16,9 @@ import { paymentLinkAllowlist, paymentStatusAfterCustomerAction, validatePayment
 import {
   bookingMatchesStatusFilter,
   canCustomerAccept,
+  canIssueQuote,
   decideAcceptance,
+  decideRejection,
   effectiveWorkflowStatus,
   emailEnqueueDecision,
   emailJobDocId,
@@ -24,6 +26,7 @@ import {
   paymentBuckets,
   shouldMoveToConfirmedAfterPayment,
   shouldSendConfirmation,
+  workflowStatusLabel,
 } from "./quoteWorkflow";
 
 const BST_24_OCT_2330 = Date.parse("2026-10-24T22:30:00.000Z");
@@ -200,6 +203,24 @@ describe("quote acceptance and payment", () => {
     assert.equal(canCustomerAccept({ tokenValid: true }), true);
     assert.equal(isQuoteAdmin("spirestaxis24@gmail.com"), true);
     assert.equal(isQuoteAdmin("customer@example.com"), false);
+  });
+
+  it("records a customer quote rejection and blocks accept for that version", () => {
+    const declined = decideRejection(base);
+    assert.equal(declined.ok, true);
+    if (declined.ok) {
+      assert.equal(declined.nextStatus, "quote_rejected");
+      assert.equal(declined.already, false);
+    }
+    const again = decideRejection({ ...base, quoteRejectedVersion: 2, status: "quote_rejected" });
+    assert.equal(again.ok && again.already, true);
+    assert.equal(decideAcceptance({ ...base, quoteRejectedVersion: 2, status: "quote_rejected" }).ok, false);
+    assert.equal(decideRejection({ ...base, quoteAcceptedVersion: 2, status: "confirmed" }).ok, false);
+    assert.equal(decideRejection({ ...base, requestedVersion: 1 }).ok, false);
+    assert.equal(decideRejection({ ...base, authorised: false }).ok, false);
+    assert.equal(canIssueQuote("quote_rejected", false).ok, false);
+    assert.equal(canIssueQuote("quote_rejected", true).ok, true);
+    assert.equal(workflowStatusLabel("quote_rejected"), "Quote declined");
   });
 });
 

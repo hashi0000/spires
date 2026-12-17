@@ -19,7 +19,7 @@ export interface AttentionJob extends DashboardJob {
   reason: string;
 }
 
-const OPEN = new Set(["pending", "awaiting_customer_confirmation", "confirmed", "allocated", "needs_review"]);
+const OPEN = new Set(["pending", "awaiting_customer_confirmation", "quote_rejected", "confirmed", "allocated", "needs_review"]);
 
 export function shortPlace(value: string): string {
   const text = String(value || "").replace(/\s+/g, " ").trim();
@@ -150,7 +150,7 @@ export function journeyKind(booking: Booking, leg: JourneyLeg["leg"]): string {
 
 export function statusTone(job: DashboardJob): "ok" | "wait" | "urgent" {
   if (job.needsReview || job.overdue || job.statusLabel === "Needs review") return "urgent";
-  if (!job.driverId || job.booking.status === "awaiting_customer_confirmation" || job.booking.status === "pending") return "wait";
+  if (!job.driverId || job.booking.status === "awaiting_customer_confirmation" || job.booking.status === "quote_rejected" || job.booking.status === "pending") return "wait";
   return "ok";
 }
 

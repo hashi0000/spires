@@ -1,7 +1,7 @@
 import { Booking } from '../types/types';
 import { journeyLegs, legStatusLabel, type JourneyLeg } from './journeyLegs';
 
-const ACTIVE_STATUSES: Booking['status'][] = ['pending', 'awaiting_customer_confirmation', 'confirmed', 'allocated'];
+const ACTIVE_STATUSES: Booking['status'][] = ['pending', 'awaiting_customer_confirmation', 'quote_rejected', 'confirmed', 'allocated'];
 
 export interface UpcomingReminder {
   booking: Booking;

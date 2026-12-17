@@ -46,6 +46,7 @@
       pending: "Pending",
       cancelled: "Cancelled",
       awaiting_customer_confirmation: "Awaiting confirmation",
+      quote_rejected: "Quote declined",
       needs_review: "Needs review",
       awaiting_availability: "Awaiting availability",
     };

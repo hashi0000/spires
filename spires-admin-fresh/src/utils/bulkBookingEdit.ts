@@ -3,7 +3,7 @@ import { effectiveWorkflowStatus } from './bookingWorkflow';
 export type BulkJobChanges = {
   driver?: '' | 'clear' | string;
   vehicle?: '' | 'clear' | string;
-  status?: '' | 'pending' | 'awaiting_customer_confirmation' | 'confirmed' | 'allocated' | 'completed' | 'cancelled';
+  status?: '' | 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled';
   payment?: '' | 'pending' | 'partial' | 'paid' | 'refunded';
   note?: string;
 };

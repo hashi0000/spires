@@ -159,6 +159,20 @@ export const MESSAGE_ROWS: MessageRow[] = [
       <p>Travel between Heathrow and Oxfordshire in a Mercedes E Class or equivalent. Advance booking required. Subject to availability and confirmation. A partner operator may provide the car. Executive Car is the vehicle category, not an allocated car.</p>`),
   },
   {
+    name: "Quote declined",
+    subject: `Quote declined · ${SYNTHETIC_REF}`,
+    trigger: "A customer declines a sent quote",
+    source: "functions/src/quotes/emails.ts",
+    service: "Queued emailJobs, then SMTP. Staff also get a declined notice.",
+    configured: "repository",
+    liveDelivery: "not verified",
+    previewHtml: emailCard(`
+      <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Quote declined</h1>
+      <p>Dear ${SYNTHETIC_NAME},</p>
+      <p>You declined quote ${SYNTHETIC_REF}. No booking has been confirmed.</p>
+      <p>If you change your mind or need a different quote, reply to this email or call 07776 897772.</p>`),
+  },
+  {
     name: "Payment request and receipt",
     subject: `Payment request for Spires Taxis booking ${SYNTHETIC_REF}`,
     trigger: "Staff send a payment request, or a payment receipt is queued",
