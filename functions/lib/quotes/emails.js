@@ -9,6 +9,8 @@ exports.paymentRequestHtml = paymentRequestHtml;
 exports.acceptanceCustomerHtml = acceptanceCustomerHtml;
 exports.guestRequestEmailHtml = guestRequestEmailHtml;
 exports.acceptanceAdminHtml = acceptanceAdminHtml;
+exports.rejectionCustomerHtml = rejectionCustomerHtml;
+exports.rejectionAdminHtml = rejectionAdminHtml;
 exports.sendHtmlEmail = sendHtmlEmail;
 exports.vehicleLabel = vehicleLabel;
 exports.moneyOrZero = moneyOrZero;
@@ -102,25 +104,26 @@ function acceptanceCustomerHtml(input) {
   `);
 }
 function guestRequestEmailHtml(input) {
-    const claim = input.claimUrl
-        ? `<p>If you would like to track this request, you can create an account with this email address. This is optional.</p>${button(input.claimUrl, "Create an account")}`
-        : "";
-    const contact = input.hasPhone
-        ? "<p>We also have your phone number, and our team can call you.</p>"
-        : "<p>We will use this email address to reply. We do not send a text message for this request.</p>";
+    const first = (0, driverReminderEmail_1.escapeHtml)(String(input.name || "there").trim().split(/\s+/)[0] || "there");
+    const claim = input.claimUrl ? button(input.claimUrl, "View my request") : "";
     const executive = input.executive
         ? `<p><strong>Executive Car request for a Heathrow transfer.</strong> ${(0, driverReminderEmail_1.escapeHtml)(executiveService_1.EXECUTIVE_CUSTOMER_WORDING)}</p>
     <p>${(0, driverReminderEmail_1.escapeHtml)(executiveService_1.EXECUTIVE_PARTNER_NOTE)}</p>
-    <p>This is a request, not a confirmed booking. No vehicle is reserved, and we will not take payment until we confirm availability.${input.proposedFare ? ` The published fare for this area is ${(0, driverReminderEmail_1.escapeHtml)(input.proposedFare)}. It is not agreed until we confirm availability.` : " Where there is no published Executive fare, we will send an individual fixed quote after we confirm availability."}</p>
-    <p>Tell us if the passenger or luggage details change. We confirm the car is suitable before we accept the booking.</p>`
-        : `<p><strong>This is not a confirmed booking yet.</strong> We will review the journey and send a quote. The journey is confirmed only after that quote is accepted.</p>`;
+    <p>This is a request, not a confirmed booking. No vehicle is reserved, and we will not take payment until we confirm availability.${input.proposedFare ? ` The published fare for this area is ${(0, driverReminderEmail_1.escapeHtml)(input.proposedFare)}. It is not agreed until we confirm availability.` : " Where there is no published Executive fare, we will send an individual fixed quote after we confirm availability."}</p>`
+        : `<p><strong>This is a journey request, not a confirmed booking.</strong> We will review it and send a quotation. Nothing is confirmed until you accept that quotation.</p>`;
+    const journey = input.journey ? `<p>${(0, driverReminderEmail_1.escapeHtml)(input.journey)}</p>` : "";
+    const outstanding = input.outstanding ? `<p><strong>Still to confirm:</strong> ${(0, driverReminderEmail_1.escapeHtml)(input.outstanding)} You can tell us when we contact you.</p>` : "";
     return shell(`
-    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Your booking request has been received</h1>
-    <p>Dear ${(0, driverReminderEmail_1.escapeHtml)(input.name || "Customer")},</p>
-    <p>Your booking request has been received. The reference is <strong>${(0, driverReminderEmail_1.escapeHtml)(input.bookingNumber)}</strong>.</p>
+    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">We've received your journey request</h1>
+    <p>Thank you, ${first}.</p>
+    <p>Your enquiry reference is <strong>${(0, driverReminderEmail_1.escapeHtml)(input.bookingNumber)}</strong>. Status: awaiting review.</p>
+    ${journey}
+    ${outstanding}
     ${executive}
-    ${contact}
+    <p>In most cases, your quotation will match our advertised website prices unless additional requirements affect your journey. We'll confirm the fare before you commit.</p>
+    <p>We're a small, family-run team in Oxford. Every request is personally reviewed. Unless your journey is urgent, there's no need to contact us separately. We'll be in touch as soon as possible.</p>
     ${claim}
+    <p>Urgent journey? Call 07776 897772.</p>
   `);
 }
 function acceptanceAdminHtml(input) {
@@ -128,6 +131,21 @@ function acceptanceAdminHtml(input) {
     <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Quote accepted</h1>
     <p>${(0, driverReminderEmail_1.escapeHtml)(input.customerName)} accepted quote ${(0, driverReminderEmail_1.escapeHtml)(input.bookingNumber)}.</p>
     <p>${(0, driverReminderEmail_1.escapeHtml)(input.outcome)}</p>
+  `);
+}
+function rejectionCustomerHtml(input) {
+    return shell(`
+    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Quote declined</h1>
+    <p>Dear ${(0, driverReminderEmail_1.escapeHtml)(input.customerName || "Customer")},</p>
+    <p>You declined quote ${(0, driverReminderEmail_1.escapeHtml)(input.bookingNumber)}. No booking has been confirmed.</p>
+    <p>If you change your mind or need a different quote, reply to this email or call 07776 897772.</p>
+  `);
+}
+function rejectionAdminHtml(input) {
+    return shell(`
+    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Quote declined</h1>
+    <p>${(0, driverReminderEmail_1.escapeHtml)(input.customerName)} declined quote ${(0, driverReminderEmail_1.escapeHtml)(input.bookingNumber)}.</p>
+    <p>The booking is not confirmed. You can reissue an updated quote from the admin booking.</p>
   `);
 }
 async function sendHtmlEmail(input) {

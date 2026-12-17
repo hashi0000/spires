@@ -4,6 +4,7 @@ exports.ADMIN_EMAILS = exports.WORKFLOW_STATUSES = void 0;
 exports.isQuoteAdmin = isQuoteAdmin;
 exports.canCustomerAccept = canCustomerAccept;
 exports.decideAcceptance = decideAcceptance;
+exports.decideRejection = decideRejection;
 exports.canIssueQuote = canIssueQuote;
 exports.paymentBuckets = paymentBuckets;
 exports.shouldMoveToConfirmedAfterPayment = shouldMoveToConfirmedAfterPayment;
@@ -19,6 +20,7 @@ exports.emailJobDocId = emailJobDocId;
 exports.WORKFLOW_STATUSES = [
     "pending",
     "awaiting_customer_confirmation",
+    "quote_rejected",
     "confirmed",
     "allocated",
     "completed",
@@ -44,6 +46,10 @@ function decideAcceptance(input) {
         return { ok: false, code: "stale" };
     if (input.validUntilMs != null && input.nowMs > input.validUntilMs)
         return { ok: false, code: "expired" };
+    if (input.quoteRejectedVersion === input.quoteIssuedVersion ||
+        (input.status || input.customerStatus) === "quote_rejected") {
+        return { ok: false, code: "rejected" };
+    }
     const locked = input.status === "confirmed" || input.status === "allocated" || input.status === "completed";
     if (input.quoteAcceptedVersion === input.quoteIssuedVersion) {
         if (locked || input.paymentRequirement !== "advance" || input.advancePaymentSatisfied === true) {
@@ -63,12 +69,39 @@ function decideAcceptance(input) {
     }
     return { ok: true, already: false, nextStatus: "confirmed", substatus: "" };
 }
+function decideRejection(input) {
+    if (!input.authorised)
+        return { ok: false, code: "forbidden" };
+    if ((input.status || input.customerStatus) === "cancelled")
+        return { ok: false, code: "cancelled" };
+    if (!input.quoteIssuedVersion)
+        return { ok: false, code: "not_issued" };
+    if (input.requestedVersion !== input.quoteIssuedVersion)
+        return { ok: false, code: "stale" };
+    if (input.validUntilMs != null && input.nowMs > input.validUntilMs)
+        return { ok: false, code: "expired" };
+    if (input.quoteAcceptedVersion === input.quoteIssuedVersion)
+        return { ok: false, code: "accepted" };
+    const locked = input.status === "confirmed" || input.status === "allocated" || input.status === "completed";
+    if (locked)
+        return { ok: false, code: "accepted" };
+    if (input.quoteRejectedVersion === input.quoteIssuedVersion ||
+        (input.status || input.customerStatus) === "quote_rejected") {
+        return { ok: true, already: true, nextStatus: "quote_rejected" };
+    }
+    return { ok: true, already: false, nextStatus: "quote_rejected" };
+}
 function canIssueQuote(status, reissue) {
     if (status === "cancelled" || status === "completed" || status === "allocated" || status === "confirmed") {
         return { ok: false, reason: "This booking is already confirmed, allocated, completed or cancelled. It was not reset." };
     }
-    if (status === "awaiting_customer_confirmation" && !reissue) {
-        return { ok: false, reason: "This quote was already sent. Tick reissue to send a new version." };
+    if ((status === "awaiting_customer_confirmation" || status === "quote_rejected") && !reissue) {
+        return {
+            ok: false,
+            reason: status === "quote_rejected"
+                ? "This quote was declined. Tick reissue to send a new version."
+                : "This quote was already sent. Tick reissue to send a new version.",
+        };
     }
     return { ok: true };
 }
@@ -162,6 +195,8 @@ function workflowStatusLabel(status) {
             return "Pending";
         case "awaiting_customer_confirmation":
             return "Awaiting customer confirmation";
+        case "quote_rejected":
+            return "Quote declined";
         case "confirmed":
             return "Confirmed";
         case "allocated":

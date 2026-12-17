@@ -423,6 +423,8 @@ export default function Dashboard() {
                   <span className={`status-badge status-${(booking.status || "pending").toLowerCase()}`}>
                     {booking.quoteAcceptanceSubstatus === "awaiting_payment"
                       ? "Quote accepted — Balance due"
+                      : booking.status === "quote_rejected"
+                        ? "Quote declined"
                       : booking.status === "awaiting_customer_confirmation"
                         ? "Request received"
                         : booking.status === "pending"

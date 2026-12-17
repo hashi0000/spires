@@ -1,6 +1,7 @@
 export const WORKFLOW_STATUSES = [
   "pending",
   "awaiting_customer_confirmation",
+  "quote_rejected",
   "confirmed",
   "allocated",
   "completed",
@@ -25,7 +26,7 @@ export function canCustomerAccept(input: {
 }
 
 export type AcceptDecision =
-  | { ok: false; code: "cancelled" | "not_issued" | "stale" | "expired" | "forbidden" }
+  | { ok: false; code: "cancelled" | "rejected" | "not_issued" | "stale" | "expired" | "forbidden" }
   | {
       ok: true;
       already: boolean;
@@ -33,11 +34,20 @@ export type AcceptDecision =
       substatus: "" | "awaiting_payment";
     };
 
+export type RejectDecision =
+  | { ok: false; code: "cancelled" | "accepted" | "not_issued" | "stale" | "expired" | "forbidden" }
+  | {
+      ok: true;
+      already: boolean;
+      nextStatus: "quote_rejected";
+    };
+
 export function decideAcceptance(input: {
   status?: string | null;
   customerStatus?: string | null;
   quoteIssuedVersion?: number | null;
   quoteAcceptedVersion?: number | null;
+  quoteRejectedVersion?: number | null;
   validUntilMs?: number | null;
   nowMs: number;
   requestedVersion: number;
@@ -50,6 +60,12 @@ export function decideAcceptance(input: {
   if (!input.quoteIssuedVersion) return { ok: false, code: "not_issued" };
   if (input.requestedVersion !== input.quoteIssuedVersion) return { ok: false, code: "stale" };
   if (input.validUntilMs != null && input.nowMs > input.validUntilMs) return { ok: false, code: "expired" };
+  if (
+    input.quoteRejectedVersion === input.quoteIssuedVersion ||
+    (input.status || input.customerStatus) === "quote_rejected"
+  ) {
+    return { ok: false, code: "rejected" };
+  }
   const locked = input.status === "confirmed" || input.status === "allocated" || input.status === "completed";
   if (input.quoteAcceptedVersion === input.quoteIssuedVersion) {
     if (locked || input.paymentRequirement !== "advance" || input.advancePaymentSatisfied === true) {
@@ -69,12 +85,46 @@ export function decideAcceptance(input: {
   return { ok: true, already: false, nextStatus: "confirmed", substatus: "" };
 }
 
+export function decideRejection(input: {
+  status?: string | null;
+  customerStatus?: string | null;
+  quoteIssuedVersion?: number | null;
+  quoteAcceptedVersion?: number | null;
+  quoteRejectedVersion?: number | null;
+  validUntilMs?: number | null;
+  nowMs: number;
+  requestedVersion: number;
+  authorised: boolean;
+}): RejectDecision {
+  if (!input.authorised) return { ok: false, code: "forbidden" };
+  if ((input.status || input.customerStatus) === "cancelled") return { ok: false, code: "cancelled" };
+  if (!input.quoteIssuedVersion) return { ok: false, code: "not_issued" };
+  if (input.requestedVersion !== input.quoteIssuedVersion) return { ok: false, code: "stale" };
+  if (input.validUntilMs != null && input.nowMs > input.validUntilMs) return { ok: false, code: "expired" };
+  if (input.quoteAcceptedVersion === input.quoteIssuedVersion) return { ok: false, code: "accepted" };
+  const locked = input.status === "confirmed" || input.status === "allocated" || input.status === "completed";
+  if (locked) return { ok: false, code: "accepted" };
+  if (
+    input.quoteRejectedVersion === input.quoteIssuedVersion ||
+    (input.status || input.customerStatus) === "quote_rejected"
+  ) {
+    return { ok: true, already: true, nextStatus: "quote_rejected" };
+  }
+  return { ok: true, already: false, nextStatus: "quote_rejected" };
+}
+
 export function canIssueQuote(status: string | null | undefined, reissue: boolean): { ok: boolean; reason?: string } {
   if (status === "cancelled" || status === "completed" || status === "allocated" || status === "confirmed") {
     return { ok: false, reason: "This booking is already confirmed, allocated, completed or cancelled. It was not reset." };
   }
-  if (status === "awaiting_customer_confirmation" && !reissue) {
-    return { ok: false, reason: "This quote was already sent. Tick reissue to send a new version." };
+  if ((status === "awaiting_customer_confirmation" || status === "quote_rejected") && !reissue) {
+    return {
+      ok: false,
+      reason:
+        status === "quote_rejected"
+          ? "This quote was declined. Tick reissue to send a new version."
+          : "This quote was already sent. Tick reissue to send a new version.",
+    };
   }
   return { ok: true };
 }
@@ -195,6 +245,8 @@ export function workflowStatusLabel(status: string | null | undefined): string {
       return "Pending";
     case "awaiting_customer_confirmation":
       return "Awaiting customer confirmation";
+    case "quote_rejected":
+      return "Quote declined";
     case "confirmed":
       return "Confirmed";
     case "allocated":

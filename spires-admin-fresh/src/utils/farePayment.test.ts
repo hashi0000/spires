@@ -21,6 +21,8 @@ describe("fare payment summary", () => {
     expect(allocated.reissue).toBe(false);
     expect(allocated.reason).toMatch(/allocated/i);
     expect(quoteSendState("awaiting_customer_confirmation").reissue).toBe(true);
+    expect(quoteSendState("quote_rejected").reissue).toBe(true);
+    expect(quoteSendState("quote_rejected").send).toBe(false);
     expect(quoteSendState("pending").send).toBe(true);
   });
 });

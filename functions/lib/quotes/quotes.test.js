@@ -164,6 +164,23 @@ const airportReturn = {
         strict_1.default.equal((0, quoteWorkflow_1.isQuoteAdmin)("spirestaxis24@gmail.com"), true);
         strict_1.default.equal((0, quoteWorkflow_1.isQuoteAdmin)("customer@example.com"), false);
     });
+    (0, node_test_1.it)("records a customer quote rejection and blocks accept for that version", () => {
+        const declined = (0, quoteWorkflow_1.decideRejection)(base);
+        strict_1.default.equal(declined.ok, true);
+        if (declined.ok) {
+            strict_1.default.equal(declined.nextStatus, "quote_rejected");
+            strict_1.default.equal(declined.already, false);
+        }
+        const again = (0, quoteWorkflow_1.decideRejection)({ ...base, quoteRejectedVersion: 2, status: "quote_rejected" });
+        strict_1.default.equal(again.ok && again.already, true);
+        strict_1.default.equal((0, quoteWorkflow_1.decideAcceptance)({ ...base, quoteRejectedVersion: 2, status: "quote_rejected" }).ok, false);
+        strict_1.default.equal((0, quoteWorkflow_1.decideRejection)({ ...base, quoteAcceptedVersion: 2, status: "confirmed" }).ok, false);
+        strict_1.default.equal((0, quoteWorkflow_1.decideRejection)({ ...base, requestedVersion: 1 }).ok, false);
+        strict_1.default.equal((0, quoteWorkflow_1.decideRejection)({ ...base, authorised: false }).ok, false);
+        strict_1.default.equal((0, quoteWorkflow_1.canIssueQuote)("quote_rejected", false).ok, false);
+        strict_1.default.equal((0, quoteWorkflow_1.canIssueQuote)("quote_rejected", true).ok, true);
+        strict_1.default.equal((0, quoteWorkflow_1.workflowStatusLabel)("quote_rejected"), "Quote declined");
+    });
 });
 (0, node_test_1.describe)("email jobs and status filters", () => {
     (0, node_test_1.it)("does not create a second job for the same event", () => {

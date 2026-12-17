@@ -206,6 +206,7 @@
     if (status === "allocated") return "Allocated";
     if (status === "confirmed") return "Confirmed";
     if (status === "awaiting_customer_confirmation") return "Awaiting confirmation";
+    if (status === "quote_rejected") return "Quote declined";
     return status.charAt(0).toUpperCase() + status.slice(1);
   }
 

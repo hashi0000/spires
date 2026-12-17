@@ -2094,6 +2094,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 >
                   <option value="pending">Pending</option>
                   <option value="awaiting_customer_confirmation">Awaiting customer confirmation</option>
+                  <option value="quote_rejected">Quote declined</option>
                   <option value="confirmed">Confirmed</option>
                   <option value="allocated">Allocated</option>
                   <option value="completed">Completed</option>

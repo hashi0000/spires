@@ -6,6 +6,7 @@ export type JourneyLegName = "outbound" | "return";
 export type JourneyLegStatus =
   | "pending"
   | "awaiting_customer_confirmation"
+  | "quote_rejected"
   | "confirmed"
   | "allocated"
   | "completed"
@@ -39,6 +40,7 @@ type LegBooking = Booking & {
 const LEG_STATUSES = new Set<JourneyLegStatus>([
   "pending",
   "awaiting_customer_confirmation",
+  "quote_rejected",
   "confirmed",
   "allocated",
   "completed",

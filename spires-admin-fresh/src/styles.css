@@ -738,6 +738,11 @@ header.admin-header,
   color: #7c5b32;
 }
 
+.badge-quote-rejected {
+  background-color: #fce7f3;
+  color: #9d174d;
+}
+
 .badge-cancelled {
   background-color: #fee2e2;
   color: #991b1b;

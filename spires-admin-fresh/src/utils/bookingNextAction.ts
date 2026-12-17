@@ -25,6 +25,9 @@ function isAccountJob(booking: Booking): boolean {
 export function bookingNextAction(booking: Booking): BookingNextAction {
   const status = effectiveWorkflowStatus(booking);
   if (status === "cancelled") return { code: "none", label: "Cancelled" };
+  if (status === "quote_rejected") {
+    return { code: "send_quote", label: "Reissue quote" };
+  }
   if (status === "pending" || status === "awaiting_customer_confirmation") {
     if (!hasFare(booking) && !isAccountJob(booking)) return { code: "send_quote", label: "Send quote" };
     if (status === "pending") return { code: "confirm", label: "Confirm booking" };

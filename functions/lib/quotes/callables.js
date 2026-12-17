@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.EMAIL_SETUP_MESSAGE = exports.recordFlightVerification = exports.recordAdditionalCharge = exports.submitWebsiteQuote = exports.quotePublic = exports.resendQuoteEmail = exports.listBookingEmails = exports.retryEmailJob = exports.acceptQuote = exports.recordManualAcceptance = exports.recordManualPayment = exports.completeAndRecordPayment = exports.sendPaymentRequest = exports.savePaymentLink = exports.issueQuote = exports.saveQuoteDraft = exports.processEmailJob = exports.shouldSendConfirmation = exports.bookingMatchesStatusFilter = void 0;
+exports.EMAIL_SETUP_MESSAGE = exports.recordFlightVerification = exports.recordAdditionalCharge = exports.submitWebsiteQuote = exports.quotePublic = exports.resendQuoteEmail = exports.listBookingEmails = exports.retryEmailJob = exports.rejectQuote = exports.acceptQuote = exports.recordManualAcceptance = exports.recordManualPayment = exports.completeAndRecordPayment = exports.sendPaymentRequest = exports.savePaymentLink = exports.issueQuote = exports.saveQuoteDraft = exports.processEmailJob = exports.shouldSendConfirmation = exports.bookingMatchesStatusFilter = void 0;
 exports.enqueueConfirmationIfNeeded = enqueueConfirmationIfNeeded;
 exports.stampPromotionOnCreate = stampPromotionOnCreate;
 const admin = __importStar(require("firebase-admin"));
@@ -44,6 +44,8 @@ const sendBookingReceipt_1 = require("../sendBookingReceipt");
 const emails_1 = require("./emails");
 const halfTerm_1 = require("./halfTerm");
 const guestHandlers_1 = require("../bookings/guestHandlers");
+const guestRequest_1 = require("../bookings/guestRequest");
+const enquiryQueueHandlers_1 = require("../bookings/enquiryQueueHandlers");
 const journeyStops_1 = require("../bookings/journeyStops");
 const bookingTerms_1 = require("../terms/bookingTerms");
 const paymentLink_1 = require("./paymentLink");
@@ -169,7 +171,7 @@ exports.processEmailJob = functions.firestore.document("emailJobs/{jobId}").onWr
     try {
         const currentSnap = await db().collection("bookings").doc(String(after.bookingId)).get();
         const current = currentSnap.data() || {};
-        const versionedMessage = ["quote", "acceptance_customer", "acceptance_admin"].includes(after.kind);
+        const versionedMessage = ["quote", "acceptance_customer", "acceptance_admin", "rejection_customer", "rejection_admin"].includes(after.kind);
         const staleQuote = versionedMessage && Number(after.version) !== Number(current.quoteIssuedVersion);
         const staleWaiting = after.event === "acceptance_waiting" && current.quoteAcceptanceSubstatus !== "awaiting_payment";
         const staleConfirmation = after.kind === "booking_confirmed" && !["confirmed", "allocated", "completed", "paid"].includes(current.status || current.adminStatus || current.customerStatus);
@@ -202,7 +204,7 @@ exports.processEmailJob = functions.firestore.document("emailJobs/{jobId}").onWr
             to: String(after.to || ""),
             subject: String(after.subject || "Spires Taxis"),
             html,
-            bccAdmin: after.kind !== "acceptance_admin" && copyTo.length === 0,
+            bccAdmin: after.kind !== "acceptance_admin" && after.kind !== "rejection_admin" && copyTo.length === 0,
         });
         if (after.kind === "quote") {
             const note = `<p style="font-family:Georgia,serif;color:#1a2332;">This copy confirms the quote was sent to ${(0, driverReminderEmail_1.escapeHtml)(String(after.to || ""))}.</p>`;
@@ -237,6 +239,16 @@ exports.processEmailJob = functions.firestore.document("emailJobs/{jobId}").onWr
         }
         if (after.kind === "quote") {
             await db().collection("bookings").doc(String(after.bookingId)).set({ quoteEmailStatus: "sent", quoteEmailSentAt: firestore_1.FieldValue.serverTimestamp(), emailError: firestore_1.FieldValue.delete(), revision: firestore_1.FieldValue.increment(1) }, { merge: true });
+            try {
+                await (0, enquiryQueueHandlers_1.leaveEnquiryQueue)(String(after.bookingId), {
+                    staffRespondedAt: firestore_1.FieldValue.serverTimestamp(),
+                    staffRespondedBy: "quote",
+                    staffResponseMethod: "quote",
+                });
+            }
+            catch (queueErr) {
+                functions.logger.error("enquiry queue update failed", queueErr);
+            }
         }
     }
     catch (err) {
@@ -250,6 +262,14 @@ exports.processEmailJob = functions.firestore.document("emailJobs/{jobId}").onWr
                 .collection("bookings")
                 .doc(String(after.bookingId))
                 .set({ [field]: "failed", emailError: message.slice(0, 300), revision: firestore_1.FieldValue.increment(1) }, { merge: true });
+            if (after.kind === "quote") {
+                try {
+                    await (0, enquiryQueueHandlers_1.restoreQuoteQueue)(String(after.bookingId));
+                }
+                catch (queueErr) {
+                    functions.logger.error("enquiry queue restore failed", queueErr);
+                }
+            }
         }
     }
 });
@@ -475,6 +495,9 @@ async function saveDraftOrIssue(data, context, issue) {
             quoteAcceptedAt: firestore_1.FieldValue.delete(),
             quoteAcceptanceSubstatus: firestore_1.FieldValue.delete(),
             quoteAcceptedBy: firestore_1.FieldValue.delete(),
+            quoteRejectedVersion: firestore_1.FieldValue.delete(),
+            quoteRejectedAt: firestore_1.FieldValue.delete(),
+            quoteRejectedBy: firestore_1.FieldValue.delete(),
             status: "awaiting_customer_confirmation",
             customerStatus: "awaiting_customer_confirmation",
             adminStatus: "awaiting_customer_confirmation",
@@ -875,7 +898,7 @@ exports.recordManualPayment = functions.https.onCall(async (data, context) => {
         };
         const required = Number(booking.issuedQuote?.amountRequestedPence) || Number(booking.amountRequestedPence) || finalFarePence(booking);
         const paymentVerified = amountReceivedPence >= required && required > 0;
-        const move = (0, quoteWorkflow_1.shouldMoveToConfirmedAfterPayment)({
+        const move = !(0, guestRequest_1.confirmationBlockReason)(booking) && (0, quoteWorkflow_1.shouldMoveToConfirmedAfterPayment)({
             acceptedVersion: Number(booking.quoteAcceptedVersion) || null,
             issuedVersion: Number(booking.quoteIssuedVersion) || null,
             paymentVerified, status: str(booking.status),
@@ -952,6 +975,7 @@ async function applyAcceptance(ref, input) {
             customerStatus: str(booking.customerStatus),
             quoteIssuedVersion: issued,
             quoteAcceptedVersion: Number(booking.quoteAcceptedVersion) || null,
+            quoteRejectedVersion: Number(booking.quoteRejectedVersion) || null,
             validUntilMs: validUntil ? new Date(validUntil).getTime() : null,
             nowMs: Date.now(),
             requestedVersion: requested,
@@ -963,12 +987,16 @@ async function applyAcceptance(ref, input) {
             const messages = {
                 forbidden: "You cannot accept this quote.",
                 cancelled: "This quote has been cancelled.",
+                rejected: "This quote was declined.",
                 not_issued: "There is no quote to accept yet.",
                 stale: "This quote has been replaced. Open the latest quote email.",
                 expired: "This quote has expired.",
             };
             throw httpsError("failed-precondition", messages[decision.code]);
         }
+        const followUpBlock = decision.nextStatus === "confirmed" ? (0, guestRequest_1.confirmationBlockReason)(booking) : "";
+        if (followUpBlock)
+            throw httpsError("failed-precondition", followUpBlock);
         let mail = null;
         if (!decision.already || (decision.nextStatus === "confirmed" && !["confirmed", "allocated", "completed"].includes(str(booking.status)))) {
             const patch = {
@@ -1083,6 +1111,132 @@ async function acceptWithToken(token) {
         throw httpsError("failed-precondition", "This quote link has expired.");
     const ref = db().collection("bookings").doc(str(row.bookingId));
     return applyAcceptance(ref, { authorised: true, actor: "quote_link", version: Number(row.version) || undefined });
+}
+async function applyRejection(ref, input) {
+    const outcome = await db().runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists)
+            throw httpsError("not-found", "Booking not found.");
+        const booking = snap.data() || {};
+        if ((0, executiveService_1.executiveCommerceBlocked)(booking))
+            throw httpsError("failed-precondition", executiveService_1.EXECUTIVE_COMMERCE_MESSAGE);
+        const issued = Number(booking.quoteIssuedVersion) || 0;
+        const requested = input.version || issued;
+        const issuedQuote = (booking.issuedQuote || {});
+        const validUntil = str(issuedQuote.validUntil);
+        const decision = (0, quoteWorkflow_1.decideRejection)({
+            status: str(booking.status),
+            customerStatus: str(booking.customerStatus),
+            quoteIssuedVersion: issued,
+            quoteAcceptedVersion: Number(booking.quoteAcceptedVersion) || null,
+            quoteRejectedVersion: Number(booking.quoteRejectedVersion) || null,
+            validUntilMs: validUntil ? new Date(validUntil).getTime() : null,
+            nowMs: Date.now(),
+            requestedVersion: requested,
+            authorised: input.authorised,
+        });
+        if (!decision.ok) {
+            const messages = {
+                forbidden: "You cannot decline this quote.",
+                cancelled: "This quote has been cancelled.",
+                accepted: "This quote was already accepted.",
+                not_issued: "There is no quote to decline yet.",
+                stale: "This quote has been replaced. Open the latest quote email.",
+                expired: "This quote has expired.",
+            };
+            throw httpsError("failed-precondition", messages[decision.code]);
+        }
+        let mail = null;
+        if (!decision.already) {
+            tx.set(ref, {
+                quoteRejectedVersion: issued,
+                quoteRejectedAt: firestore_1.FieldValue.serverTimestamp(),
+                quoteRejectedBy: input.actor || "customer",
+                quoteAcceptanceSubstatus: firestore_1.FieldValue.delete(),
+                status: decision.nextStatus,
+                customerStatus: decision.nextStatus,
+                adminStatus: decision.nextStatus,
+                revision: (0, bookingRevision_1.nextBookingRevision)(booking),
+                updatedAt: firestore_1.FieldValue.serverTimestamp(),
+            }, { merge: true });
+            mail = {
+                to: customerEmail(booking),
+                bookingNumber: str(booking.bookingNumber),
+                name: customerName(booking),
+                bookingId: ref.id,
+                version: issued,
+            };
+        }
+        return { decision, mail };
+    });
+    const row = outcome.mail;
+    if (row && !outcome.decision.already) {
+        if (row.to) {
+            await enqueueJob({
+                bookingId: row.bookingId,
+                event: "rejection_customer",
+                version: String(row.version),
+                to: row.to,
+                subject: `Quote declined · ${row.bookingNumber}`,
+                html: (0, emails_1.rejectionCustomerHtml)({
+                    bookingNumber: row.bookingNumber,
+                    customerName: row.name,
+                }),
+                kind: "rejection_customer",
+            });
+        }
+        await enqueueJob({
+            bookingId: row.bookingId,
+            event: "rejection_admin",
+            version: String(row.version),
+            to: "bookings@spires-taxis.com",
+            subject: `Quote declined · ${row.bookingNumber}`,
+            html: (0, emails_1.rejectionAdminHtml)({
+                bookingNumber: row.bookingNumber,
+                customerName: row.name,
+            }),
+            kind: "rejection_admin",
+        });
+        await audit(row.bookingId, "quote_rejected", input.actor, { version: row.version });
+    }
+    return {
+        ok: true,
+        already: outcome.decision.already,
+        status: outcome.decision.nextStatus,
+    };
+}
+exports.rejectQuote = functions.https.onCall(async (data, context) => {
+    const body = (data || {});
+    if (body.token) {
+        return rejectWithToken(body.token);
+    }
+    if (!context.auth)
+        throw httpsError("unauthenticated", "Sign in required.");
+    const bookingId = str(body.bookingId);
+    const ref = db().collection("bookings").doc(bookingId);
+    const snap = await ref.get();
+    if (!snap.exists)
+        throw httpsError("not-found", "Booking not found.");
+    const allowed = (0, quoteWorkflow_1.canCustomerAccept)({
+        authUid: context.auth.uid,
+        bookingUid: str(snap.data()?.uid),
+        tokenValid: false,
+    });
+    if (!allowed)
+        throw httpsError("permission-denied", "You cannot decline this quote.");
+    return applyRejection(ref, { authorised: true, actor: context.auth.uid });
+});
+async function rejectWithToken(token) {
+    const hash = (0, emails_1.hashQuoteToken)(token);
+    const tokenSnap = await db().collection("quoteTokens").doc(hash).get();
+    if (!tokenSnap.exists)
+        throw httpsError("permission-denied", "This quote link is not valid.");
+    const row = tokenSnap.data() || {};
+    const expires = row.expiresAt?.toDate?.();
+    if (expires && expires.getTime() < Date.now())
+        throw httpsError("failed-precondition", "This quote link has expired.");
+    const ref = db().collection("bookings").doc(str(row.bookingId));
+    return applyRejection(ref, { authorised: true, actor: "quote_link", version: Number(row.version) || undefined });
 }
 exports.retryEmailJob = functions.https.onCall(async (data, context) => {
     const actor = requireAdmin(context);
@@ -1231,6 +1385,7 @@ function publicView(data, id) {
         paymentUrl,
         paymentLinkPending: !paymentUrl && str(quote.paymentRequirement) === "advance" && buckets.stored !== "paid",
         accepted: Number(data.quoteAcceptedVersion) > 0 && Number(data.quoteAcceptedVersion) === Number(data.quoteIssuedVersion),
+        rejected: Number(data.quoteRejectedVersion) > 0 && Number(data.quoteRejectedVersion) === Number(data.quoteIssuedVersion),
     };
 }
 function setCors(res) {
@@ -1272,6 +1427,12 @@ exports.quotePublic = functions.https.onRequest(async (req, res) => {
         }
         if (action === "accept") {
             const result = await acceptWithToken(token);
+            const fresh = await bookingSnap.ref.get();
+            res.json({ ...result, quote: publicView(fresh.data() || {}, fresh.id) });
+            return;
+        }
+        if (action === "reject") {
+            const result = await rejectWithToken(token);
             const fresh = await bookingSnap.ref.get();
             res.json({ ...result, quote: publicView(fresh.data() || {}, fresh.id) });
             return;

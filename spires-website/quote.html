@@ -52,6 +52,7 @@
         : (quote.paymentLinkPending ? "<p>The payment link will follow.</p>" : "");
       var confirmed = quote.accepted && (quote.status === "confirmed" || quote.status === "allocated" || quote.status === "completed");
       var cancelled = quote.status === "cancelled";
+      var rejected = quote.rejected || quote.status === "quote_rejected";
       var waiting = quote.substatus === "awaiting_payment"
         ? "<p><strong>Quote accepted. Awaiting payment.</strong> Your booking will be confirmed once payment has been received.</p>"
         : "";
@@ -62,10 +63,31 @@
           : (quote.paymentRequirement === "advance"
             ? quote.paymentDescription + " of " + quote.amountRequested + " is required in advance."
             : "Payment can be made later.");
-      if (quote.paymentLabel === "Paid" || quote.paymentLabel === "Part paid") pay = "";
+      if (quote.paymentLabel === "Paid" || quote.paymentLabel === "Part paid" || rejected) pay = "";
+      var stateLine = cancelled
+        ? "This booking is cancelled."
+        : rejected
+          ? "You declined this quote. No booking has been confirmed."
+          : confirmed
+            ? "Your booking is confirmed."
+            : "This is a quote, not a confirmed booking, until we confirm it.";
+      var actionButtons = "";
+      if (cancelled) {
+        actionButtons = '<button type="button" class="btn btn--primary" id="accept-quote" disabled>Booking cancelled</button>';
+      } else if (rejected) {
+        actionButtons = '<button type="button" class="btn btn--primary" id="accept-quote" disabled>Quote declined</button>';
+      } else if (quote.accepted) {
+        actionButtons = '<button type="button" class="btn btn--primary" id="accept-quote" disabled>Quote accepted</button>';
+      } else {
+        actionButtons =
+          '<div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;">' +
+          '<button type="button" class="btn btn--primary" id="accept-quote">Accept quote</button>' +
+          '<button type="button" class="btn btn--ghost" id="reject-quote">Decline quote</button>' +
+          "</div>";
+      }
       card.innerHTML =
         "<p><strong>Booking reference</strong> " + esc(quote.bookingNumber) + "</p>" +
-        "<p>" + (cancelled ? "This booking is cancelled." : confirmed ? "Your booking is confirmed." : "This is a quote, not a confirmed booking, until we confirm it.") + "</p>" +
+        "<p>" + stateLine + "</p>" +
         "<p>" + esc(quote.pickup) + " to " + esc(quote.destination) + "</p>" +
         (quote.bookingType === "return" ? "<p>Return: " + esc(quote.returnPickupLocation) + " to " + esc(quote.returnDestination) + "</p>" : "") +
         "<p>Vehicle: " + esc(vehicle) + "</p>" +
@@ -74,13 +96,15 @@
         "<p><strong>Final total " + esc(quote.finalFare) + "</strong></p>" +
         "<p>" + esc(moneyLine) + "</p>" +
         waiting +
-        (confirmed || cancelled ? "" : "<p>" + esc(quote.terms) + "</p>") +
+        (confirmed || cancelled || rejected ? "" : "<p>" + esc(quote.terms) + "</p>") +
         pay +
-        '<button type="button" class="btn btn--primary" id="accept-quote"' + (quote.accepted || cancelled ? " disabled" : "") + ">" + (cancelled ? "Booking cancelled" : quote.accepted ? "Quote accepted" : "Accept quote") + "</button>";
+        actionButtons;
       var button = document.getElementById("accept-quote");
-      if (button && !quote.accepted) {
+      if (button && !quote.accepted && !rejected && !cancelled) {
         button.addEventListener("click", function () {
           button.disabled = true;
+          var rejectBtn = document.getElementById("reject-quote");
+          if (rejectBtn) rejectBtn.disabled = true;
           post("accept").then(function (body) {
             render(body.quote);
             statusEl.hidden = false;
@@ -89,6 +113,27 @@
               : "Your booking is confirmed.";
           }).catch(function (err) {
             button.disabled = false;
+            if (rejectBtn) rejectBtn.disabled = false;
+            statusEl.hidden = false;
+            statusEl.textContent = err.message;
+          });
+        });
+      }
+      var rejectButton = document.getElementById("reject-quote");
+      if (rejectButton && !quote.accepted && !rejected && !cancelled) {
+        rejectButton.addEventListener("click", function () {
+          if (!window.confirm("Decline this quote? No booking will be confirmed.")) return;
+          rejectButton.disabled = true;
+          if (button) button.disabled = true;
+          post("reject").then(function (body) {
+            render(body.quote);
+            statusEl.hidden = false;
+            statusEl.textContent = body.already
+              ? "This quote was already declined."
+              : "You declined this quote. No booking has been confirmed.";
+          }).catch(function (err) {
+            rejectButton.disabled = false;
+            if (button) button.disabled = false;
             statusEl.hidden = false;
             statusEl.textContent = err.message;
           });

@@ -223,6 +223,7 @@ export function AdvertisingResultsView({
   };
   const statusLabel = (status: string) => {
     if (status === "awaiting_customer_confirmation") return "Awaiting customer confirmation";
+    if (status === "quote_rejected") return "Quote declined";
     return status ? status.charAt(0).toUpperCase() + status.slice(1) : "Unknown";
   };
   const campaignSpendRows = (() => {
@@ -538,6 +539,7 @@ export function AdvertisingResultsView({
                 <option value="all">All statuses</option>
                 <option value="pending">Pending</option>
                 <option value="awaiting_customer_confirmation">Awaiting customer confirmation</option>
+                <option value="quote_rejected">Quote declined</option>
                 <option value="confirmed">Confirmed</option>
                 <option value="allocated">Allocated</option>
                 <option value="completed">Completed</option>

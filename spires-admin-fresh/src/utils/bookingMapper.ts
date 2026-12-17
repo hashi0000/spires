@@ -18,8 +18,8 @@ export interface CustomerBooking {
   time?: string;
   passengers?: number;
   notes?: string;
-  status?: 'pending' | 'awaiting_customer_confirmation' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
-  customerStatus?: 'pending' | 'awaiting_customer_confirmation' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
+  status?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
+  customerStatus?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
   createdAt?: any;
   updatedAt?: any;
   actualFare?: number;
@@ -87,6 +87,7 @@ export const mapCustomerToAdminBooking = (customerBooking: CustomerBooking): Par
   if (
     direct === 'pending' ||
     direct === 'awaiting_customer_confirmation' ||
+    direct === 'quote_rejected' ||
     direct === 'confirmed' ||
     direct === 'allocated' ||
     direct === 'completed' ||
@@ -154,6 +155,9 @@ export const mapCustomerToAdminBooking = (customerBooking: CustomerBooking): Par
     quoteIssuedVersion: (customerBooking as any).quoteIssuedVersion,
     quoteAcceptedVersion: (customerBooking as any).quoteAcceptedVersion,
     quoteAcceptanceSubstatus: (customerBooking as any).quoteAcceptanceSubstatus,
+    quoteRejectedVersion: (customerBooking as any).quoteRejectedVersion,
+    quoteRejectedAt: (customerBooking as any).quoteRejectedAt,
+    quoteRejectedBy: (customerBooking as any).quoteRejectedBy,
     paymentLinkUrl: (customerBooking as any).paymentLinkUrl,
     paymentLinkEmailStatus: (customerBooking as any).paymentLinkEmailStatus,
     quoteEmailStatus: (customerBooking as any).quoteEmailStatus,

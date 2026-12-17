@@ -177,7 +177,9 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
     }
   }
 
-  const latestQuote = booking?.quoteEmailStatus === "sent" && booking?.quoteEmailSentAt
+  const latestQuote = booking?.status === "quote_rejected"
+    ? "Customer declined this quote. Tick reissue to send an updated version."
+    : booking?.quoteEmailStatus === "sent" && booking?.quoteEmailSentAt
     ? `Quote sent ${sentLabel(booking.quoteEmailSentAt)}.`
     : booking?.quoteEmailStatus === "queued"
       ? "Quote queued."
@@ -412,7 +414,7 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       {quoteState.reissue ? (
         <label className="text-sm mt-2" style={{ display: "flex", gap: "0.4rem" }}>
           <input type="checkbox" checked={reissue} onChange={(e) => setReissue(e.target.checked)} />
-          Send an updated quote. The previous acceptance link will stop working.
+          Send an updated quote. The previous quote link will stop working.
         </label>
       ) : null}
       {error ? <p role="alert" className="text-sm mt-2" style={{ color: "#b91c1c" }}>{error}</p> : null}
