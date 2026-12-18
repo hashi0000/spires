@@ -691,7 +691,9 @@
       "</ol></section>" +
       '<section class="detail-block"><h3>Driver and vehicle</h3><p>Driver: ' + escapeHtml(viewModel.driverName) + "</p><p>Actual vehicle: " +
       escapeHtml(viewModel.registration) + "</p><p>Requested category: " + escapeHtml(viewModel.category) + "</p><p>" +
-      escapeHtml(viewModel.passengers) + " · " + escapeHtml(viewModel.luggage) + "</p></section>" +
+      escapeHtml(viewModel.passengers) + " · " + escapeHtml(viewModel.luggage) + "</p>" +
+      assignmentMarkup(booking, job) +
+      "</section>" +
       '<section class="detail-block"><h3>Customer</h3><p>' + escapeHtml(viewModel.customer) + "</p>" +
       (viewModel.billingAccount ? "<p>Bill to: " + escapeHtml(viewModel.billingAccount) + "</p>" : "") +
       (viewModel.meetingInstructions ? "<p>Meeting: " + escapeHtml(viewModel.meetingInstructions) + "</p>" : "") +
@@ -723,6 +725,101 @@
     });
     const undo = document.getElementById("undo-complete");
     if (undo) undo.onclick = () => confirmUndo(booking, job);
+    const assignDriver = document.getElementById("assign-driver");
+    const assignSave = document.getElementById("assign-save");
+    if (assignDriver) {
+      assignDriver.onchange = function () {
+        const chosen = drivers.find(function (driver) { return driver.id === assignDriver.value; });
+        const vehicleSelect = document.getElementById("assign-vehicle");
+        if (chosen && chosen.defaultVehicleId && vehicleSelect && vehicleSelect.querySelector('option[value="' + chosen.defaultVehicleId + '"]')) {
+          vehicleSelect.value = chosen.defaultVehicleId;
+        }
+      };
+    }
+    if (assignSave) assignSave.onclick = () => saveAssignment(booking, job);
+  }
+
+  function assignmentMarkup(booking, job) {
+    const leg = job && job.leg === "return" ? "return" : "outbound";
+    const currentDriver = leg === "return" ? String(booking.returnDriverId || "") : String(booking.driverId || "");
+    const currentVehicle = leg === "return" ? String(booking.returnVehicleId || "") : String(booking.vehicleId || "");
+    const status = String(leg === "return" ? (booking.returnStatus || booking.status) : (booking.outboundStatus || booking.status) || "");
+    if (booking.status === "cancelled" || booking.status === "completed" || status === "completed" || status === "cancelled") return "";
+    const driverOptions = drivers
+      .filter(function (driver) { return driver && driver.id && (driver.active !== false || driver.id === currentDriver); })
+      .slice()
+      .sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
+    const vehicleOptions = vehicles
+      .filter(function (vehicle) { return vehicle && vehicle.id; })
+      .slice()
+      .sort(function (a, b) { return String(a.registration || a.registrationNumber || "").localeCompare(String(b.registration || b.registrationNumber || "")); });
+    return '<form id="assign-form" class="assign-form">' +
+      "<label>Assign driver<select id=\"assign-driver\">" +
+      '<option value="">Unassigned</option>' +
+      driverOptions.map(function (driver) {
+        return '<option value="' + escapeHtml(driver.id) + '"' + (driver.id === currentDriver ? " selected" : "") + ">" + escapeHtml(driver.name || "Unnamed driver") + "</option>";
+      }).join("") +
+      "</select></label>" +
+      "<label>Vehicle<select id=\"assign-vehicle\">" +
+      '<option value="">No vehicle selected</option>' +
+      vehicleOptions.map(function (vehicle) {
+        const label = vehicle.registration || vehicle.registrationNumber || vehicle.id;
+        return '<option value="' + escapeHtml(vehicle.id) + '"' + (vehicle.id === currentVehicle ? " selected" : "") + ">" + escapeHtml(label) + "</option>";
+      }).join("") +
+      "</select></label>" +
+      '<button type="button" class="btn btn-primary" id="assign-save">Save assignment</button>' +
+      '<p id="assign-error" class="error" hidden></p>' +
+      "</form>";
+  }
+
+  async function saveAssignment(booking, job) {
+    if (saving) return;
+    const err = document.getElementById("assign-error");
+    const driverSelect = document.getElementById("assign-driver");
+    const vehicleSelect = document.getElementById("assign-vehicle");
+    const button = document.getElementById("assign-save");
+    if (!driverSelect || !vehicleSelect) return;
+    const leg = job && job.leg === "return" ? "return" : "outbound";
+    const decision = Hub().allocationPatch(booking, leg, driverSelect.value, vehicleSelect.value);
+    if (!decision.ok) {
+      setError(err, decision.error);
+      return;
+    }
+    const overlap = Hub().assignmentOverlap(booking, leg, driverSelect.value, vehicleSelect.value, bookings);
+    if (overlap && !window.confirm(overlap + " Save this assignment anyway?")) {
+      setError(err, "Not saved. " + overlap);
+      return;
+    }
+    saving = true;
+    const previous = button ? button.textContent : "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Saving…";
+    }
+    try {
+      const revision = Number(booking.revision || 0) + 1;
+      if (!preview && db) {
+        await db.collection("bookings").doc(booking.id).update(Object.assign({}, decision.update, {
+          revision: revision,
+          updatedByUid: auth.currentUser ? auth.currentUser.uid : "",
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        }));
+      }
+      const next = Object.assign({}, booking, decision.update, { revision: revision });
+      replaceBooking(next);
+      statusEl.textContent = driverSelect.value ? "Driver assigned to this journey." : "Driver removed from this journey.";
+      statusEl.className = "ok";
+      show(statusEl, true);
+      openDetail(Object.assign({}, job, { booking: next }));
+    } catch (error) {
+      setError(err, "Could not save this assignment. The journey is unchanged.");
+      if (button) {
+        button.disabled = false;
+        button.textContent = previous;
+      }
+    } finally {
+      saving = false;
+    }
   }
 
   function isOfficeUser() {

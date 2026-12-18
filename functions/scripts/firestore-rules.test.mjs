@@ -76,6 +76,20 @@ await testEnv.withSecurityRulesDisabled(async (context) => {
     driverId: "driver-1",
     revision: 1,
   });
+  await setDoc(doc(db, "bookings/assign-open"), {
+    ...familyJob,
+    bookingNumber: "SP900012",
+    status: "confirmed",
+    revision: 1,
+  });
+  await setDoc(doc(db, "bookings/assign-done"), {
+    ...familyJob,
+    bookingNumber: "SP900013",
+    status: "completed",
+    outboundStatus: "completed",
+    driverId: "driver-1",
+    revision: 2,
+  });
   await setDoc(doc(db, "drivers/driver-1"), { name: "Driver" });
   await setDoc(doc(db, "vehicles/vehicle-1"), { registration: "AB12 CDE" });
   await setDoc(doc(db, "stripePaymentClaims/pi_test"), { bookingId: "customer-job" });
@@ -109,6 +123,27 @@ await assertSucceeds(updateDoc(doc(staff, "bookings/staff-job"), { status: "conf
 await assertSucceeds(getDoc(doc(staff, "drivers/driver-1")));
 await assertSucceeds(getDoc(doc(staff, "vehicles/vehicle-1")));
 await assertFails(getDoc(doc(staff, "stripePaymentClaims/pi_test")));
+await assertSucceeds(updateDoc(doc(family, "bookings/assign-open"), {
+  driverId: "driver-1",
+  vehicleId: "vehicle-1",
+  status: "allocated",
+  adminStatus: "allocated",
+  outboundStatus: "allocated",
+  revision: 2,
+}));
+await assertFails(updateDoc(doc(family, "bookings/cancelled-job"), {
+  driverId: "driver-1",
+  status: "allocated",
+  adminStatus: "allocated",
+  outboundStatus: "allocated",
+  revision: 2,
+}));
+await assertFails(updateDoc(doc(family, "bookings/assign-done"), {
+  status: "allocated",
+  adminStatus: "allocated",
+  outboundStatus: "allocated",
+  revision: 3,
+}));
 await assertFails(getDoc(doc(staff, "bookings/customer-job/audit/event-1")));
 
 await assertFails(getDoc(doc(claimOnly, "drivers/driver-1")));

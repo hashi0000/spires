@@ -84,7 +84,7 @@ service cloud.firestore {
         && resource.data.get(field, '').size() > 0;
     }
 
-    function familyLegWrite(field, atField, byField, driverOk, otherCompleted) {
+    function familyLegWrite(field, atField, byField, driverOk, otherCompleted, driverField) {
       return !familyChanged().hasAny([field])
         || (
           resource.data.get(field, '') != 'completed'
@@ -102,6 +102,15 @@ service cloud.firestore {
               request.resource.data[field] in ['confirmed', 'allocated']
               && otherCompleted
             )
+            || (
+              request.resource.data[field] == 'allocated'
+              && request.resource.data.get(driverField, '') is string
+              && request.resource.data.get(driverField, '').size() > 0
+            )
+            || (
+              request.resource.data[field] == 'confirmed'
+              && request.resource.data.get(driverField, '') == ''
+            )
           )
         );
     }
@@ -110,12 +119,14 @@ service cloud.firestore {
       return familyLegWrite(
           'outboundStatus', 'outboundCompletedAt', 'outboundCompletedByUid',
           assignedDriver('driverId'),
-          request.resource.data.returnStatus == 'completed' && request.resource.data.returnCompletedAt == request.time
+          request.resource.data.returnStatus == 'completed' && request.resource.data.returnCompletedAt == request.time,
+          'driverId'
         )
         && familyLegWrite(
           'returnStatus', 'returnCompletedAt', 'returnCompletedByUid',
           assignedDriver('returnDriverId'),
-          request.resource.data.outboundStatus == 'completed' && request.resource.data.outboundCompletedAt == request.time
+          request.resource.data.outboundStatus == 'completed' && request.resource.data.outboundCompletedAt == request.time,
+          'returnDriverId'
         )
         && (
           !familyChanged().hasAny(['status'])

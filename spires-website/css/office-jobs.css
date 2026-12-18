@@ -107,10 +107,10 @@ button, a, input, select, textarea { font: inherit; }
 .time-note { margin: 0.15rem 0 0; font-weight: 700; }
 .place { margin: 0.85rem 0 0; }
 .place + .place { margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
-.place span { display: block; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.place span { display: block; font-size: 0.92rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
 .place-pickup > span:first-child { color: #9f1239; }
 .place-dropoff > span:first-child { color: #166534; }
-.place > .place-address { color: var(--text); font-size: 1.05rem; font-weight: 650; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.place > .place-address { color: var(--text); font-size: 1.22rem; font-weight: 650; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; line-height: 1.35; }
 .job-time strong, .next-time strong, .sheet-card h2 { font-weight: 800; }
 .badge-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
 .vehicle-badge, .status-badge {
@@ -143,6 +143,8 @@ button, a, input, select, textarea { font: inherit; }
 .pay-line span { font-weight: 700; }
 .pay-prominent { font-size: 1.28rem; font-weight: 800; color: var(--navy); }
 .action-done { flex: 1 1 100%; margin: 0; color: var(--ok); font-weight: 800; }
+.assign-form { margin-top: 0.8rem; }
+.assign-form .btn { width: 100%; }
 .job-main { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .who { margin: 0.8rem 0 0; font-size: 1.05rem; }
 .who strong { color: var(--navy); }
@@ -215,7 +217,8 @@ button, a, input, select, textarea { font: inherit; }
 .sheet-card fieldset label { flex-direction: row; align-items: center; gap: 0.55rem; min-height: var(--touch); margin: 0.2rem 0; font-weight: 650; }
 .sheet-card fieldset input[type="radio"] { width: auto; min-height: 1.25rem; }
 .stops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
-.stops li strong { color: var(--navy); }
+.stops li { font-size: 1.22rem; line-height: 1.35; }
+.stops li strong { color: var(--navy); font-size: 0.92rem; letter-spacing: 0.04em; text-transform: uppercase; }
 .more-actions { margin-top: 1rem; }
 .more-actions summary { min-height: var(--touch); display: flex; align-items: center; font-weight: 800; color: var(--navy); cursor: pointer; }
 label { display: flex; flex-direction: column; gap: 0.35rem; font-weight: 700; color: var(--navy); margin: 0.75rem 0; }

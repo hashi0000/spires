@@ -507,6 +507,94 @@
     return paymentSummary(booking, leg);
   }
 
+  function preservedLegStatus(explicit, hasDriver, overall) {
+    const current = String(explicit || "");
+    if (current === "completed" || current === "cancelled" || current === "needs_review" || current === "in_progress") return current;
+    if (hasDriver) return "allocated";
+    if (current && current !== "allocated") return current;
+    if (overall === "awaiting_customer_confirmation" || overall === "pending") return overall;
+    return "confirmed";
+  }
+
+  /** Driver and vehicle for one leg. Payment fields are not included. */
+  function allocationPatch(booking, leg, driverId, vehicleId) {
+    const target = leg === "return" ? "return" : "outbound";
+    const driver = text(driverId);
+    const vehicle = text(vehicleId);
+    if (!booking || booking.status === "cancelled" || booking.status === "completed") {
+      return { ok: false, error: "This journey is closed." };
+    }
+    if (explicitLegStatus(booking, target) === "completed" || explicitLegStatus(booking, target) === "cancelled") {
+      return { ok: false, error: "This journey is closed." };
+    }
+    const fields = target === "return"
+      ? { returnDriverId: driver, returnVehicleId: vehicle }
+      : { driverId: driver, vehicleId: vehicle };
+    if (!hasReturn(booking)) {
+      const status = driver ? "allocated" : booking.status === "allocated" ? "confirmed" : String(booking.status || "confirmed");
+      return {
+        ok: true,
+        update: Object.assign({}, fields, {
+          status: status,
+          adminStatus: status,
+          outboundStatus: preservedLegStatus(booking.outboundStatus, Boolean(driver), booking.status),
+        }),
+      };
+    }
+    const outboundDriver = target === "outbound" ? driver : text(booking.driverId);
+    const returnDriver = target === "return" ? driver : text(booking.returnDriverId);
+    const status = outboundDriver || returnDriver
+      ? "allocated"
+      : booking.status === "allocated" ? "confirmed" : String(booking.status || "confirmed");
+    return {
+      ok: true,
+      update: Object.assign({}, fields, {
+        status: status,
+        adminStatus: status,
+        outboundStatus: preservedLegStatus(booking.outboundStatus, Boolean(outboundDriver), booking.status),
+        returnStatus: preservedLegStatus(booking.returnStatus, Boolean(returnDriver), booking.status),
+      }),
+    };
+  }
+
+  function assignmentOverlap(booking, leg, driverId, vehicleId, rows) {
+    const driver = text(driverId);
+    const vehicle = text(vehicleId);
+    if (!driver && !vehicle) return "";
+    const when = leg === "return" ? (booking.returnPickupTime || booking.returnDateTime) : (booking.pickupTime || booking.dateTime);
+    const at = toDate(when);
+    if (!at) return "";
+    const windowMs = 90 * 60 * 1000;
+    const others = rows || [];
+    for (let i = 0; i < others.length; i += 1) {
+      const other = others[i];
+      if (!other || other.id === booking.id || other.status === "cancelled") continue;
+      const points = [{
+        at: other.pickupTime || other.dateTime,
+        driver: other.driverId,
+        vehicle: other.vehicleId,
+        status: other.outboundStatus || other.status,
+      }];
+      if (hasReturn(other)) {
+        points.push({
+          at: other.returnPickupTime || other.returnDateTime,
+          driver: other.returnDriverId,
+          vehicle: other.returnVehicleId,
+          status: other.returnStatus || other.status,
+        });
+      }
+      for (let p = 0; p < points.length; p += 1) {
+        const point = points[p];
+        if (point.status === "cancelled" || point.status === "completed") continue;
+        const time = toDate(point.at);
+        if (!time || Math.abs(time.getTime() - at.getTime()) > windowMs) continue;
+        if (driver && text(point.driver) === driver) return "That driver is already allocated to another journey within 90 minutes.";
+        if (vehicle && text(point.vehicle) === vehicle) return "That vehicle is already allocated to another journey within 90 minutes.";
+      }
+    }
+    return "";
+  }
+
   function collecting(booking, leg) {
     return leg === "return" ? booking.returnAirportCollection === true : booking.airportCollection === true;
   }
@@ -800,7 +888,7 @@
       now: now,
       drivers: [
         { id: "sam", name: "Sam Test" },
-        { id: "alex", name: "Alex Test" },
+        { id: "alex", name: "Alex Test", defaultVehicleId: "car-out" },
       ],
       vehicles: [
         { id: "car-out", registration: "TE57 OUT" },
@@ -1034,6 +1122,8 @@
     presentJob: presentJob,
     groupJobs: groupJobs,
     collectInstruction: collectInstruction,
+    allocationPatch: allocationPatch,
+    assignmentOverlap: assignmentOverlap,
     paymentSummary: paymentSummary,
     flightForLeg: flightForLeg,
     previewBundle: previewBundle,
