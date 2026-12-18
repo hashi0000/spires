@@ -103,6 +103,14 @@ const depositJob = {
 };
 assert.equal(hub.collectInstruction(depositJob, "outbound").amountToCollectPence, 20000);
 assert.match(hub.collectInstruction(depositJob, "outbound").title, /£200\.00/);
+assert.equal(hub.collectInstruction(depositJob, "outbound").lines.find((row) => row.label === "Deposit received").value, "£35.00");
+assert.equal(hub.collectInstruction(depositJob, "outbound").lines.find((row) => row.label === "Balance to collect").value, "£200.00");
+assert.equal(hub.vehicleBadge({ vehicleType: "standard" }).code, "standard");
+assert.equal(hub.vehicleBadge({ vehicleType: "standard", rav4UpgradeStatus: "confirmed" }).code, "rav4");
+assert.equal(hub.vehicleBadge({ vehicleType: "8_seater", rav4UpgradeStatus: "confirmed" }).code, "eight");
+assert.match(shown("standard").date, /Sunday, 15 November 2026/);
+assert.equal(shown("stops").vehicle.code, "eight");
+assert.equal(shown("standard").vehicle.code, "standard");
 
 const accountJob = { ...depositJob, id: "account", paymentMethod: "account", depositRequired: false, depositStatus: "", amountReceivedPence: 0, paymentEntries: [] };
 assert.equal(hub.collectInstruction(accountJob, "outbound").kind, "account");

@@ -377,23 +377,51 @@
     }).join("") + "</div>";
   }
 
+  function vehicleIcon(code) {
+    const common = '<svg class="badge-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">';
+    if (code === "eight") return common + '<path fill="currentColor" d="M3 15h1.1a2.5 2.5 0 014.8 0h6.2a2.5 2.5 0 014.8 0H21v-2l-2-5H5L3 13v2zm3.5 2a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm11 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3zM6 8h12l1 2H5l1-2z"/></svg>';
+    if (code === "rav4") return common + '<path fill="currentColor" d="M4 15h1.2a2.2 2.2 0 014.2 0h5.2a2.2 2.2 0 014.2 0H20v-1.5l-1.6-4.2A2 2 0 0016.5 8H7.2a2 2 0 00-1.9 1.3L4 13.5V15zm3.3 1.6a1.3 1.3 0 110-2.6 1.3 1.3 0 010 2.6zm9.4 0a1.3 1.3 0 110-2.6 1.3 1.3 0 010 2.6z"/></svg>';
+    return common + '<path fill="currentColor" d="M5 15h1.1a2.2 2.2 0 014.2 0h3.4a2.2 2.2 0 014.2 0H19v-2l-1.5-4.2A2 2 0 0015.6 7.5H8.2a2 2 0 00-1.9 1.3L5 13v2zm2.2 1.5a1.2 1.2 0 110-2.4 1.2 1.2 0 010 2.4zm8.6 0a1.2 1.2 0 110-2.4 1.2 1.2 0 010 2.4z"/></svg>';
+  }
+
+  function paymentMarkup(collect) {
+    const lines = collect && collect.lines;
+    if (!lines || !lines.length) {
+      return '<p class="pay-line">' + escapeHtml((collect && (collect.title || collect.text)) || "") + "</p>";
+    }
+    return '<div class="pay-block">' + lines.map(function (line) {
+      return '<p class="pay-line' + (line.prominent ? " pay-prominent" : "") + '"><span>' + escapeHtml(line.label) + "</span> " + escapeHtml(line.value) + "</p>";
+    }).join("") + "</div>";
+  }
+
+  function identityMarkup(viewModel) {
+    const vehicle = viewModel.vehicle || { code: "unknown", label: viewModel.category || "Vehicle" };
+    const status = String(viewModel.statusCode || "confirmed").replace(/[^a-z_]/g, "") || "confirmed";
+    return '<div class="badge-row">' +
+      '<span class="vehicle-badge vehicle-' + vehicle.code + '">' + vehicleIcon(vehicle.code) + escapeHtml(vehicle.label) + "</span>" +
+      '<span class="status-badge status-' + status + '">' + escapeHtml(viewModel.statusLabel || "Confirmed") + "</span>" +
+      "</div>";
+  }
+
   function cardBody(viewModel, prominent) {
     return (
       (prominent ? '<p class="next-kicker">' + escapeHtml(Hub().nextTitle(driverFilter)) + "</p>" : "") +
-      (viewModel.legLabel ? '<p class="meta">' + escapeHtml(viewModel.legLabel) + "</p>" : "") +
+      '<p class="job-date">' + escapeHtml(viewModel.date) + "</p>" +
+      (viewModel.legLabel ? '<p class="leg-label">' + escapeHtml(viewModel.legLabel) + "</p>" : "") +
       '<p class="' + (prominent ? "next-time" : "job-time") + '"><strong>' + escapeHtml(viewModel.time) + "</strong></p>" +
-      (prominent ? '<p class="next-date">' + escapeHtml(viewModel.date) + "</p>" : "") +
+      (viewModel.timeNote ? '<p class="time-note">' + escapeHtml(viewModel.timeNote) + "</p>" : "") +
       '<p class="next-remain' + (viewModel.overdue ? " is-overdue" : "") + '">' + escapeHtml(viewModel.remaining) + "</p>" +
-      '<p class="place"><span>' + escapeHtml(viewModel.pickupLabel || "Pickup") + '</span><strong>' + escapeHtml(viewModel.pickup) + "</strong></p>" +
-      '<p class="place"><span>' + escapeHtml(viewModel.dropOffLabel || "Drop off") + '</span><strong>' + escapeHtml(viewModel.destination) + "</strong></p>" +
+      '<p class="place place-pickup"><span>Pickup</span><span class="place-address">' + escapeHtml(viewModel.pickup) + "</span></p>" +
+      '<p class="place place-dropoff"><span>Drop-off</span><span class="place-address">' + escapeHtml(viewModel.destination) + "</span></p>" +
       (viewModel.meetingInstructions ? '<p class="meta">Meeting: ' + escapeHtml(viewModel.meetingInstructions) + "</p>" : "") +
       '<p class="who"><strong>' + escapeHtml(viewModel.customer) + "</strong>" +
       (viewModel.billingAccount ? '<br><span class="meta">Bill to: ' + escapeHtml(viewModel.billingAccount) + "</span>" : "") +
       "</p>" +
       '<p class="who"><strong>' + escapeHtml(viewModel.driverName) + "</strong> · " + escapeHtml(viewModel.registration) + "</p>" +
-      '<p class="meta">' + escapeHtml(viewModel.category) + " · " + escapeHtml(viewModel.passengers) + " · " + escapeHtml(viewModel.luggage) +
+      '<p class="meta">' + escapeHtml(viewModel.passengers) + " · " + escapeHtml(viewModel.luggage) +
       (viewModel.extraStops ? " · " + escapeHtml(viewModel.extraStops) : "") + "</p>" +
-      '<p class="state">Status: ' + escapeHtml(viewModel.statusLabel || "") + "</p>" +
+      identityMarkup(viewModel) +
+      paymentMarkup(viewModel.collect) +
       '<p class="meta">' + escapeHtml(viewModel.allocation.label) + "</p>" +
       badgeMarkup(viewModel.badges) +
       (viewModel.warning ? '<p class="warning">' + escapeHtml(viewModel.warning) + "</p>" : "") +
@@ -420,9 +448,10 @@
     } else if (!upcoming) {
       nextJobEl.innerHTML = '<div class="empty"><strong>' + escapeHtml(Hub().nextTitle(driverFilter)) + '</strong><p>No unfinished journey matches this driver.</p></div>';
     } else {
+      const heroModel = Hub().presentJob(upcoming, lists(), now);
       const hero = document.createElement("article");
-      hero.className = "next-card";
-      hero.innerHTML = cardBody(Hub().presentJob(upcoming, lists(), now), true);
+      hero.className = "next-card vehicle-edge-" + ((heroModel.vehicle && heroModel.vehicle.code) || "unknown");
+      hero.innerHTML = cardBody(heroModel, true);
       const open = document.createElement("button");
       open.type = "button";
       open.className = "btn btn-primary";
@@ -440,10 +469,11 @@
       heading.textContent = group.label;
       section.appendChild(heading);
       group.jobs.forEach(function (job) {
+        const model = Hub().presentJob(job, lists(), now);
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "job-card";
-        button.innerHTML = cardBody(Hub().presentJob(job, lists(), now), false);
+        button.className = "job-card vehicle-edge-" + ((model.vehicle && model.vehicle.code) || "unknown");
+        button.innerHTML = cardBody(model, false);
         button.addEventListener("click", function () { openDetail(job); });
         section.appendChild(button);
       });
@@ -560,16 +590,33 @@
       "<p>" + escapeHtml(proposal.preview) + "</p>" +
       (hire ? "<p" + (hire.warning ? ' class="warning"' : "") + ">" + escapeHtml(hire.preview) + "</p>" : "") +
       '<div class="actions">' + marks.map(function (row) {
+        if (booking[row[0]]) {
+          return '<p class="action-done">' + escapeHtml(row[1]) + " recorded</p>";
+        }
         return '<button type="button" class="btn" data-waiting="' + row[0] + '">' + row[1] + "</button>";
       }).join("") + "</div>";
   }
 
-  async function saveWaitingMark(booking, job, field) {
+  function waitingLabel(field) {
+    if (/DriverReadyAt$/.test(field)) return "Driver ready";
+    if (/PassengerReadyAt$/.test(field)) return "Passenger ready";
+    if (/PassengerOnboardAt$/.test(field)) return "Passenger onboard";
+    if (/DepartedAt$/.test(field)) return "Waiting ended";
+    return "Update";
+  }
+
+  async function saveWaitingMark(booking, job, field, button) {
     if (saving || !field) return;
+    const err = document.getElementById("detail-error");
+    if (booking[field]) {
+      setError(err, waitingLabel(field) + " is already recorded. Ask the office to correct the time.");
+      return;
+    }
     saving = true;
     const buttons = sheetCard.querySelectorAll("[data-waiting]");
-    buttons.forEach(function (button) { button.disabled = true; });
-    const err = document.getElementById("detail-error");
+    const previous = button ? button.textContent : "";
+    buttons.forEach(function (row) { row.disabled = true; });
+    if (button) button.textContent = "Saving…";
     try {
       const revision = Number(booking.revision || 0) + 1;
       const when = new Date().toISOString();
@@ -583,10 +630,14 @@
       const next = Object.assign({}, booking, { revision: revision });
       next[field] = when;
       replaceBooking(next);
+      statusEl.textContent = waitingLabel(field) + " recorded. No customer message is sent from this action.";
+      statusEl.className = "ok";
+      show(statusEl, true);
       openDetail(Object.assign({}, job, { booking: next }));
     } catch (error) {
       setError(err, "Could not save this time. The trip is unchanged. Try again.");
-      buttons.forEach(function (button) { button.disabled = false; });
+      buttons.forEach(function (row) { row.disabled = false; });
+      if (button) button.textContent = previous;
     } finally {
       saving = false;
     }
@@ -611,11 +662,12 @@
       }).join("")
       : "<p>No driver notes recorded.</p>";
     sheetCard.innerHTML =
-      (viewModel.legLabel ? '<p class="meta">' + escapeHtml(viewModel.legLabel) + "</p>" : "") +
+      '<p class="job-date">' + escapeHtml(viewModel.date) + "</p>" +
+      (viewModel.legLabel ? '<p class="leg-label">' + escapeHtml(viewModel.legLabel) + "</p>" : "") +
       "<h2>" + escapeHtml(viewModel.time) + "</h2>" +
-      "<p>" + escapeHtml(viewModel.date) + "</p>" +
+      (viewModel.timeNote ? '<p class="time-note">' + escapeHtml(viewModel.timeNote) + "</p>" : "") +
       '<p class="next-remain' + (viewModel.overdue ? " is-overdue" : "") + '">' + escapeHtml(viewModel.remaining) + "</p>" +
-      '<p class="state">Status: ' + escapeHtml(viewModel.statusLabel || "") + "</p>" +
+      identityMarkup(viewModel) +
       '<p class="meta">' + escapeHtml(viewModel.allocation.label) + "</p>" +
       (viewModel.warning ? '<p class="warning">' + escapeHtml(viewModel.warning) + "</p>" : "") +
       (viewModel.canComplete
@@ -645,7 +697,7 @@
       (viewModel.meetingInstructions ? "<p>Meeting: " + escapeHtml(viewModel.meetingInstructions) + "</p>" : "") +
       (phone ? "<p>" + escapeHtml(phone) + "</p>" : "<p>No phone number recorded.</p>") + "</section>" +
       '<section class="detail-block"><h3>Collection and payment</h3>' + flight +
-      "<p><strong>" + escapeHtml(viewModel.collect.title || viewModel.collect.text) + "</strong></p>" +
+      paymentMarkup(viewModel.collect) +
       (viewModel.collect.detail ? "<p>" + escapeHtml(viewModel.collect.detail) + "</p>" : "") +
       (booking[(job.leg === "return" ? "return" : "outbound") + "PaymentOutcome"]
         ? "<p>Payment outcome recorded: <strong>" + escapeHtml(String(booking[(job.leg === "return" ? "return" : "outbound") + "PaymentOutcome"]).replace(/_/g, " ")) + "</strong></p>"
@@ -667,7 +719,7 @@
     const mark = document.getElementById("mark-complete");
     if (mark) mark.onclick = () => confirmComplete(booking, job);
     sheetCard.querySelectorAll("[data-waiting]").forEach(function (button) {
-      button.onclick = () => saveWaitingMark(booking, job, button.getAttribute("data-waiting"));
+      button.onclick = () => saveWaitingMark(booking, job, button.getAttribute("data-waiting"), button);
     });
     const undo = document.getElementById("undo-complete");
     if (undo) undo.onclick = () => confirmUndo(booking, job);

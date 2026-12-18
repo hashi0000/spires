@@ -1,4 +1,4 @@
-import { agreedFarePence, effectiveReceivedPence } from "./paymentAmount";
+import { agreedFarePence, depositAmountPence, effectiveReceivedPence } from "./paymentAmount";
 import { proposeTimedHireCharge } from "./timedHire";
 import { proposeWaitingCharge } from "./airportWaitingPolicy";
 import { jobPosition, type StaffEarningInput } from "./staffEarnings";
@@ -26,6 +26,8 @@ export function hasReturnLeg(booking: Record<string, any>): boolean {
   return Boolean(booking.returnPickupTime || booking.returnDateTime);
 }
 
+export type DriverPaymentLine = { label: string; value: string; prominent?: boolean };
+
 export type DriverPaymentSummary = {
   kind: "collect" | "paid" | "account" | "office";
   amountToCollectPence: number | null;
@@ -34,6 +36,7 @@ export type DriverPaymentSummary = {
   title: string;
   detail: string;
   scheduleKnown: boolean;
+  lines: DriverPaymentLine[];
 };
 
 function schedulePounds(booking: Record<string, any>, leg: string): number | null {
@@ -48,6 +51,49 @@ function moneyLabel(pence: number): string {
   return "£" + (pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function depositReceivedPence(booking: Record<string, any>): number {
+  const required = depositAmountPence(booking);
+  if (!(required > 0)) return 0;
+  const entries = Array.isArray(booking.paymentEntries) ? booking.paymentEntries : [];
+  const tagged = entries.reduce((sum: number, entry: any) => {
+    if (!entry || entry.mode === "remove") return sum;
+    const taggedDeposit = entry.kind === "deposit" || String(entry.clientRequestId || "").startsWith("deposit-");
+    return taggedDeposit ? sum + Math.max(0, Math.round(Number(entry.amountPence) || 0)) : sum;
+  }, 0);
+  if (tagged > 0) return Math.min(required, tagged);
+  if (String(booking.depositStatus || "") === "paid") return required;
+  return Math.min(required, Math.max(0, Math.round(Number(booking.amountReceivedPence) || 0)));
+}
+
+function paymentLines(booking: Record<string, any>, summary: Omit<DriverPaymentSummary, "lines">): DriverPaymentLine[] {
+  const lines: DriverPaymentLine[] = [];
+  const fare = agreedFarePence(booking);
+  if (fare > 0) lines.push({ label: "Total customer fare", value: moneyLabel(fare) });
+  if (summary.kind === "account") {
+    lines.push({ label: "Account booking", value: "No payment to collect", prominent: true });
+    return lines;
+  }
+  if (summary.kind === "paid") {
+    lines.push(summary.outstandingPence > 0
+      ? { label: "Balance to collect", value: "No payment to collect on this leg", prominent: true }
+      : { label: "Fully paid", value: "No payment to collect", prominent: true });
+    return lines;
+  }
+  const required = depositAmountPence(booking);
+  const received = depositReceivedPence(booking);
+  if (required <= 0) lines.push({ label: "Deposit", value: "No deposit required" });
+  else {
+    if (received > 0) lines.push({ label: "Deposit received", value: moneyLabel(received) });
+    if (required - received > 0) lines.push({ label: "Deposit outstanding", value: moneyLabel(required - received) });
+  }
+  if (summary.kind === "office" || summary.amountToCollectPence == null) {
+    lines.push({ label: "Balance to collect", value: "Check with the office" });
+    return lines;
+  }
+  lines.push({ label: "Balance to collect", value: moneyLabel(summary.amountToCollectPence), prominent: true });
+  return lines;
+}
+
 /** Leg payment summary shared by Driver Hub and Family Jobs. */
 export function driverPaymentSummary(booking: Record<string, any>, leg: "outbound" | "return"): DriverPaymentSummary {
   booking = { ...booking, ...(booking.acceptedServiceTerms || {}) };
@@ -56,8 +102,10 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
   const outstandingPence = Math.max(0, agreedFarePence(booking) - effectiveReceivedPence(booking));
   const paid = outstandingPence <= 0 || String(booking.paymentStatus || "").toLowerCase() === "paid";
 
+  const finish = (summary: Omit<DriverPaymentSummary, "lines">): DriverPaymentSummary => ({ ...summary, lines: paymentLines(booking, summary) });
+
   if (methodKey === "account" || methodKey === "on account" || methodKey === "invoice") {
-    return {
+    return finish({
       kind: "account",
       amountToCollectPence: 0,
       outstandingPence,
@@ -65,11 +113,11 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
       title: "On account — no payment to collect",
       detail: "This is an invoiced job. Complete the journey without collecting payment.",
       scheduleKnown: true,
-    };
+    });
   }
 
   if (paid) {
-    return {
+    return finish({
       kind: "paid",
       amountToCollectPence: 0,
       outstandingPence: 0,
@@ -77,7 +125,7 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
       title: "Already paid",
       detail: "Nothing remains due on this booking.",
       scheduleKnown: true,
-    };
+    });
   }
 
   const schedule = schedulePounds(booking, leg);
@@ -90,7 +138,7 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
 
   if (schedule != null) {
     const amount = Math.min(outstandingPence, Math.max(0, Math.round(schedule * 100) + legExtras - legReceived));
-    return {
+    return finish({
       kind: amount > 0 ? "collect" : "paid",
       amountToCollectPence: amount,
       outstandingPence,
@@ -101,12 +149,12 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
         outstandingPence > amount ? ("Booking balance due overall: " + moneyLabel(outstandingPence) + ".") : "",
       ].filter(Boolean).join(" "),
       scheduleKnown: true,
-    };
+    });
   }
 
   // One-way with no schedule: the full outstanding is the collect amount.
   if (!hasReturnLeg(booking)) {
-    return {
+    return finish({
       kind: "collect",
       amountToCollectPence: outstandingPence,
       outstandingPence,
@@ -114,11 +162,11 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
       title: "Amount to collect on this leg: " + moneyLabel(outstandingPence),
       detail: method ? ("Agreed payment method: " + method) : "Payment method not recorded.",
       scheduleKnown: true,
-    };
+    });
   }
 
   // Return booking without an explicit leg schedule — do not invent a split.
-  return {
+  return finish({
     kind: "office",
     amountToCollectPence: null,
     outstandingPence,
@@ -127,7 +175,7 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
     detail: "This return booking has no agreed amount for this leg. Booking balance due overall: " +
       moneyLabel(outstandingPence) + ". You can still complete the journey.",
     scheduleKnown: false,
-  };
+  });
 }
 
 /** An explicit allowlist: never send quote tokens, audit, ledger or other customer records. */
@@ -138,14 +186,15 @@ export function driverBooking(booking: Record<string, any>, driverId: string, bo
   const output: Record<string, any> = { id: bookingId, assignedLegs: legs };
   const common = [
     "bookingNumber", "bookingType", "returnTrip", "openReturn", "status", "adminStatus", "revision",
-    "hirerName", "hirerPhone", "vehicleType", "passengers", "luggage", "luggagePieces",
+    "hirerName", "hirerPhone", "vehicleType", "rav4UpgradeStatus", "passengers", "luggage", "luggagePieces",
     "executiveAvailability", "waitingPolicyVersion", "paymentStatus", "paymentMethod",
     "amountReceivedPence", "outstandingPence", "actualFare", "additionalCharges", "timedHire",
     "dueOnOutbound", "dueOnReturn",
   ];
   const outbound = [
     "dateTime", "pickupTime", "pickupLocation", "pickup", "destination", "stops", "driverId", "vehicleId",
-    "flightNumber", "terminal", "airportCollection", "collectionArrangement", "collectionLocationKind",
+    "flightNumber", "terminal", "airportCollection", "flightDetailsToFollow", "pickupTimeToBeConfirmed",
+    "collectionArrangement", "collectionLocationKind",
     "collectionLocation", "assistanceNote", "landingStatus", "verifiedLandingAt", "verifiedLandingSource",
     "outboundStatus", "outboundCompletedAt", "outboundDriverReadyAt", "outboundPassengerReadyAt",
     "outboundPassengerOnboardAt", "outboundDepartedAt", "outboundJobStartedAt", "outboundPaymentOutcome",
@@ -153,6 +202,7 @@ export function driverBooking(booking: Record<string, any>, driverId: string, bo
   const returning = [
     "returnDateTime", "returnPickupTime", "returnPickupLocation", "returnDestination", "returnStops",
     "returnDriverId", "returnVehicleId", "returnFlightNumber", "returnTerminal", "returnAirportCollection",
+    "returnFlightDetailsToFollow", "returnTimeToBeConfirmed",
     "returnCollectionArrangement", "returnCollectionLocationKind", "returnCollectionLocation",
     "returnAssistanceNote", "returnLandingStatus", "returnVerifiedLandingAt", "returnVerifiedLandingSource",
     "returnStatus", "returnCompletedAt", "returnDriverReadyAt", "returnPassengerReadyAt",
@@ -160,6 +210,9 @@ export function driverBooking(booking: Record<string, any>, driverId: string, bo
   ];
   for (const key of common.concat(legs.includes("outbound") ? outbound : [], legs.includes("return") ? returning : [])) {
     if (booking[key] !== undefined) output[key] = booking[key];
+  }
+  if (!output.rav4UpgradeStatus && booking.rav4Upgrade && booking.rav4Upgrade.status) {
+    output.rav4UpgradeStatus = booking.rav4Upgrade.status;
   }
   if (legs.includes("return") && !output.returnAssistanceNote && booking.assistanceNote) {
     output.returnAssistanceNote = booking.assistanceNote;

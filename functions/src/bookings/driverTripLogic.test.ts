@@ -32,6 +32,32 @@ test("£235 fare with £35 deposit shows £200 to collect on a one way", () => {
   assert.match(summary.title, /£200\.00/);
 });
 
+test("driver payment lines follow deposits already received", () => {
+  const line = (booking: Record<string, unknown>, label: string) => driverPaymentSummary(booking, "outbound").lines.find(row => row.label === label)?.value;
+  const received = {
+    actualFare: 92,
+    depositRequired: true,
+    depositAmount: 20,
+    depositStatus: "paid",
+    amountReceivedPence: 2000,
+    paymentEntries: [{ kind: "deposit", amountPence: 2000, mode: "add" }],
+    paymentStatus: "partial",
+  };
+  assert.equal(line(received, "Deposit received"), "£20.00");
+  assert.equal(line(received, "Balance to collect"), "£72.00");
+  const outstanding = { ...received, depositStatus: "pending", amountReceivedPence: 0, paymentEntries: [], paymentLinkUrl: "https://pay.example/link" };
+  assert.equal(line(outstanding, "Deposit outstanding"), "£20.00");
+  assert.equal(line(outstanding, "Balance to collect"), "£92.00");
+  assert.equal(line(outstanding, "Deposit received"), undefined);
+  const plain = { actualFare: 92, paymentStatus: "pending", amountReceivedPence: 0 };
+  assert.equal(line(plain, "Deposit"), "No deposit required");
+  assert.equal(line(plain, "Balance to collect"), "£92.00");
+  assert.equal(line({ actualFare: 92, paymentStatus: "paid", amountReceivedPence: 9200 }, "Fully paid"), "No payment to collect");
+  assert.equal(line({ actualFare: 92, paymentMethod: "account", paymentStatus: "pending" }, "Account booking"), "No payment to collect");
+  const partial = { actualFare: 92, paymentStatus: "partial", amountReceivedPence: 3000 };
+  assert.equal(line(partial, "Balance to collect"), "£62.00");
+});
+
 test("fully prepaid and account jobs need no collection", () => {
   assert.equal(driverPaymentSummary({ actualFare: 90, paymentStatus: "paid", amountReceivedPence: 9000 }, "outbound").kind, "paid");
   assert.equal(driverPaymentSummary({ actualFare: 90, paymentMethod: "account", paymentStatus: "pending" }, "outbound").kind, "account");

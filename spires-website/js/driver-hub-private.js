@@ -61,14 +61,14 @@
       const day = londonDay(at);
       return view === "today" ? day === today : view === "tomorrow" ? day === tomorrow : day >= today;
     }).sort((a, b) => new Date(legTime(a.booking, a.leg) || 0) - new Date(legTime(b.booking, b.leg) || 0));
-    document.getElementById("job-list").innerHTML = filtered.map(({ booking, leg }) => '<article class="job-card"><button type="button" class="job-card" data-driver-booking="' + esc(booking.id) + '" data-driver-leg="' + leg + '"><strong>' + esc(booking.hirerName) + '</strong><p>' + esc(date(legTime(booking, leg))) + ' · ' + leg + '</p><p>' + esc(field(booking, leg, "pickupLocation")) + ' → ' + esc(field(booking, leg, "destination")) + '</p><p>' + esc(status(booking, leg)) + '</p></button>' + timingButtons(booking, leg, true) + '</article>').join("");
+    document.getElementById("job-list").innerHTML = filtered.map(({ booking, leg }) => jobCard(booking, leg)).join("");
     document.querySelectorAll("[data-driver-booking]").forEach(button => button.onclick = () => detail(rows.find(row => row.id === button.dataset.driverBooking), button.dataset.driverLeg));
     document.querySelectorAll("[data-hub-action]").forEach(button => button.onclick = (event) => {
       event.stopPropagation();
       const booking = rows.find(row => row.id === button.dataset.driverBooking);
       if (!booking) return;
       selected = { booking, leg: button.dataset.driverLeg };
-      act(button.dataset.hubAction);
+      act(button.dataset.hubAction, button);
     });
     document.getElementById("app-empty").hidden = filtered.length > 0;
     document.getElementById("app-empty").textContent = "No assigned trips in this view.";
@@ -136,7 +136,7 @@
       '<label>Amount collected (£)<input id="driver-payment" type="number" min="0.01" step="0.01" value="' + esc(suggested) + '"></label>' +
       "<label>Method<select id=\"driver-method\">" + methodOptions + "</select></label>" +
       "</div>" +
-      '<button class="btn btn-primary" data-action="complete_closeout">Mark job completed</button>' +
+      '<button type="button" class="btn btn-primary" data-action="complete_closeout">Journey completed</button>' +
       "<p>Journey completion and payment stay separate. You can complete with a balance still due. Ask the office to correct an accidental save.</p>" +
       "</section>";
   }
@@ -148,17 +148,71 @@
     fields.hidden = !["collected", "partly_collected"].includes(outcome.value);
   }
 
-  function timingButtons(booking, leg, onCard) {
+  function hubApi() { return root.SpiresDriverHub || {}; }
+
+  function vehicleOf(booking) {
+    const badge = hubApi().vehicleBadge;
+    return badge ? badge(booking) : { code: "standard", label: booking.vehicleType || "Vehicle" };
+  }
+
+  function whenOf(booking, leg) {
+    const display = hubApi().collectionDisplay;
+    if (display) return display(booking, leg);
+    return { date: date(legTime(booking, leg)), time: date(legTime(booking, leg)), note: "" };
+  }
+
+  function paymentLinesMarkup(booking, leg) {
+    const summary = paymentSummary(booking, leg);
+    const lines = summary.lines || [];
+    if (!lines.length) return "<p><strong>" + esc(summary.title) + "</strong></p>";
+    return '<div class="pay-block">' + lines.map(line => '<p class="pay-line' + (line.prominent ? " pay-prominent" : "") + '"><span>' + esc(line.label) + "</span> " + esc(line.value) + "</p>").join("") + "</div>";
+  }
+
+  function recordedLine(label, at) {
+    return '<p class="action-done">' + esc(label) + " recorded · " + esc(date(at)) + "</p>";
+  }
+
+  function actionButton(action, label, at, onCard, booking, leg) {
+    if (at) return recordedLine(label, at);
     const id = esc(booking.id);
     const attr = onCard
-      ? function (action) { return ' type="button" class="btn" data-hub-action="' + action + '" data-driver-booking="' + id + '" data-driver-leg="' + leg + '"'; }
-      : function (action) { return ' type="button" class="btn" data-action="' + action + '"'; };
+      ? ' type="button" class="btn" data-hub-action="' + action + '" data-driver-booking="' + id + '" data-driver-leg="' + leg + '"'
+      : ' type="button" class="btn" data-action="' + action + '"';
+    return "<button" + attr + ">" + esc(label) + "</button>";
+  }
+
+  function timingButtons(booking, leg, onCard) {
     return '<div class="actions">' +
-      '<button' + attr("driver_ready") + '>Driver ready</button>' +
-      '<button' + attr("passenger_ready") + '>Passenger ready</button>' +
-      '<button' + attr("onboard") + '>Passenger onboard</button>' +
-      '<button' + attr("departed") + '>Waiting ended</button>' +
-      '</div>';
+      actionButton("driver_ready", "Driver ready", booking[leg + "DriverReadyAt"], onCard, booking, leg) +
+      actionButton("passenger_ready", "Passenger ready", booking[leg + "PassengerReadyAt"], onCard, booking, leg) +
+      actionButton("onboard", "Passenger onboard", booking[leg + "PassengerOnboardAt"], onCard, booking, leg) +
+      actionButton("departed", "Waiting ended", booking[leg + "DepartedAt"], onCard, booking, leg) +
+      "</div>";
+  }
+
+  function jobCard(booking, leg) {
+    const vehicle = vehicleOf(booking);
+    const when = whenOf(booking, leg);
+    const legStatus = status(booking, leg);
+    const readable = hubApi().readableStatus ? hubApi().readableStatus(legStatus) : legStatus;
+    const legName = leg === "return" ? "Return" : "Outbound";
+    const started = booking[leg + "JobStartedAt"] || legStatus === "in_progress";
+    return '<article class="job-card vehicle-edge-' + esc(vehicle.code) + '">' +
+      '<button type="button" class="job-main" data-driver-booking="' + esc(booking.id) + '" data-driver-leg="' + leg + '">' +
+      '<p class="job-date">' + esc(when.date) + "</p>" +
+      '<p class="leg-label">' + legName + "</p>" +
+      '<p class="job-time"><strong>' + esc(when.time) + "</strong></p>" +
+      (when.note ? '<p class="time-note">' + esc(when.note) + "</p>" : "") +
+      '<p class="place place-pickup"><span>Pickup</span><span class="place-address">' + esc(field(booking, leg, "pickupLocation") || "Pickup not recorded") + "</span></p>" +
+      '<p class="place place-dropoff"><span>Drop-off</span><span class="place-address">' + esc(field(booking, leg, "destination") || "Drop-off not recorded") + "</span></p>" +
+      '<div class="badge-row"><span class="vehicle-badge vehicle-' + esc(vehicle.code) + '">' + esc(vehicle.label) + '</span><span class="status-badge status-' + esc(String(legStatus || "confirmed")) + '">' + esc(readable) + "</span></div>" +
+      paymentLinesMarkup(booking, leg) +
+      '<p class="job-open">Open job</p></button>' +
+      timingButtons(booking, leg, true) +
+      (legStatus === "completed" || legStatus === "cancelled" ? "" : '<div class="actions">' +
+        (started ? recordedLine("Journey started", booking[leg + "JobStartedAt"]) : '<button type="button" class="btn btn-primary" data-hub-action="job_started" data-driver-booking="' + esc(booking.id) + '" data-driver-leg="' + leg + '">Journey started</button>') +
+        "</div>") +
+      "</article>";
   }
 
   function timingMarks(booking, leg) {
@@ -190,17 +244,26 @@
     const earningsLine = own.pending
       ? "<p>Your earnings for this job are pending review.</p>"
       : "<p>Agreed earnings <strong>" + money(own.earningsPence) + "</strong>. Collected <strong>" + money(own.collectedPence) + "</strong>. Outstanding <strong>" + money(own.owedToStaffPence) + "</strong>.</p>";
-    pane.innerHTML = "<h2>" + esc(booking.hirerName) + "</h2><p>" + esc(booking.bookingNumber) + " · " + leg + "</p><p>" + esc(field(booking, leg, "pickupLocation")) + " → " + esc(field(booking, leg, "destination")) + "</p><p>" + esc(date(legTime(booking, leg))) + "</p>" +
+    const when = whenOf(booking, leg);
+    const vehicle = vehicleOf(booking);
+    pane.innerHTML = '<p class="job-date">' + esc(when.date) + '</p><p class="leg-label">' + (leg === "return" ? "Return" : "Outbound") + "</p><h2>" + esc(booking.hirerName) + "</h2><p>" + esc(booking.bookingNumber) + "</p>" +
+      '<p class="job-time"><strong>' + esc(when.time) + "</strong></p>" +
+      (when.note ? '<p class="time-note">' + esc(when.note) + "</p>" : "") +
+      '<p class="place place-pickup"><span>Pickup</span><span class="place-address">' + esc(field(booking, leg, "pickupLocation") || "Pickup not recorded") + "</span></p>" +
+      '<p class="place place-dropoff"><span>Drop-off</span><span class="place-address">' + esc(field(booking, leg, "destination") || "Drop-off not recorded") + "</span></p>" +
+      '<div class="badge-row"><span class="vehicle-badge vehicle-' + esc(vehicle.code) + '">' + esc(vehicle.label) + '</span><span class="status-badge status-' + esc(String(legStatus || "confirmed")) + '">' + esc(hubApi().readableStatus ? hubApi().readableStatus(legStatus) : legStatus) + "</span></div>" +
       (legStatus !== "cancelled" ? timingMarks(booking, leg) + timingButtons(booking, leg, false) : "") +
       earningsLine +
-      "<p>" + esc(field(booking, leg, "assistanceNote")) + "</p><p>Final total: <strong>" + money(booking.finalFarePence) + "</strong><br>Booking balance due: <strong>" + money(booking.outstandingPence) + "</strong></p>" +
-      paymentSummaryMarkup(booking, leg) +
+      "<p>" + esc(field(booking, leg, "assistanceNote")) + "</p>" +
+      paymentLinesMarkup(booking, leg) +
       (outcome ? "<p>Payment outcome recorded: <strong>" + esc(String(outcome).replace(/_/g, " ")) + "</strong></p>" : "") +
       (proposed ? '<p id="driver-timing-preview"' + (proposed.warning ? ' class="warning"' : "") + ">" + esc(proposed.preview) + "</p>" : "") +
       (legStatus === "completed" ? "" : eventInput()) +
       (airport && !fixed && legStatus !== "completed" ? '<label>Landing verification source<input id="driver-landing-source" placeholder="For example Flightradar24 actual landing" maxlength="160"></label><button class="btn" data-action="landing">Has the flight landed? Confirm actual time</button>' : "") +
       '<div class="actions">' +
-      (["confirmed", "allocated"].includes(legStatus) || (legStatus !== "completed" && legStatus !== "in_progress" && !booking[leg + "JobStartedAt"]) ? '<button class="btn btn-primary" data-action="job_started">Job Started</button>' : "") +
+      (booking[leg + "JobStartedAt"] || legStatus === "in_progress"
+        ? recordedLine("Journey started", booking[leg + "JobStartedAt"])
+        : (legStatus !== "completed" && legStatus !== "cancelled" ? '<button type="button" class="btn btn-primary" data-action="job_started">Journey started</button>' : "")) +
       "</div>" +
       (timed && legStatus !== "completed" ? '<label>Excluded delay minutes<input id="driver-excluded" type="number" min="0" step="1" value="0"></label><button class="btn" data-action="finalise">Review and save additional time charge</button>' : "") +
       (legStatus !== "completed" ? closeoutForm(booking, leg) : "") +
@@ -210,7 +273,7 @@
       '<p id="driver-error" role="alert"></p><div id="driver-whatsapp"></div><button class="btn" id="driver-close">Close</button>';
     document.getElementById("sheet").hidden = false;
     document.getElementById("driver-close").onclick = () => { document.getElementById("sheet").hidden = true; selected = null; };
-    pane.querySelectorAll("[data-action]").forEach(button => button.onclick = () => act(button.dataset.action));
+    pane.querySelectorAll("[data-action]").forEach(button => button.onclick = () => act(button.dataset.action, button));
     pane.querySelectorAll('input[name="driver-outcome"]').forEach(input => input.onchange = syncCollectFields);
     syncCollectFields();
     const wa = document.getElementById("driver-whatsapp");
@@ -241,19 +304,58 @@
     }
   }
 
-  async function act(action) {
-    if (busy || !selected) return;
+  function reportAction(message, ok) {
+    const status = document.getElementById("app-status");
+    if (status) {
+      status.hidden = !message;
+      status.textContent = message || "";
+      status.className = ok ? "ok" : "error";
+    }
+    const error = document.getElementById("driver-error");
+    if (error && !ok) error.textContent = message || "";
+    if (error && ok) error.textContent = "";
+  }
+
+  function actionSavedText(action) {
+    const labels = {
+      driver_ready: "Driver ready recorded.",
+      passenger_ready: "Passenger ready recorded.",
+      onboard: "Passenger onboard recorded.",
+      departed: "Waiting ended recorded.",
+      job_started: "Journey started recorded. The office record is updated. No customer message has been sent.",
+      complete_closeout: "Journey completed recorded.",
+      landing: "Landing time recorded.",
+      finalise: "Additional time charge saved.",
+      payment: "Payment recorded.",
+    };
+    return labels[action] || "Saved.";
+  }
+
+  async function act(action, sourceButton) {
+    if (busy || !selected) {
+      reportAction("That action could not start. Open the job and try again.", false);
+      return;
+    }
     const { booking, leg } = selected;
     const event = document.getElementById("driver-event-time")?.value;
     const outcomeEl = document.querySelector('input[name="driver-outcome"]:checked');
     const paymentOutcome = outcomeEl ? outcomeEl.value : "";
+    let at = new Date().toISOString();
+    if (event) {
+      const parsed = new Date(event);
+      if (Number.isNaN(parsed.getTime())) {
+        reportAction("Enter a valid time. Nothing was saved.", false);
+        return;
+      }
+      at = parsed.toISOString();
+    }
     const payload = {
       bookingId: booking.id,
       leg,
       expectedRevision: Number(booking.revision || 0),
-      requestId: crypto.randomUUID(),
+      requestId: (root.crypto || crypto).randomUUID(),
       action,
-      at: event ? new Date(event).toISOString() : new Date().toISOString(),
+      at,
       source: document.getElementById("driver-landing-source")?.value,
       reason: document.getElementById("driver-reason")?.value || "",
       excludedMinutes: Number(document.getElementById("driver-excluded")?.value || 0),
@@ -263,30 +365,45 @@
     };
     if (action === "complete_closeout") {
       if (!paymentOutcome) {
-        document.getElementById("driver-error").textContent = "Confirm the payment outcome before completing this job.";
+        reportAction("Confirm the payment outcome before completing this job.", false);
         return;
       }
       if (["collected", "partly_collected"].includes(paymentOutcome) && !(payload.amountPence > 0)) {
-        document.getElementById("driver-error").textContent = "Enter the amount collected.";
+        reportAction("Enter the amount collected.", false);
         return;
       }
       const confirmText = paymentOutcome === "collected" || paymentOutcome === "partly_collected"
-        ? "Mark this job completed and record " + money(payload.amountPence) + " as collected?"
-        : "Mark this job completed with payment outcome: " + paymentOutcome.replace(/_/g, " ") + "?";
-      if (!confirm(confirmText)) return;
-    } else if (["job_started", "complete", "finalise", "payment"].includes(action) && !confirm(action === "payment" ? "Confirm this money has actually been received?" : action === "finalise" ? "Save the calculated additional time charge? This is separate from payment." : action === "job_started" ? "Mark this job as started? You can open the Job Started WhatsApp preview next. Nothing is sent automatically." : "Confirm the actual finish time? This will not send a booking update email.")) {
+        ? "Mark this journey completed and record " + money(payload.amountPence) + " as collected?"
+        : "Mark this journey completed with payment outcome: " + paymentOutcome.replace(/_/g, " ") + "?";
+      if (!confirm(confirmText)) {
+        reportAction("Not saved. The journey is unchanged.", false);
+        return;
+      }
+    } else if (["job_started", "complete", "finalise", "payment"].includes(action) && !confirm(action === "payment" ? "Confirm this money has actually been received?" : action === "finalise" ? "Save the calculated additional time charge? This is separate from payment." : action === "job_started" ? "Mark this journey as started? Nothing is sent to the customer automatically." : "Confirm the actual finish time? This will not send a booking update email.")) {
+      reportAction("Not saved. The journey is unchanged.", false);
       return;
     }
     busy = true;
-    document.querySelectorAll("#sheet-card button").forEach(button => button.disabled = true);
+    const previousLabel = sourceButton ? sourceButton.textContent : "";
+    document.querySelectorAll("[data-hub-action], #sheet-card [data-action]").forEach(button => {
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+    });
+    if (sourceButton) sourceButton.textContent = "Saving…";
     try {
       const result = (await api.httpsCallable("driverTripAction")(payload)).data;
+      if (!result || !result.booking) throw new Error("The journey was not saved.");
       rows = rows.map(row => row.id === booking.id ? result.booking : row);
-      detail(result.booking, leg);
+      reportAction(actionSavedText(action), true);
+      try { detail(result.booking, leg); } catch (drawError) { reportAction("Saved. Reopen the job if the screen did not refresh.", true); }
       render();
     } catch (err) {
-      document.getElementById("driver-error").textContent = err.message || "Could not save. Your entries remain here.";
-      document.querySelectorAll("#sheet-card button").forEach(button => button.disabled = false);
+      reportAction(err && err.message ? err.message : "Could not save. The journey is unchanged.", false);
+      document.querySelectorAll("[data-hub-action], #sheet-card [data-action]").forEach(button => {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+      });
+      if (sourceButton) sourceButton.textContent = previousLabel;
     } finally { busy = false; }
   }
 

@@ -43,6 +43,7 @@
       completed: "Completed",
       confirmed: "Confirmed",
       allocated: "Allocated",
+      in_progress: "In progress",
       pending: "Pending",
       cancelled: "Cancelled",
       awaiting_customer_confirmation: "Awaiting confirmation",
@@ -179,6 +180,45 @@
     return "Standard car";
   }
 
+  function vehicleBadge(booking) {
+    const type = String((booking && booking.vehicleType) || "");
+    if (type === "8_seater" || type === "8-seater") return { code: "eight", label: "8-seater" };
+    if (type === "executive") return { code: "executive", label: "Executive car" };
+    if (type === "multiple") return { code: "multiple", label: "Multiple vehicles" };
+    const nested = booking && booking.rav4Upgrade && booking.rav4Upgrade.status;
+    const rav = String((booking && booking.rav4UpgradeStatus) || nested || "");
+    if ((type === "standard" || !type) && (rav === "requested" || rav === "confirmed")) {
+      return { code: "rav4", label: "RAV4 upgrade" };
+    }
+    if (!type) return { code: "unknown", label: "Vehicle not recorded" };
+    return { code: "standard", label: "Standard car" };
+  }
+
+  function collectionDisplay(booking, leg) {
+    const ret = leg === "return";
+    const pickup = pickupOf(booking, leg);
+    const arrangement = ret ? booking.returnCollectionArrangement : booking.collectionArrangement;
+    const kind = ret ? booking.returnCollectionLocationKind : booking.collectionLocationKind;
+    const airport = ret ? booking.returnAirportCollection === true : booking.airportCollection === true;
+    const flightMonitored = airport && arrangement !== "fixed_time" && kind !== "hotel";
+    const unconfirmed = ret
+      ? booking.returnTimeToBeConfirmed === true || (booking.openReturn === true && !pickup)
+      : booking.pickupTimeToBeConfirmed === true;
+    const flightFollow = ret ? booking.returnFlightDetailsToFollow === true : booking.flightDetailsToFollow === true;
+    let time = pickup ? clockLabel(pickup) : "Time not recorded";
+    let note = "";
+    if (!pickup && unconfirmed && !flightMonitored) time = "Collection time to be confirmed";
+    else if (!pickup && flightMonitored) time = "Flight-monitored collection";
+    else if (pickup && flightMonitored) note = "Flight-monitored collection";
+    if (flightFollow) note = note ? note + ". Flight details to follow" : "Flight details to follow";
+    return {
+      time: time,
+      note: note,
+      date: pickup ? dateLabel(pickup) : "Date not recorded",
+      flightMonitored: flightMonitored,
+    };
+  }
+
   function knownCount(value) {
     if (value === undefined || value === null || String(value).trim() === "") return null;
     const n = Number(value);
@@ -270,12 +310,15 @@
 
   function clockLabel(date) {
     if (!date) return "Time not recorded";
-    return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
   }
 
   function dateLabel(date) {
     if (!date) return "Date not recorded";
-    return date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    const formatted = new Intl.DateTimeFormat("en-GB", {
+      weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London",
+    }).format(date);
+    return formatted.indexOf(",") === -1 ? formatted.replace(/^([^ ]+) /, "$1, ") : formatted;
   }
 
   function dayHeading(date, now) {
@@ -295,6 +338,54 @@
 
   function moneyLabel(pence) {
     return pounds(Number(pence || 0) / 100);
+  }
+
+  function depositRequiredPence(booking) {
+    if (booking.depositRequired !== true) return 0;
+    return Math.max(0, Math.round((Number(booking.depositAmount) || 0) * 100));
+  }
+
+  function depositReceivedPence(booking) {
+    const required = depositRequiredPence(booking);
+    if (!(required > 0)) return 0;
+    const entries = Array.isArray(booking.paymentEntries) ? booking.paymentEntries : [];
+    const tagged = entries.reduce(function (sum, entry) {
+      if (!entry || entry.mode === "remove") return sum;
+      const isDeposit = entry.kind === "deposit" || String(entry.clientRequestId || "").indexOf("deposit-") === 0;
+      return isDeposit ? sum + Math.max(0, Math.round(Number(entry.amountPence) || 0)) : sum;
+    }, 0);
+    if (tagged > 0) return Math.min(required, tagged);
+    if (String(booking.depositStatus || "") === "paid") return required;
+    return Math.min(required, Math.max(0, Math.round(Number(booking.amountReceivedPence) || 0)));
+  }
+
+  function paymentLines(booking, summary) {
+    const lines = [];
+    const fare = agreedFarePence(booking);
+    if (fare > 0) lines.push({ label: "Total customer fare", value: moneyLabel(fare) });
+    if (summary.kind === "account") {
+      lines.push({ label: "Account booking", value: "No payment to collect", prominent: true });
+      return lines;
+    }
+    if (summary.kind === "paid") {
+      lines.push(summary.outstandingPence > 0
+        ? { label: "Balance to collect", value: "No payment to collect on this leg", prominent: true }
+        : { label: "Fully paid", value: "No payment to collect", prominent: true });
+      return lines;
+    }
+    const required = depositRequiredPence(booking);
+    const received = depositReceivedPence(booking);
+    if (required <= 0) lines.push({ label: "Deposit", value: "No deposit required" });
+    else {
+      if (received > 0) lines.push({ label: "Deposit received", value: moneyLabel(received) });
+      if (required - received > 0) lines.push({ label: "Deposit outstanding", value: moneyLabel(required - received) });
+    }
+    if (summary.kind === "office" || summary.amountToCollectPence == null) {
+      lines.push({ label: "Balance to collect", value: "Check with the office" });
+      return lines;
+    }
+    lines.push({ label: "Balance to collect", value: moneyLabel(summary.amountToCollectPence), prominent: true });
+    return lines;
   }
 
   function agreedFarePence(booking) {
@@ -331,9 +422,13 @@
     const methodKey = method.toLowerCase();
     const outstandingPence = Math.max(0, agreedFarePence(booking) - effectiveReceivedPence(booking));
     const paid = outstandingPence <= 0 || String(booking.paymentStatus || "").toLowerCase() === "paid";
+    function finish(summary) {
+      summary.lines = paymentLines(booking, summary);
+      return summary;
+    }
 
     if (methodKey === "account" || methodKey === "on account" || methodKey === "invoice") {
-      return {
+      return finish({
         kind: "account",
         amountToCollectPence: 0,
         outstandingPence: outstandingPence,
@@ -341,10 +436,10 @@
         title: "On account — no payment to collect",
         detail: "This is an invoiced job. Complete the journey without collecting payment.",
         text: "On account — no payment to collect",
-      };
+      });
     }
     if (paid) {
-      return {
+      return finish({
         kind: "paid",
         amountToCollectPence: 0,
         outstandingPence: 0,
@@ -352,7 +447,7 @@
         title: "Already paid",
         detail: "Nothing remains due on this booking.",
         text: "Already paid. Nothing remains due on this booking.",
-      };
+      });
     }
 
     const raw = leg === "return" ? booking.dueOnReturn : booking.dueOnOutbound;
@@ -368,7 +463,7 @@
 
     if (schedule != null) {
       const amount = Math.min(outstandingPence, Math.max(0, Math.round(schedule * 100) + legExtras - legReceived));
-      return {
+      return finish({
         kind: amount > 0 ? "collect" : "paid",
         amountToCollectPence: amount,
         outstandingPence: outstandingPence,
@@ -381,11 +476,11 @@
         text: amount > 0
           ? ("Collect " + pounds(amount / 100) + " on this leg.")
           : "Already paid. Nothing remains due on this booking.",
-      };
+      });
     }
 
     if (!hasReturn(booking)) {
-      return {
+      return finish({
         kind: "collect",
         amountToCollectPence: outstandingPence,
         outstandingPence: outstandingPence,
@@ -393,10 +488,10 @@
         title: "Amount to collect on this leg: " + moneyLabel(outstandingPence),
         detail: method ? ("Agreed payment method: " + method) : "Payment method not recorded.",
         text: "Collect " + pounds(outstandingPence / 100) + " on this leg.",
-      };
+      });
     }
 
-    return {
+    return finish({
       kind: "office",
       amountToCollectPence: null,
       outstandingPence: outstandingPence,
@@ -405,7 +500,7 @@
       detail: "This return booking has no agreed amount for this leg. Booking balance due overall: " +
         moneyLabel(outstandingPence) + ". You can still complete the journey.",
       text: "Check with the office",
-    };
+    });
   }
 
   function collectInstruction(booking, leg) {
@@ -611,9 +706,12 @@
     const meetingInstructions = text(stopRows[0] && stopRows[0].note);
     const passenger = textOf(booking, ["passengerName"]) || textOf(booking, ["hirerName", "name"]) || "Name not recorded";
     const billingAccount = textOf(booking, ["billingAccountName"]);
+    const when = collectionDisplay(booking, job.leg);
+    const statusCode = explicitLegStatus(booking, job.leg);
     return {
-      time: clockLabel(job.pickup),
-      date: dateLabel(job.pickup),
+      time: when.time,
+      date: when.date,
+      timeNote: when.note,
       remaining: done ? "Completed" : timePhrase(job.pickup, now),
       overdue: overdue,
       pickup: job.pickupRecorded ? job.pickupLocation : "Pickup not recorded",
@@ -623,10 +721,12 @@
       driverName: driverName,
       registration: registrationLine || "No vehicle recorded",
       category: category(booking.vehicleType),
+      vehicle: vehicleBadge(booking),
       passengers: counts.passengers,
       luggage: counts.luggage,
       allocation: allocation(booking, job.leg, named || driverName),
-      statusLabel: readableStatus(explicitLegStatus(booking, job.leg)),
+      statusLabel: readableStatus(statusCode),
+      statusCode: statusCode,
       canComplete: canMarkCompleted(booking, job.leg),
       badges: badges,
       warning: warning,
@@ -938,5 +1038,9 @@
     flightForLeg: flightForLeg,
     previewBundle: previewBundle,
     category: category,
+    vehicleBadge: vehicleBadge,
+    collectionDisplay: collectionDisplay,
+    dateLabel: dateLabel,
+    clockLabel: clockLabel,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

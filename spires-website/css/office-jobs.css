@@ -102,9 +102,48 @@ button, a, input, select, textarea { font: inherit; }
 .next-date, .next-remain { margin: 0.25rem 0 0; }
 .next-remain { font-weight: 800; color: var(--navy); }
 .next-remain.is-overdue { color: #7f1d1d; }
-.place { margin: 0.7rem 0 0; }
-.place span { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
-.place strong { display: block; font-size: 1.05rem; overflow-wrap: anywhere; }
+.job-date { margin: 0; color: #0f766e; font-size: 1.05rem; font-weight: 800; }
+.leg-label { margin: 0.15rem 0 0; color: var(--navy); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.time-note { margin: 0.15rem 0 0; font-weight: 700; }
+.place { margin: 0.85rem 0 0; }
+.place + .place { margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.place span { display: block; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.place-pickup > span:first-child { color: #9f1239; }
+.place-dropoff > span:first-child { color: #166534; }
+.place > .place-address { color: var(--text); font-size: 1.05rem; font-weight: 650; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.job-time strong, .next-time strong, .sheet-card h2 { font-weight: 800; }
+.badge-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+.vehicle-badge, .status-badge {
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 32px;
+  padding: 0.15rem 0.65rem; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase;
+}
+.vehicle-badge { border-radius: 999px; }
+.status-badge { border-radius: 8px; }
+.badge-icon { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
+.vehicle-standard { color: #1e3a8a; background: #dbeafe; }
+.vehicle-rav4 { color: #581c87; background: #f3e8ff; }
+.vehicle-eight { color: #713f12; background: #f8f1e4; }
+.vehicle-executive { color: #002147; background: #e7eef6; }
+.vehicle-multiple { color: #134e4a; background: #ccfbf1; }
+.vehicle-unknown { color: #334155; background: #e2e8f0; }
+.vehicle-edge-standard { border-left: 6px solid #1d4ed8; }
+.vehicle-edge-rav4 { border-left: 6px solid #7e22ce; }
+.vehicle-edge-eight { border-left: 6px solid #a16207; }
+.vehicle-edge-executive { border-left: 6px solid #002147; }
+.vehicle-edge-multiple { border-left: 6px solid #0f766e; }
+.vehicle-edge-unknown { border-left: 6px solid #94a3b8; }
+.status-confirmed { color: #065f46; background: #d1fae5; }
+.status-allocated { color: #1e3a5f; background: #e8eef5; }
+.status-in_progress { color: #92400e; background: #fef3c7; }
+.status-completed { color: #374151; background: #e5e7eb; }
+.status-cancelled { color: #991b1b; background: #fee2e2; }
+.status-pending, .status-awaiting_customer_confirmation, .status-needs_review, .status-awaiting_availability { color: #3f3f46; background: #f4f4f5; }
+.pay-block { margin-top: 0.75rem; display: grid; gap: 0.2rem; }
+.pay-line { margin: 0; font-size: 0.95rem; }
+.pay-line span { font-weight: 700; }
+.pay-prominent { font-size: 1.28rem; font-weight: 800; color: var(--navy); }
+.action-done { flex: 1 1 100%; margin: 0; color: var(--ok); font-weight: 800; }
+.job-main { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .who { margin: 0.8rem 0 0; font-size: 1.05rem; }
 .who strong { color: var(--navy); }
 .meta { margin: 0.25rem 0 0; color: var(--muted); }
@@ -126,7 +165,7 @@ button, a, input, select, textarea { font: inherit; }
 }
 .job-card + .job-card { margin-top: 0.55rem; }
 .job-time { display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; }
-.job-time strong { font-size: 1.35rem; color: var(--navy); }
+.job-time strong { font-size: 1.7rem; color: var(--navy); }
 .job-open { margin: 0.7rem 0 0; color: var(--navy); }
 
 .btn {
