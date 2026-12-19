@@ -13,6 +13,7 @@ import {
   maxPassengersForVehicle,
 } from "../vehicleTypes";
 import { classifyExecutiveJourney } from "../executiveService";
+import { seasonalLegNotice } from "../seasonalNotice";
 import { sohoFarmhouseFare } from "../sohoFare";
 import { estelleManorFare } from "../estelleFare";
 import {
@@ -718,6 +719,9 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 />
               </div>
             </div>
+            {seasonalLegNotice(outbound.date, "", false) ? (
+              <p className="seasonal-notice" role="note">{seasonalLegNotice(outbound.date, "", false)}</p>
+            ) : null}
             {savedAddresses.length > 0 && (
               <div>
                 <label style={labelStyle}>Saved Addresses (Pickup)</label>
@@ -890,6 +894,9 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 </div>
                 )}
               </div>
+              {seasonalLegNotice("", formData.returnDate || ret.date, true) ? (
+                <p className="seasonal-notice" role="note">{seasonalLegNotice("", formData.returnDate || ret.date, true)}</p>
+              ) : null}
               {formData.openReturn ? (
                 <>
                   <p style={{ fontSize: "0.85rem" }}>{OPEN_RETURN_NOTICE}</p>

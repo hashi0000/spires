@@ -42,6 +42,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+SC:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/seasonal-notice.css?v=1">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -409,6 +410,7 @@
                 <input type="time" id="time" name="time" required aria-describedby="uk-time-help">
               </div>
             </div>
+            <p class="seasonal-notice" id="seasonal-booking-notice" role="note" hidden></p>
             <p class="form-help" id="uk-time-help">Use United Kingdom local time (Europe/London), including for flights into Heathrow.</p>
             <div class="form-field">
               <label for="pickup">Pickup</label>
@@ -855,5 +857,6 @@
 <script src="/js/lang-switcher.js" defer></script>
 <!-- /SITE-FOOTER -->
 
+<script src="/js/seasonal-notice.js?v=1" defer></script>
 </body>
 </html>

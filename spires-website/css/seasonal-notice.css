@@ -1,0 +1,33 @@
+.seasonal-notice {
+  margin: 1rem 0;
+  max-width: none;
+  padding: 0.9rem 1rem;
+  border: 1px solid #c5a572;
+  border-left: 4px solid #0c2340;
+  border-radius: 8px;
+  background: #f7f4ee;
+  color: #1a2332;
+}
+
+.seasonal-notice p,
+.seasonal-notice {
+  line-height: 1.5;
+}
+
+.seasonal-notice--page {
+  margin-top: 1.25rem;
+  margin-bottom: 0;
+}
+
+.booking-form .seasonal-notice {
+  margin: 0.75rem 0 0;
+  max-width: none;
+}
+
+@media (max-width: 640px) {
+  .seasonal-notice {
+    margin-left: 0;
+    margin-right: 0;
+    padding: 0.8rem 0.85rem;
+  }
+}

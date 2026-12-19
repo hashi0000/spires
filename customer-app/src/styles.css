@@ -915,6 +915,16 @@ input::placeholder {
   color: #0b1c3d;
   margin: 0 0 0.35rem;
 }
+.seasonal-notice {
+  margin: 0.75rem 0 0;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid #c5a572;
+  border-left: 4px solid #002147;
+  border-radius: 8px;
+  background: #f7f4ee;
+  color: #1a2332;
+  line-height: 1.5;
+}
 .share-dash-card--selected {
   border-color: #0b1c3d;
 }
