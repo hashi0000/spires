@@ -80,6 +80,8 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
   const [paymentLink, setPaymentLink] = useState("");
   const [customerMessage, setCustomerMessage] = useState("");
   const [reissue, setReissue] = useState(false);
+  const [payMode, setPayMode] = useState<"later" | "deposit" | "full" | "waive">(form.depositRequired ? "deposit" : "later");
+  const [waiveReason, setWaiveReason] = useState("");
   const [panel, setPanel] = useState<"pay" | "record" | "correct" | "">("");
   const [requestKind, setRequestKind] = useState<"balance" | "deposit">("balance");
   const [requestAmount, setRequestAmount] = useState("");
@@ -140,9 +142,11 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       returnPickupLocation: form.returnPickupLocation,
       returnDestination: form.returnDestination,
       returnPickupTime: form.returnPickupTime ? fromDatetimeLocalValue(form.returnPickupTime) : "",
-      paymentRequirement: form.depositRequired ? "advance" : "later",
-      paymentDescription: form.depositRequired ? "deposit" : "full",
-      amountRequestedPounds: form.depositRequired ? form.depositAmount : "",
+      paymentRequirement: payMode === "later" || payMode === "waive" ? "later" : "advance",
+      paymentDescription: payMode === "deposit" ? "deposit" : "full",
+      amountRequestedPounds: payMode === "deposit" ? form.depositAmount : payMode === "full" ? fare : "",
+      depositWaived: payMode === "waive",
+      depositWaiveReason: payMode === "waive" ? waiveReason : "",
       paymentLinkUrl: paymentLink,
       customerMessage,
       reissue,
@@ -156,8 +160,12 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       setError("Enter the agreed fare in pounds, for example 85.00.");
       return "";
     }
-    if (form.depositRequired && !/^\d+(\.\d{1,2})?$/.test(String(form.depositAmount || "").trim())) {
+    if (payMode === "deposit" && !/^\d+(\.\d{1,2})?$/.test(String(form.depositAmount || "").trim())) {
       setError("Enter the deposit amount.");
+      return "";
+    }
+    if (payMode === "waive" && waiveReason.trim().length < 3) {
+      setError("Record a reason before waiving the deposit.");
       return "";
     }
     return fare;
@@ -311,15 +319,26 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
             {paymentMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
           </select>
         </label>
-        <label className="text-sm">Deposit required
-          <select className="form-input" value={form.depositRequired ? "yes" : "no"} onChange={(e) => onChange({ depositRequired: e.target.value === "yes", depositAmount: e.target.value === "yes" ? form.depositAmount : "" })}>
-            <option value="no">No</option>
-            <option value="yes">Yes</option>
+        <label className="text-sm">Payment before confirmation
+          <select className="form-input" value={payMode} onChange={(e) => {
+            const next = e.target.value as "later" | "deposit" | "full" | "waive";
+            setPayMode(next);
+            onChange({ depositRequired: next === "deposit", depositAmount: next === "deposit" ? form.depositAmount : "" });
+          }}>
+            <option value="later">Pay later</option>
+            <option value="deposit">Require a deposit</option>
+            <option value="full">Full advance payment</option>
+            <option value="waive">Waive deposit</option>
           </select>
         </label>
-        {form.depositRequired ? (
+        {payMode === "deposit" ? (
           <label className="text-sm">Deposit amount (£)
             <input className="form-input" inputMode="decimal" value={form.depositAmount || ""} onChange={(e) => onChange({ depositAmount: e.target.value })} />
+          </label>
+        ) : null}
+        {payMode === "waive" ? (
+          <label className="text-sm">Waiver reason
+            <input className="form-input" value={waiveReason} onChange={(e) => setWaiveReason(e.target.value)} />
           </label>
         ) : null}
         <label className="text-sm fare-field--wide">Shift4 payment link

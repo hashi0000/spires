@@ -33,8 +33,8 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.spiresShareListDepartures = exports.spiresShareSearch = exports.spiresShareSaveConfig = exports.spiresShareGetState = exports.spiresShareSession = exports.internationalPreview = exports.reconcileEnquiryQueue = exports.markEnquiryResponded = exports.guestClaimPreview = exports.claimGuestBooking = exports.submitBusinessAccountEnquiry = exports.setRav4UpgradeStatus = exports.acceptTermsPublic = exports.createTermsAcceptanceLink = exports.recordStaffTermsAcceptance = exports.createCustomerBooking = exports.processEmailJob = exports.submitWebsiteQuote = exports.quotePublic = exports.recordFlightVerification = exports.recordAdditionalCharge = exports.resendQuoteEmail = exports.listBookingEmails = exports.retryEmailJob = exports.rejectQuote = exports.acceptQuote = exports.recordManualAcceptance = exports.completeAndRecordPayment = exports.recordManualPayment = exports.sendPaymentRequest = exports.savePaymentLink = exports.issueQuote = exports.saveQuoteDraft = exports.stampAccountInvoiceBookings = exports.sendGeneralInvoiceEmail = exports.saveSchoolInvoiceVault = exports.getSchoolInvoiceVault = exports.sendBookingPdfToCustomer = exports.scheduledFamilyJobPush = exports.onFamilyJobPush = exports.saveFamilyPushSubscription = exports.familyPushPublicKey = exports.unlockFamilyJobs = exports.sendDriverReminderManual = exports.stripeWebhook = exports.confirmPayment = exports.createPaymentIntent = exports.scheduledBookingReminderEmails = exports.onCustomerCreate = exports.onBookingWrite = void 0;
-exports.attachStaffInvoice = exports.reopenStaffSettlement = exports.recordSettlementPayment = exports.finaliseStaffSettlement = exports.driverOwnEarnings = exports.driverOwnSettlements = exports.familyTripAction = exports.driverTripAction = exports.listDriverTrips = exports.unlockDriverJobs = exports.manageDriverAccess = exports.reviewWelcomeEmail = exports.refreshAdvertisingSpend = exports.scheduledAdvertisingSpend = exports.withdrawAccountMeasurement = exports.revokeMeasurementConsent = exports.recordBookingSource = exports.recordCustomerAcquisition = exports.readAdvertisingSpend = exports.deliverBookingMeasurements = exports.queueBookingMeasurement = exports.scheduledJourneyStats = exports.publicJourneyMap = exports.publicJourneyStats = exports.refreshJourneyStats = exports.getJourneyStats = exports.searchLocations = exports.scheduledSpiresShareTick = exports.spiresShareRunTick = exports.spiresSharePublicList = exports.spiresSharePublicAccess = exports.spiresShareAdminAction = exports.spiresShareAcceptWaitlist = exports.spiresSharePreviewInterest = exports.spiresShareExpressInterest = exports.spiresShareCustomerAction = exports.spiresShareGetPaymentLink = exports.spiresShareGetMyBookings = exports.spiresShareGetMyBooking = exports.spiresShareProposeOrJoin = void 0;
+exports.spiresShareSearch = exports.spiresShareSaveConfig = exports.spiresShareGetState = exports.spiresShareSession = exports.internationalPreview = exports.reconcileEnquiryQueue = exports.markEnquiryResponded = exports.guestClaimPreview = exports.claimGuestBooking = exports.submitBusinessAccountEnquiry = exports.setRav4UpgradeStatus = exports.acceptTermsPublic = exports.createTermsAcceptanceLink = exports.recordStaffTermsAcceptance = exports.createCustomerBooking = exports.processEmailJob = exports.submitWebsiteQuote = exports.quotePublic = exports.recordFlightVerification = exports.recordAdditionalCharge = exports.resendQuoteEmail = exports.listBookingEmails = exports.retryEmailJob = exports.rejectQuote = exports.acceptQuote = exports.recordDispatchOverride = exports.recordManualAcceptance = exports.completeAndRecordPayment = exports.recordManualPayment = exports.sendPaymentRequest = exports.savePaymentLink = exports.issueQuote = exports.saveQuoteDraft = exports.stampAccountInvoiceBookings = exports.sendGeneralInvoiceEmail = exports.saveSchoolInvoiceVault = exports.getSchoolInvoiceVault = exports.sendBookingPdfToCustomer = exports.scheduledFamilyJobPush = exports.onFamilyJobPush = exports.saveFamilyPushSubscription = exports.familyPushPublicKey = exports.unlockFamilyJobs = exports.sendDriverReminderManual = exports.stripeWebhook = exports.confirmPayment = exports.createPaymentIntent = exports.scheduledBookingReminderEmails = exports.onCustomerCreate = exports.onBookingWrite = void 0;
+exports.attachStaffInvoice = exports.reopenStaffSettlement = exports.recordSettlementPayment = exports.finaliseStaffSettlement = exports.driverOwnEarnings = exports.driverOwnSettlements = exports.familyTripAction = exports.driverTripAction = exports.listDriverTrips = exports.unlockDriverJobs = exports.manageDriverAccess = exports.reviewWelcomeEmail = exports.refreshAdvertisingSpend = exports.scheduledAdvertisingSpend = exports.withdrawAccountMeasurement = exports.revokeMeasurementConsent = exports.recordBookingSource = exports.recordCustomerAcquisition = exports.readAdvertisingSpend = exports.deliverBookingMeasurements = exports.queueBookingMeasurement = exports.scheduledJourneyStats = exports.publicJourneyMap = exports.publicJourneyStats = exports.refreshJourneyStats = exports.getJourneyStats = exports.searchLocations = exports.scheduledSpiresShareTick = exports.spiresShareRunTick = exports.spiresSharePublicList = exports.spiresSharePublicAccess = exports.spiresShareAdminAction = exports.spiresShareAcceptWaitlist = exports.spiresSharePreviewInterest = exports.spiresShareExpressInterest = exports.spiresShareCustomerAction = exports.spiresShareGetPaymentLink = exports.spiresShareGetMyBookings = exports.spiresShareGetMyBooking = exports.spiresShareProposeOrJoin = exports.spiresShareListDepartures = void 0;
 const functions = __importStar(require("firebase-functions/v1"));
 const admin = __importStar(require("firebase-admin"));
 const driverTrips_1 = require("./driverTrips");
@@ -54,6 +54,7 @@ Object.defineProperty(exports, "sendPaymentRequest", { enumerable: true, get: fu
 Object.defineProperty(exports, "recordManualPayment", { enumerable: true, get: function () { return callables_1.recordManualPayment; } });
 Object.defineProperty(exports, "completeAndRecordPayment", { enumerable: true, get: function () { return callables_1.completeAndRecordPayment; } });
 Object.defineProperty(exports, "recordManualAcceptance", { enumerable: true, get: function () { return callables_1.recordManualAcceptance; } });
+Object.defineProperty(exports, "recordDispatchOverride", { enumerable: true, get: function () { return callables_1.recordDispatchOverride; } });
 Object.defineProperty(exports, "acceptQuote", { enumerable: true, get: function () { return callables_1.acceptQuote; } });
 Object.defineProperty(exports, "rejectQuote", { enumerable: true, get: function () { return callables_1.rejectQuote; } });
 Object.defineProperty(exports, "retryEmailJob", { enumerable: true, get: function () { return callables_1.retryEmailJob; } });
@@ -76,6 +77,7 @@ const guestHandlers_1 = require("./bookings/guestHandlers");
 Object.defineProperty(exports, "claimGuestBooking", { enumerable: true, get: function () { return guestHandlers_1.claimGuestBooking; } });
 Object.defineProperty(exports, "guestClaimPreview", { enumerable: true, get: function () { return guestHandlers_1.guestClaimPreview; } });
 const quoteWorkflow_1 = require("./quotes/quoteWorkflow");
+const dispatchGuard_1 = require("./bookings/dispatchGuard");
 const enquiryQueueHandlers_1 = require("./bookings/enquiryQueueHandlers");
 Object.defineProperty(exports, "markEnquiryResponded", { enumerable: true, get: function () { return enquiryQueueHandlers_1.markEnquiryResponded; } });
 Object.defineProperty(exports, "reconcileEnquiryQueue", { enumerable: true, get: function () { return enquiryQueueHandlers_1.reconcileEnquiryQueue; } });
@@ -94,6 +96,19 @@ exports.onBookingWrite = functions.firestore
     const bookingId = context.params.bookingId;
     if (!after)
         return;
+    const driverAdded = Boolean(String(after.driverId || "").trim() || String(after.returnDriverId || "").trim())
+        && !(before && (String(before.driverId || "").trim() || String(before.returnDriverId || "").trim()));
+    if (driverAdded) {
+        const block = (0, dispatchGuard_1.dispatchBlockReason)(after);
+        if (block) {
+            await change.after.ref.set({
+                driverId: before ? String(before.driverId || "") : "",
+                returnDriverId: before ? String(before.returnDriverId || "") : "",
+                dispatchBlockedReason: block,
+                revision: Number(after.revision || 0) + 1,
+            }, { merge: true });
+        }
+    }
     if (after.awaitingStaffResponse === true) {
         try {
             await (0, enquiryQueueHandlers_1.leaveEnquiryQueueIfClosed)(bookingId, after);

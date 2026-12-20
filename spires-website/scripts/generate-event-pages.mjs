@@ -565,18 +565,18 @@ function formHtml(v) {
           <label for="eq-name">Full name</label>
           <input type="text" id="eq-name" name="name" autocomplete="name" required>
         </div>
-        <p class="form-help" id="eq-contact-help">A phone number or an email is enough. Landlines are fine.</p>
+        <p class="form-help" id="eq-contact-help">A telephone number is required for journey coordination and driver communication. UK and international numbers are welcome.</p>
         <div class="form-row">
           <div class="form-field">
             <label for="eq-phone">Phone number</label>
-            <input type="tel" id="eq-phone" name="phone" autocomplete="tel" inputmode="tel" aria-describedby="eq-contact-help">
+            <input type="tel" id="eq-phone" name="phone" autocomplete="tel" inputmode="tel" aria-describedby="eq-contact-help" required>
           </div>
           <div class="form-field">
             <label for="eq-email">Email address</label>
             <input type="email" id="eq-email" name="email" autocomplete="email" aria-describedby="eq-contact-help">
           </div>
         </div>
-        <p class="form-status" data-contact-error role="alert" hidden>Please provide a phone number or email address so we can respond to your request.</p>
+        <p class="form-status" data-contact-error role="alert" hidden>A telephone number is required for journey coordination and driver communication.</p>
         <fieldset class="journey-box">
           <legend>Journey</legend>
           <div class="form-field">
@@ -822,6 +822,7 @@ function page(v) {
   </section>
   ${formHtml(v)}
 </main>
+<script src="/js/guest-phone.js" defer></script>
 <script src="/js/event-quote.js" defer></script>
 <!-- SITE-FOOTER -->
 <!-- /SITE-FOOTER -->

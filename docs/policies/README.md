@@ -262,6 +262,16 @@ Public HTML terms (versioned): `spires-website/terms/`. Live pointer: `spires-we
 | **Implements** | `bookingTerms.ts`; guest form hidden `termsVersion`; portal `BookingForm`; admin staff acceptance; PDF/email confirmation paragraph |
 | **Drift to fix under open work** | `functions/src/bookings/guestHandlers.ts` audit path hard-codes `termsVersion: "2026-10-25"` in at least one place — mismatch with current accept path |
 
+### P19 — Guest telephone number and quote acceptance
+
+| Field | Value |
+| --- | --- |
+| **Status** | Approved for this change set |
+| **Applies to** | Public website guest requests and emailed quotation links |
+| **Decision** | A guest request needs a UK or international telephone number. Opening a quote link only shows the review page. Acceptance, decline, and dispute each need an explicit POST. |
+| **Implements** | `guestPhone.ts`; guest forms; `quote.html`; portal `QuotePage.jsx`; `quotePublic` |
+| **Existing bookings** | Confirmed, allocated, and completed bookings keep their stored status |
+
 ### P16 — Waiting / service snapshots on bookings
 
 | Field | Value |
@@ -297,6 +307,7 @@ Do **not** silently pick a side except where Hashim has already confirmed (P3 = 
 | **2026-11-15** | Flight waiting **60** minutes; fixed **15**; overage **£5 per started 15**; Cotswolds prices and **£10 / 20** overtime published | Keep `waitingPolicyVersion` / terms `2026-11-15` and Cotswolds snapshots |
 | **2026-11-19** | Flight-monitored allowance set to **50** minutes from actual landing (Hashim confirmed). Fixed-time **15** and overage **£5 / 15** remain as published on this stamp unless later approved otherwise. Terms version bumped to `2026-11-19`. | `2026-11-15` and earlier stamps unchanged |
 | **2026-12-09** | Pickup-time change rules, driver-arrival wait (5 minutes, no charge), optional Standard Car RAV4 upgrade (£10 one way / £15 return), Standard Car customer copy to Hyundai Ioniq or similar, airport collection details behind an explicit pickup checkbox, required customer payment-method choice. Waiting numbers unchanged (`service-policy.json` still `2026-11-19`). | Existing bookings keep prior `termsVersion`, fares, vehicles and payment methods |
+| **2026-12-20** | Guest booking requests require a telephone number for journey coordination and driver communication. Quote acceptance is a review page with an explicit confirm action. Opening a quote link does not accept, decline, or cancel a booking. | Existing confirmed bookings keep their stored status. Outstanding quote links open the new review page. |
 
 Add a row here whenever an approved policy change ships.
 

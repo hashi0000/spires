@@ -222,8 +222,12 @@ export function AdvertisingResultsView({
     setShowSpendForm(true);
   };
   const statusLabel = (status: string) => {
-    if (status === "awaiting_customer_confirmation") return "Awaiting customer confirmation";
+    if (status === "awaiting_customer_confirmation") return "Awaiting customer acceptance";
+    if (status === "awaiting_deposit") return "Awaiting deposit";
+    if (status === "customer_accepted") return "Customer accepted";
     if (status === "quote_rejected") return "Quote declined";
+    if (status === "disputed") return "Disputed";
+    if (status === "no_show") return "No show";
     return status ? status.charAt(0).toUpperCase() + status.slice(1) : "Unknown";
   };
   const campaignSpendRows = (() => {
@@ -538,8 +542,10 @@ export function AdvertisingResultsView({
               <select className="form-select" value={reportFilters.status} onChange={(event) => onReportFilters({ ...reportFilters, status: event.target.value })}>
                 <option value="all">All statuses</option>
                 <option value="pending">Pending</option>
-                <option value="awaiting_customer_confirmation">Awaiting customer confirmation</option>
+                <option value="awaiting_customer_confirmation">Awaiting customer acceptance</option>
+                <option value="awaiting_deposit">Awaiting deposit</option>
                 <option value="quote_rejected">Quote declined</option>
+                <option value="disputed">Disputed</option>
                 <option value="confirmed">Confirmed</option>
                 <option value="allocated">Allocated</option>
                 <option value="completed">Completed</option>

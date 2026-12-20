@@ -10,6 +10,7 @@ exports.acceptanceCustomerHtml = acceptanceCustomerHtml;
 exports.guestRequestEmailHtml = guestRequestEmailHtml;
 exports.acceptanceAdminHtml = acceptanceAdminHtml;
 exports.rejectionCustomerHtml = rejectionCustomerHtml;
+exports.disputeAdminHtml = disputeAdminHtml;
 exports.rejectionAdminHtml = rejectionAdminHtml;
 exports.sendHtmlEmail = sendHtmlEmail;
 exports.vehicleLabel = vehicleLabel;
@@ -68,7 +69,7 @@ function quoteEmailHtml(model) {
     ${payment}
     ${model.collectionNote ? `<p>${(0, driverReminderEmail_1.escapeHtml)(model.collectionNote)}</p>` : ""}
     <p>${(0, driverReminderEmail_1.escapeHtml)(model.terms)}</p>
-    ${button(model.quoteUrl, "View and accept quote")}
+    ${button(model.quoteUrl, "Review & Confirm Booking")}
     ${payButton}
   `);
 }
@@ -139,6 +140,13 @@ function rejectionCustomerHtml(input) {
     <p>Dear ${(0, driverReminderEmail_1.escapeHtml)(input.customerName || "Customer")},</p>
     <p>You declined quote ${(0, driverReminderEmail_1.escapeHtml)(input.bookingNumber)}. No booking has been confirmed.</p>
     <p>If you change your mind or need a different quote, reply to this email or call 07776 897772.</p>
+  `);
+}
+function disputeAdminHtml(input) {
+    return shell(`
+    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Booking disputed</h1>
+    <p>A customer reported that they did not request booking ${(0, driverReminderEmail_1.escapeHtml)(input.bookingNumber)}.</p>
+    <p>Driver dispatch is blocked. Review the booking before any further action. The customer was not blacklisted.</p>
   `);
 }
 function rejectionAdminHtml(input) {

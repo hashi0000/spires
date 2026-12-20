@@ -22,6 +22,7 @@ jest.mock('firebase/functions', () => ({
 }));
 jest.mock('../utils/pdfGenerator', () => ({ generateBookingConfirmationPdfBlob: jest.fn() }));
 jest.mock('../utils/quickBookingWrite', () => ({
+  allocationConflict: jest.fn(() => ''),
   commitQuickAllocation: jest.fn(),
   commitQuickPayment: jest.fn(),
 }));

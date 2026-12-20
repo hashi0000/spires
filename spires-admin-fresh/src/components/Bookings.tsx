@@ -821,7 +821,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
             <div><label className="block text-sm font-medium text-gray-700 mb-1">Select Month</label><input type="month" value={selectedMonth} onChange={(e) => { setSelectedMonth(e.target.value); setDateFrom(''); setDateTo(''); }} className="w-full px-3 py-2 border border-gray-300 rounded-md" /></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1">Date From</label><input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setSelectedMonth(''); }} className="w-full px-3 py-2 border border-gray-300 rounded-md" /></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1">Date To</label><input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setSelectedMonth(''); }} className="w-full px-3 py-2 border border-gray-300 rounded-md" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1">Status</label><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md"><option value="all">All Status</option><option value="pending">Pending</option><option value="awaiting_customer_confirmation">Awaiting customer confirmation</option><option value="quote_rejected">Quote declined</option><option value="confirmed">Confirmed</option><option value="allocated">Allocated</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="needs_review">Needs review</option></select></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Status</label><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md"><option value="all">All Status</option><option value="pending">Pending</option><option value="awaiting_customer_confirmation">Awaiting customer acceptance</option><option value="customer_accepted">Customer accepted</option><option value="awaiting_deposit">Awaiting deposit</option><option value="quote_rejected">Quote declined</option><option value="confirmed">Confirmed</option><option value="allocated">Allocated</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="disputed">Disputed</option><option value="no_show">No show</option><option value="needs_review">Needs review</option></select></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1">Payment Status</label><select value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md"><option value="all">All Payments</option><option value="paid">Paid</option><option value="pending">Pending</option><option value="partial">Partial</option></select></div>
             <div className="col-span-full md:col-span-1">
               <label className="block text-sm font-medium text-gray-700 mb-1">Booking source</label>
@@ -893,8 +893,10 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                   <select className="form-input" value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as BulkJobChanges['status'])} disabled={bulkSaving}>
                     <option value="">Leave unchanged</option>
                     <option value="pending">Pending</option>
-                    <option value="awaiting_customer_confirmation">Awaiting customer confirmation</option>
+                    <option value="awaiting_customer_confirmation">Awaiting customer acceptance</option>
+                    <option value="awaiting_deposit">Awaiting deposit</option>
                     <option value="quote_rejected">Quote declined</option>
+                    <option value="disputed">Disputed</option>
                     <option value="confirmed">Confirmed</option>
                     <option value="allocated">Allocated</option>
                     <option value="completed">Completed</option>

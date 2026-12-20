@@ -2,6 +2,11 @@ import { planBulkJobUpdate } from './bulkBookingEdit';
 
 const now = '2026-11-07T12:00:00.000Z';
 
+test('refuses to assign a driver to a disputed booking', () => {
+  const plan = planBulkJobUpdate({ status: 'disputed', driverId: '' }, { driver: 'driver-1' }, now);
+  expect(plan.ok).toBe(false);
+});
+
 test('assigns a driver without changing status or fare', () => {
   const plan = planBulkJobUpdate({ status: 'confirmed', driverId: '' }, { driver: 'driver-1' }, now);
   expect(plan).toEqual({

@@ -108,6 +108,13 @@ export async function handleGuestBookingHttp(req: functions.https.Request, res: 
     if (!saved.duplicate) {
       try {
         await db().collection("bookings").doc(saved.bookingId).collection("audit").add({
+          action: "booking_submitted",
+          actor: "guest",
+          at: FieldValue.serverTimestamp(),
+          guestRequest: true,
+          source: "website",
+        });
+        await db().collection("bookings").doc(saved.bookingId).collection("audit").add({
           action: "terms_accepted",
           actor: saved.email || "guest",
           at: FieldValue.serverTimestamp(),

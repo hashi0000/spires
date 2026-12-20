@@ -597,7 +597,7 @@
       <div class="section__header">
         <p class="section__eyebrow">Journey request</p>
         <h2>Request a return for your match</h2>
-        <p>No account is needed. A name and a phone number or an email address is enough. Landlines are fine. This sends a request into our booking system. It does not confirm the taxi.</p>
+        <p>No account is needed. A telephone number is required for journey coordination and driver communication. Landlines are fine. This sends a request into our booking system. It does not confirm the taxi.</p>
       </div>
       <div id="tw-result" hidden></div>
       <form id="twickenham-form" class="tw-form" novalidate>
@@ -654,13 +654,13 @@
             <input id="tw-name" name="name" type="text" autocomplete="name" required>
           </label>
           <label for="tw-phone">Phone number
-            <input id="tw-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel">
+            <input id="tw-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required>
           </label>
           <label for="tw-email">Email address
             <input id="tw-email" name="email" type="email" autocomplete="email" inputmode="email">
           </label>
         </div>
-        <p class="form-help" id="tw-contact-help">Please provide a phone number or email address so we can respond to your request.</p>
+        <p class="form-help" id="tw-contact-help">A telephone number is required for journey coordination and driver communication. UK and international numbers are welcome.</p>
         <p id="tw-contact-error" class="terms-agreement__error" role="alert" hidden></p>
         <label for="tw-notes">Additional requirements
           <textarea id="tw-notes" name="notes" rows="4"></textarea>
@@ -722,6 +722,7 @@
   <a class="btn btn--whatsapp" id="tw-whatsapp-bar" href="https://wa.me/447776897772" target="_blank" rel="noopener noreferrer" data-track="whatsapp">WhatsApp</a>
 </nav>
 <script src="/js/twickenham-fixtures.js" defer></script>
+<script src="/js/guest-phone.js" defer></script>
 <script src="/js/twickenham.js" defer></script>
 <!-- SITE-FOOTER -->
 <footer class="site-footer no-print">

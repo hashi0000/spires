@@ -32,12 +32,15 @@ export function quoteSendState(status: string | null | undefined): { send: boole
       reason: `This booking is ${status}. Payment can still be requested or recorded. A new quote is not sent at this stage.`,
     };
   }
-  if (status === "awaiting_customer_confirmation") {
+  if (status === "awaiting_customer_confirmation" || status === "awaiting_deposit" || status === "customer_accepted") {
     return {
       send: false,
       reissue: true,
       reason: "A quote has already been sent. Send an updated quote only if the price or journey has changed.",
     };
+  }
+  if (status === "disputed") {
+    return { send: false, reissue: false, reason: "This booking is disputed. Review it before sending another quote." };
   }
   if (status === "quote_rejected") {
     return {

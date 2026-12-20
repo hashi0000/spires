@@ -1,9 +1,10 @@
 import { effectiveWorkflowStatus } from './bookingWorkflow';
+import { dispatchBlockReason } from './dispatchGuard';
 
 export type BulkJobChanges = {
   driver?: '' | 'clear' | string;
   vehicle?: '' | 'clear' | string;
-  status?: '' | 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled';
+  status?: '' | 'pending' | 'awaiting_customer_confirmation' | 'customer_accepted' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled' | 'disputed' | 'no_show';
   payment?: '' | 'pending' | 'partial' | 'paid' | 'refunded';
   note?: string;
 };
@@ -22,6 +23,13 @@ export type BulkJobRecord = {
   amountRequestedPence?: number | null;
   issuedQuote?: { amountRequestedPence?: number; paymentRequirement?: string } | null;
   paymentRequirement?: string | null;
+  phone?: string | null;
+  hirerPhone?: string | null;
+  guestRequest?: boolean;
+  source?: string | null;
+  depositWaived?: boolean;
+  dispatchOverrideReason?: string | null;
+  quoteAcceptanceSubstatus?: string | null;
 };
 
 /** null clears the stored field. Absent means leave it alone. */
@@ -54,6 +62,8 @@ export function planBulkJobUpdate(booking: BulkJobRecord, changes: BulkJobChange
   if (driver === 'clear') {
     if (booking.driverId) patch.driverId = null;
   } else if (driver && driver !== booking.driverId) {
+    const blocked = dispatchBlockReason(booking);
+    if (blocked) return { ok: false, reason: blocked };
     patch.driverId = driver;
     patch.allocatedTime = nowIso;
   }

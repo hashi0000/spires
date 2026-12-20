@@ -41,6 +41,9 @@ const enquiryQueue_1 = require("./enquiryQueue");
         }
         strict_1.default.equal((0, enquiryQueue_1.queueClosed)({ status: "pending", source: "website" }), false);
         strict_1.default.equal((0, enquiryQueue_1.queueClosed)({ status: "awaiting_customer_confirmation", source: "website" }), false);
+        strict_1.default.equal((0, enquiryQueue_1.queueClosed)({ status: "awaiting_deposit", source: "website" }), false);
+        strict_1.default.equal((0, enquiryQueue_1.queueClosed)({ status: "disputed", source: "website" }), false);
+        strict_1.default.equal((0, enquiryQueue_1.queueClosed)({ status: "no_show", source: "website" }), true);
         strict_1.default.equal((0, enquiryQueue_1.queueClosed)({ status: "pending", archived: true }), true);
     });
     (0, node_test_1.it)("marks a manual response without a status and allows undo", () => {

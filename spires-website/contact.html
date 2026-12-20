@@ -667,11 +667,11 @@
               <label for="name">Full name</label>
               <input type="text" id="name" name="name" autocomplete="name" required>
             </div>
-            <p class="form-help" id="contact-help">A phone number or email is enough. International numbers are welcome.</p>
+            <p class="form-help" id="contact-help">A telephone number is required for journey coordination and driver communication. UK and international numbers are welcome.</p>
             <div class="form-row">
               <div class="form-field">
                 <label for="phone">Phone number</label>
-                <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" aria-describedby="contact-help" placeholder="+44 7776 897772">
+                <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" aria-describedby="contact-help" placeholder="+44 7776 897772" required>
               </div>
               <div class="form-field">
                 <label for="email">Email address</label>
@@ -790,7 +790,8 @@
 
 <script src="/js/service-policy.js" defer></script>
 <script src="/js/cotswolds-booking.js" defer></script>
-<script src="/js/guest-booking.js?v=18" defer></script>
+<script src="/js/guest-phone.js" defer></script>
+<script src="/js/guest-booking.js?v=19" defer></script>
 <!-- SITE-FOOTER -->
 <footer class="site-footer no-print">
   <div class="container site-footer__grid">

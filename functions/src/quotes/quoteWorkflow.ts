@@ -1,11 +1,15 @@
 export const WORKFLOW_STATUSES = [
   "pending",
   "awaiting_customer_confirmation",
+  "customer_accepted",
+  "awaiting_deposit",
   "quote_rejected",
   "confirmed",
   "allocated",
   "completed",
   "cancelled",
+  "disputed",
+  "no_show",
 ] as const;
 
 export type WorkflowStatus = (typeof WORKFLOW_STATUSES)[number];
@@ -26,16 +30,16 @@ export function canCustomerAccept(input: {
 }
 
 export type AcceptDecision =
-  | { ok: false; code: "cancelled" | "rejected" | "not_issued" | "stale" | "expired" | "forbidden" }
+  | { ok: false; code: "cancelled" | "rejected" | "not_issued" | "stale" | "expired" | "forbidden" | "disputed" }
   | {
       ok: true;
       already: boolean;
-      nextStatus: "confirmed" | "awaiting_customer_confirmation";
+      nextStatus: "confirmed" | "awaiting_customer_confirmation" | "awaiting_deposit" | "customer_accepted";
       substatus: "" | "awaiting_payment";
     };
 
 export type RejectDecision =
-  | { ok: false; code: "cancelled" | "accepted" | "not_issued" | "stale" | "expired" | "forbidden" }
+  | { ok: false; code: "cancelled" | "accepted" | "not_issued" | "stale" | "expired" | "forbidden" | "disputed" }
   | {
       ok: true;
       already: boolean;
@@ -57,6 +61,7 @@ export function decideAcceptance(input: {
 }): AcceptDecision {
   if (!input.authorised) return { ok: false, code: "forbidden" };
   if ((input.status || input.customerStatus) === "cancelled") return { ok: false, code: "cancelled" };
+  if ((input.status || input.customerStatus) === "disputed") return { ok: false, code: "disputed" };
   if (!input.quoteIssuedVersion) return { ok: false, code: "not_issued" };
   if (input.requestedVersion !== input.quoteIssuedVersion) return { ok: false, code: "stale" };
   if (input.validUntilMs != null && input.nowMs > input.validUntilMs) return { ok: false, code: "expired" };
@@ -74,13 +79,13 @@ export function decideAcceptance(input: {
     return {
       ok: true,
       already: true,
-      nextStatus: "awaiting_customer_confirmation",
+      nextStatus: "awaiting_deposit",
       substatus: "awaiting_payment",
     };
   }
   if (locked) return { ok: false, code: "stale" };
   if (input.paymentRequirement === "advance" && input.advancePaymentSatisfied !== true) {
-    return { ok: true, already: false, nextStatus: "awaiting_customer_confirmation", substatus: "awaiting_payment" };
+    return { ok: true, already: false, nextStatus: "awaiting_deposit", substatus: "awaiting_payment" };
   }
   return { ok: true, already: false, nextStatus: "confirmed", substatus: "" };
 }
@@ -98,6 +103,7 @@ export function decideRejection(input: {
 }): RejectDecision {
   if (!input.authorised) return { ok: false, code: "forbidden" };
   if ((input.status || input.customerStatus) === "cancelled") return { ok: false, code: "cancelled" };
+  if ((input.status || input.customerStatus) === "disputed") return { ok: false, code: "disputed" };
   if (!input.quoteIssuedVersion) return { ok: false, code: "not_issued" };
   if (input.requestedVersion !== input.quoteIssuedVersion) return { ok: false, code: "stale" };
   if (input.validUntilMs != null && input.nowMs > input.validUntilMs) return { ok: false, code: "expired" };
@@ -114,10 +120,10 @@ export function decideRejection(input: {
 }
 
 export function canIssueQuote(status: string | null | undefined, reissue: boolean): { ok: boolean; reason?: string } {
-  if (status === "cancelled" || status === "completed" || status === "allocated" || status === "confirmed") {
-    return { ok: false, reason: "This booking is already confirmed, allocated, completed or cancelled. It was not reset." };
+  if (status === "cancelled" || status === "completed" || status === "allocated" || status === "confirmed" || status === "disputed" || status === "no_show") {
+    return { ok: false, reason: "This booking is already confirmed, allocated, completed, cancelled, disputed or marked as a no show. It was not reset." };
   }
-  if ((status === "awaiting_customer_confirmation" || status === "quote_rejected") && !reissue) {
+  if ((status === "awaiting_customer_confirmation" || status === "awaiting_deposit" || status === "customer_accepted" || status === "quote_rejected") && !reissue) {
     return {
       ok: false,
       reason:
@@ -164,7 +170,12 @@ export function shouldMoveToConfirmedAfterPayment(input: {
 }): boolean {
   if (!input.paymentVerified) return false;
   if (!input.acceptedVersion || input.acceptedVersion !== input.issuedVersion) return false;
-  return input.status === "awaiting_customer_confirmation" || input.status === "pending";
+  return (
+    input.status === "awaiting_customer_confirmation" ||
+    input.status === "awaiting_deposit" ||
+    input.status === "customer_accepted" ||
+    input.status === "pending"
+  );
 }
 
 type BookingWorkflow = { status?: string | null; adminStatus?: string | null; customerStatus?: string | null };
@@ -244,7 +255,11 @@ export function workflowStatusLabel(status: string | null | undefined): string {
     case "pending":
       return "Pending";
     case "awaiting_customer_confirmation":
-      return "Awaiting customer confirmation";
+      return "Awaiting customer acceptance";
+    case "customer_accepted":
+      return "Customer accepted";
+    case "awaiting_deposit":
+      return "Awaiting deposit";
     case "quote_rejected":
       return "Quote declined";
     case "confirmed":
@@ -255,6 +270,10 @@ export function workflowStatusLabel(status: string | null | undefined): string {
       return "Completed";
     case "cancelled":
       return "Cancelled";
+    case "disputed":
+      return "Disputed";
+    case "no_show":
+      return "No show";
     case "paid":
       return "Paid";
     default:

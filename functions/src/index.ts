@@ -16,6 +16,7 @@ import {
   recordManualPayment,
   completeAndRecordPayment,
   recordManualAcceptance,
+  recordDispatchOverride,
   acceptQuote,
   rejectQuote,
   retryEmailJob,
@@ -37,6 +38,7 @@ import {
 import { submitBusinessAccountEnquiry } from "./businessAccounts/callables";
 import { claimGuestBooking, guestClaimPreview } from "./bookings/guestHandlers";
 import { bookingPickupHasPassed, shouldSendConfirmation } from "./quotes/quoteWorkflow";
+import { dispatchBlockReason } from "./bookings/dispatchGuard";
 import { leaveEnquiryQueueIfClosed, markEnquiryResponded, reconcileEnquiryQueue } from "./bookings/enquiryQueueHandlers";
 import { skipsTaxisPaymentReceipt, skipsTaxisSideEffects } from "./international/rules";
 
@@ -56,6 +58,19 @@ export const onBookingWrite = functions.firestore
     const bookingId = context.params.bookingId as string;
 
     if (!after) return;
+    const driverAdded = Boolean(String(after.driverId || "").trim() || String(after.returnDriverId || "").trim())
+      && !(before && (String(before.driverId || "").trim() || String(before.returnDriverId || "").trim()));
+    if (driverAdded) {
+      const block = dispatchBlockReason(after);
+      if (block) {
+        await change.after.ref.set({
+          driverId: before ? String(before.driverId || "") : "",
+          returnDriverId: before ? String(before.returnDriverId || "") : "",
+          dispatchBlockedReason: block,
+          revision: Number(after.revision || 0) + 1,
+        }, { merge: true });
+      }
+    }
     if (after.awaitingStaffResponse === true) {
       try {
         await leaveEnquiryQueueIfClosed(bookingId, after);
@@ -149,6 +164,7 @@ export {
   recordManualPayment,
   completeAndRecordPayment,
   recordManualAcceptance,
+  recordDispatchOverride,
   acceptQuote,
   rejectQuote,
   retryEmailJob,

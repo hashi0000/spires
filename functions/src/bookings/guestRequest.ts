@@ -11,10 +11,11 @@ import { CURRENT_WAITING_VERSION } from "../airportWaitingPolicy";
 import { normaliseCustomerPaymentMethod } from "./customerPaymentMethod";
 import { requestedRav4Upgrade } from "../rav4Upgrade";
 import { customerRav4Request, readJourneyCounts } from "./vehicleExtras";
+import { GUEST_PHONE_INVALID_MESSAGE, GUEST_PHONE_REQUIRED_MESSAGE, requireGuestPhone } from "./guestPhone";
 
 export const OFFICE_PHONE = "07776 897772";
-export const CONTACT_HELPER = "Please provide a phone number or email address so we can respond to your request.";
-export const CONTACT_REQUIRED_MESSAGE = `${CONTACT_HELPER} You can also call us on ${OFFICE_PHONE}.`;
+export const CONTACT_HELPER = GUEST_PHONE_REQUIRED_MESSAGE;
+export const CONTACT_REQUIRED_MESSAGE = `${GUEST_PHONE_REQUIRED_MESSAGE} You can also call us on ${OFFICE_PHONE}.`;
 export const GUEST_RATE_LIMIT = 8;
 export const GUEST_RATE_WINDOW_MS = 60 * 60 * 1000;
 export const GUEST_CLAIM_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -26,7 +27,6 @@ export function isGuestRateError(err: unknown): boolean {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_PATTERN = /^\+?[0-9]{8,15}$/;
 const SUBMISSION_PATTERN = /^[A-Za-z0-9_-]{16,80}$/;
 
 export type GuestContactBy = "email" | "phone" | "both";
@@ -286,13 +286,9 @@ export function normaliseGuestEmail(value: string): string {
   return EMAIL_PATTERN.test(email) ? email : "";
 }
 
-/** Accept mobiles, landlines and international numbers. Empty is allowed. */
+/** Guest requests need a UK or international telephone number. Empty, invalid, and placeholder values are rejected. */
 export function normaliseGuestPhone(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  const compact = trimmed.replace(/[\s().-]/g, "");
-  if (!PHONE_PATTERN.test(compact)) return null;
-  return compact;
+  return requireGuestPhone(value);
 }
 
 export function hashGuestKey(value: string): string {
@@ -346,10 +342,8 @@ export function prepareGuestBooking(
     return { ok: false, error: "Enter a valid email address, or leave it blank if you have given a phone number." };
   }
   const phone = normaliseGuestPhone(str(body.phone));
-  if (phone === null) {
-    return { ok: false, error: "Enter a phone number we can call, including the area code. Mobile numbers and landlines are both fine." };
-  }
-  if (!email && !phone) return { ok: false, error: CONTACT_REQUIRED_MESSAGE };
+  if (!str(body.phone)) return { ok: false, error: GUEST_PHONE_REQUIRED_MESSAGE };
+  if (phone === null) return { ok: false, error: GUEST_PHONE_INVALID_MESSAGE };
 
   const pickup = str(body.pickup).slice(0, 240);
   const destination = str(body.destination).slice(0, 240);

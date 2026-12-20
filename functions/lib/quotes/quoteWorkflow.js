@@ -20,11 +20,15 @@ exports.emailJobDocId = emailJobDocId;
 exports.WORKFLOW_STATUSES = [
     "pending",
     "awaiting_customer_confirmation",
+    "customer_accepted",
+    "awaiting_deposit",
     "quote_rejected",
     "confirmed",
     "allocated",
     "completed",
     "cancelled",
+    "disputed",
+    "no_show",
 ];
 exports.ADMIN_EMAILS = ["spirestaxis24@gmail.com", "hashim@spires.com"];
 function isQuoteAdmin(email) {
@@ -40,6 +44,8 @@ function decideAcceptance(input) {
         return { ok: false, code: "forbidden" };
     if ((input.status || input.customerStatus) === "cancelled")
         return { ok: false, code: "cancelled" };
+    if ((input.status || input.customerStatus) === "disputed")
+        return { ok: false, code: "disputed" };
     if (!input.quoteIssuedVersion)
         return { ok: false, code: "not_issued" };
     if (input.requestedVersion !== input.quoteIssuedVersion)
@@ -58,14 +64,14 @@ function decideAcceptance(input) {
         return {
             ok: true,
             already: true,
-            nextStatus: "awaiting_customer_confirmation",
+            nextStatus: "awaiting_deposit",
             substatus: "awaiting_payment",
         };
     }
     if (locked)
         return { ok: false, code: "stale" };
     if (input.paymentRequirement === "advance" && input.advancePaymentSatisfied !== true) {
-        return { ok: true, already: false, nextStatus: "awaiting_customer_confirmation", substatus: "awaiting_payment" };
+        return { ok: true, already: false, nextStatus: "awaiting_deposit", substatus: "awaiting_payment" };
     }
     return { ok: true, already: false, nextStatus: "confirmed", substatus: "" };
 }
@@ -74,6 +80,8 @@ function decideRejection(input) {
         return { ok: false, code: "forbidden" };
     if ((input.status || input.customerStatus) === "cancelled")
         return { ok: false, code: "cancelled" };
+    if ((input.status || input.customerStatus) === "disputed")
+        return { ok: false, code: "disputed" };
     if (!input.quoteIssuedVersion)
         return { ok: false, code: "not_issued" };
     if (input.requestedVersion !== input.quoteIssuedVersion)
@@ -92,10 +100,10 @@ function decideRejection(input) {
     return { ok: true, already: false, nextStatus: "quote_rejected" };
 }
 function canIssueQuote(status, reissue) {
-    if (status === "cancelled" || status === "completed" || status === "allocated" || status === "confirmed") {
-        return { ok: false, reason: "This booking is already confirmed, allocated, completed or cancelled. It was not reset." };
+    if (status === "cancelled" || status === "completed" || status === "allocated" || status === "confirmed" || status === "disputed" || status === "no_show") {
+        return { ok: false, reason: "This booking is already confirmed, allocated, completed, cancelled, disputed or marked as a no show. It was not reset." };
     }
-    if ((status === "awaiting_customer_confirmation" || status === "quote_rejected") && !reissue) {
+    if ((status === "awaiting_customer_confirmation" || status === "awaiting_deposit" || status === "customer_accepted" || status === "quote_rejected") && !reissue) {
         return {
             ok: false,
             reason: status === "quote_rejected"
@@ -129,7 +137,10 @@ function shouldMoveToConfirmedAfterPayment(input) {
         return false;
     if (!input.acceptedVersion || input.acceptedVersion !== input.issuedVersion)
         return false;
-    return input.status === "awaiting_customer_confirmation" || input.status === "pending";
+    return (input.status === "awaiting_customer_confirmation" ||
+        input.status === "awaiting_deposit" ||
+        input.status === "customer_accepted" ||
+        input.status === "pending");
 }
 /** Main status wins. Preserve the historical confirmed/admin-allocated representation. */
 function effectiveWorkflowStatus(data) {
@@ -194,7 +205,11 @@ function workflowStatusLabel(status) {
         case "pending":
             return "Pending";
         case "awaiting_customer_confirmation":
-            return "Awaiting customer confirmation";
+            return "Awaiting customer acceptance";
+        case "customer_accepted":
+            return "Customer accepted";
+        case "awaiting_deposit":
+            return "Awaiting deposit";
         case "quote_rejected":
             return "Quote declined";
         case "confirmed":
@@ -205,6 +220,10 @@ function workflowStatusLabel(status) {
             return "Completed";
         case "cancelled":
             return "Cancelled";
+        case "disputed":
+            return "Disputed";
+        case "no_show":
+            return "No show";
         case "paid":
             return "Paid";
         default:

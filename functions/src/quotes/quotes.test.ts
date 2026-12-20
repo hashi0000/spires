@@ -153,15 +153,28 @@ describe("quote acceptance and payment", () => {
   it("keeps advance payment awaiting confirmation until payment is verified", () => {
     const waiting = decideAcceptance({ ...base, paymentRequirement: "advance" });
     assert.equal(waiting.ok, true);
-    if (waiting.ok) assert.equal(waiting.substatus, "awaiting_payment");
+    if (waiting.ok) {
+      assert.equal(waiting.substatus, "awaiting_payment");
+      assert.equal(waiting.nextStatus, "awaiting_deposit");
+    }
+    assert.equal(decideAcceptance({ ...base, status: "disputed" }).ok, false);
     assert.equal(
       shouldMoveToConfirmedAfterPayment({
         acceptedVersion: 2,
         issuedVersion: 2,
         paymentVerified: false,
-        status: "awaiting_customer_confirmation",
+        status: "awaiting_deposit",
       }),
       false
+    );
+    assert.equal(
+      shouldMoveToConfirmedAfterPayment({
+        acceptedVersion: 2,
+        issuedVersion: 2,
+        paymentVerified: true,
+        status: "awaiting_deposit",
+      }),
+      true
     );
     assert.equal(
       shouldMoveToConfirmedAfterPayment({

@@ -429,6 +429,13 @@ function bindFormspreeLead(form) {
     const language = fieldValue(form, "language");
     const note = [language ? "Language: " + language : "", fieldValue(form, "message")].filter(Boolean).join("\n");
     const pageUrl = String(window.location.href || "");
+    const phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(fieldValue(form, "phone")) : { ok: Boolean(fieldValue(form, "phone")), error: "A telephone number is required for journey coordination and driver communication." };
+    if (!phoneCheck.ok) {
+      sending = false;
+      if (button) button.disabled = false;
+      window.alert(phoneCheck.error);
+      return;
+    }
     const payload = {
       name: fieldValue(form, "name"),
       email: fieldValue(form, "email"),

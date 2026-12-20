@@ -278,6 +278,7 @@ test("event quote and unused quote form wait for a saved reference", async () =>
   const quoteForm = quotePage.make("form", { id: "booking-form" });
   quotePage.body.appendChild(quoteForm);
   field(quotePage, quoteForm, "input", { name: "name", value: "Ada Example" });
+  field(quotePage, quoteForm, "input", { name: "phone", value: "07700900000" });
   field(quotePage, quoteForm, "input", { name: "termsAccepted", type: "checkbox", checked: false });
   field(quotePage, quoteForm, "button", { type: "submit" });
   quotePage.body.appendChild(quotePage.make("p", { id: "terms-agreement-error" }));
