@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { httpsCallable } from "firebase/functions";
 import { doc, getDoc } from "firebase/firestore";
@@ -77,6 +77,8 @@ export default function QuotePage() {
   const [termsOk, setTermsOk] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
+  const [formError, setFormError] = useState("");
+  const formErrorRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,11 +131,12 @@ export default function QuotePage() {
   async function accept(event) {
     event.preventDefault();
     if (!journeyOk || !termsOk) {
-      setError("Tick both confirmation boxes before you confirm this booking.");
+      setFormError("Tick both confirmation boxes before you confirm this booking.");
       return;
     }
     setBusy(true);
     setError("");
+    setFormError("");
     setMessage("");
     try {
       const confirm = { phoneConfirmed: phone, journeyConfirmed: true, termsAccepted: true };
@@ -155,11 +158,17 @@ export default function QuotePage() {
         if (snap.exists()) setQuote(moneyFromBooking(snap.data()));
       }
     } catch (err) {
-      setError(err.message || "Could not accept this quote.");
+      setFormError(err.message || "Could not accept this quote.");
     } finally {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (formError && formErrorRef.current) {
+      formErrorRef.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [formError]);
 
   async function reject() {
     setBusy(true);
@@ -268,6 +277,7 @@ export default function QuotePage() {
                   Decline quote
                 </button>
               </div>
+              {formError ? <p ref={formErrorRef} role="alert" style={{ color: "#991b1b", margin: "0.75rem 0 0" }}>{formError}</p> : null}
               {declineOpen ? (
                 <p>
                   Decline this quote? No booking will be confirmed.
