@@ -42,6 +42,7 @@ const emails_1 = require("../quotes/emails");
 const londonTime_1 = require("../quotes/londonTime");
 const guestRequest_1 = require("./guestRequest");
 const guestStore_1 = require("./guestStore");
+const enquiryQueueHandlers_1 = require("./enquiryQueueHandlers");
 const bookingRevision_1 = require("./bookingRevision");
 const bookingTerms_1 = require("../terms/bookingTerms");
 const db = () => admin.firestore();
@@ -98,7 +99,7 @@ async function handleGuestBookingHttp(req, res) {
             try {
                 await (0, emails_1.sendHtmlEmail)({
                     to: saved.email,
-                    subject: `Your Spires Taxis booking request ${saved.bookingNumber}`,
+                    subject: "We've received your journey request | Spires Taxis",
                     html: (0, emails_1.guestRequestEmailHtml)({
                         name: saved.name,
                         bookingNumber: saved.bookingNumber,
@@ -108,6 +109,9 @@ async function handleGuestBookingHttp(req, res) {
                         proposedFare: typeof prepared.record.proposedFarePounds === "number"
                             ? `£${prepared.record.proposedFarePounds}`
                             : "",
+                        journey: [prepared.record.pickup, prepared.record.destination].filter(Boolean).join(" to ")
+                            + (prepared.record.dateTime ? `, ${prepared.record.dateTime}` : ""),
+                        outstanding: String(prepared.record.requestFollowUp || ""),
                     }),
                     bccAdmin: false,
                 });
@@ -123,6 +127,13 @@ async function handleGuestBookingHttp(req, res) {
         if (!saved.duplicate) {
             try {
                 await db().collection("bookings").doc(saved.bookingId).collection("audit").add({
+                    action: "booking_submitted",
+                    actor: "guest",
+                    at: firestore_1.FieldValue.serverTimestamp(),
+                    guestRequest: true,
+                    source: "website",
+                });
+                await db().collection("bookings").doc(saved.bookingId).collection("audit").add({
                     action: "terms_accepted",
                     actor: saved.email || "guest",
                     at: firestore_1.FieldValue.serverTimestamp(),
@@ -136,6 +147,19 @@ async function handleGuestBookingHttp(req, res) {
                 functions.logger.error("guest request audit failed", err);
             }
         }
+        try {
+            await (0, enquiryQueueHandlers_1.enterEnquiryQueue)(saved.bookingId);
+        }
+        catch (err) {
+            functions.logger.error("enquiry queue update failed", err);
+        }
+        let otherEnquiries = null;
+        try {
+            otherEnquiries = await (0, enquiryQueueHandlers_1.otherEnquiryCountFor)(saved.bookingId);
+        }
+        catch (err) {
+            functions.logger.error("enquiry queue count failed", err);
+        }
         res.json({
             ok: true,
             bookingNumber: saved.bookingNumber,
@@ -143,6 +167,7 @@ async function handleGuestBookingHttp(req, res) {
             emailSent,
             claimUrl,
             contactBy: String(prepared.record.contactBy || ""),
+            ...(otherEnquiries == null ? {} : { otherEnquiries }),
         });
     }
     catch (err) {

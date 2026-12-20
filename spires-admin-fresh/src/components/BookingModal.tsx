@@ -16,6 +16,7 @@ import {
   calculateAirportWaitingCharge,
 } from '../utils/airportWaitingPolicy';
 import { effectiveWorkflowStatus } from '../utils/bookingWorkflow';
+import { dispatchBlockReason, dispatchWarnings } from '../utils/dispatchGuard';
 import { applyRequestedLegStatus, hasTimedReturn, proposedLegacyReturnCorrection, reopenCompletedLeg } from '../utils/journeyLegs';
 import { airportCollectionNotes, vehicleClassRequiredMessage } from '../utils/bookingOps';
 import { getExpiryStatus } from '../utils/driverExpiry';
@@ -617,6 +618,13 @@ const BookingModal: React.FC<BookingModalProps> = ({
     const outboundFlightMissing = flightMonitoredOutbound && !String(formData.flightNumber || '').trim();
     const returnFlightMissing = flightMonitoredReturn && !String(formData.returnFlightNumber || '').trim();
     const locking = ['confirmed', 'allocated', 'completed'].includes(String(formData.status || '')) || Boolean(String(formData.driverId || '').trim());
+    if (String(formData.driverId || '').trim()) {
+      const blocked = dispatchBlockReason({ ...(editingBooking || {}), ...formData } as any);
+      if (blocked) {
+        failValidation(blocked, 'booking-section-journey');
+        return;
+      }
+    }
     if (isReturn && !cancellingSavedBooking && formData.openReturn !== true && !hasReturnPickup && !flightMonitoredReturn) {
       failValidation('Enter the return pickup time, or choose return time to be confirmed.', 'booking-section-journey');
       return;
@@ -2093,12 +2101,16 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   className="form-input"
                 >
                   <option value="pending">Pending</option>
-                  <option value="awaiting_customer_confirmation">Awaiting customer confirmation</option>
+                  <option value="awaiting_customer_confirmation">Awaiting customer acceptance</option>
+                  <option value="customer_accepted">Customer accepted</option>
+                  <option value="awaiting_deposit">Awaiting deposit</option>
                   <option value="quote_rejected">Quote declined</option>
                   <option value="confirmed">Confirmed</option>
                   <option value="allocated">Allocated</option>
                   <option value="completed">Completed</option>
                   <option value="cancelled">Cancelled</option>
+                  <option value="disputed">Disputed</option>
+                  <option value="no_show">No show</option>
                 </select>
                 {editingBooking?.id && editingBooking.outboundStatus === 'completed' ? (
                   <>
@@ -2117,6 +2129,21 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   </>
                 ) : null}
                 <p className="text-sm text-gray-600 mt-1">Confirmed records that the customer accepted, including by phone.</p>
+                {editingBooking ? dispatchWarnings(editingBooking as any).map((warning) => (
+                  <p key={warning} className="text-sm mt-1" style={{ color: "#9a3412", fontWeight: 600 }}>{warning}</p>
+                )) : null}
+                {editingBooking && dispatchBlockReason(editingBooking as any) ? (
+                  <button type="button" className="mt-2 w-full min-h-12 rounded border border-gray-300 px-3 py-2 text-sm" onClick={async () => {
+                    const reason = window.prompt("Record why driver allocation is allowed while a requirement is outstanding.");
+                    if (!reason || reason.trim().length < 3) return;
+                    try {
+                      await httpsCallable(functions, "recordDispatchOverride")({ bookingId: editingBooking.id, reason: reason.trim() });
+                      window.alert("Override recorded. Driver allocation can proceed after you reload this booking.");
+                    } catch (err) {
+                      window.alert(getCallableErrorMessage(err));
+                    }
+                  }}>Record dispatch override</button>
+                ) : null}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Subcontract operator</label>

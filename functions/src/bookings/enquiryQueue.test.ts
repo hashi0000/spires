@@ -50,6 +50,9 @@ describe("enquiry queue", () => {
     }
     assert.equal(queueClosed({ status: "pending", source: "website" }), false);
     assert.equal(queueClosed({ status: "awaiting_customer_confirmation", source: "website" }), false);
+    assert.equal(queueClosed({ status: "awaiting_deposit", source: "website" }), false);
+    assert.equal(queueClosed({ status: "disputed", source: "website" }), false);
+    assert.equal(queueClosed({ status: "no_show", source: "website" }), true);
     assert.equal(queueClosed({ status: "pending", archived: true }), true);
   });
 

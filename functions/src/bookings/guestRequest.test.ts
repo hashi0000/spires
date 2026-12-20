@@ -4,7 +4,6 @@ import { CURRENT_BOOKING_TERMS } from '../terms/bookingTerms';
 import { CURRENT_WAITING_VERSION } from "../airportWaitingPolicy";
 import {
   confirmationBlockReason,
-  CONTACT_REQUIRED_MESSAGE,
   commitGuestBooking,
   decideGuestClaim,
   guestClaimPatch,
@@ -21,7 +20,7 @@ function body(overrides: Record<string, unknown> = {}): Record<string, unknown> 
   return {
     name: "Alex Stone",
     email: "alex@example.com",
-    phone: "",
+    phone: "07776 897772",
     pickup: "1 High Street, Oxford",
     destination: "Heathrow Terminal 5",
     date: "2026-11-10",
@@ -93,12 +92,14 @@ describe("guest booking requests", () => {
     if (rejected.ok && !rejected.spam) assert.equal(rejected.record.marketingAttribution, null);
   });
 
-  it("accepts email only, mobile only, landline only, and both", () => {
+  it("accepts mobile only, landline only, and both, and rejects email only", () => {
     const emailOnly = prepare({ phone: "" });
     const mobile = prepare({ email: "", phone: "07776 897772" }, false);
     const landline = prepare({ email: "", phone: "01865 249000" }, false);
     const both = prepare({ phone: "+44 1865 249000" });
-    for (const result of [emailOnly, mobile, landline, both]) {
+    assert.equal(emailOnly.ok, false);
+    if (!emailOnly.ok) assert.match(emailOnly.error, /telephone number is required/i);
+    for (const result of [mobile, landline, both]) {
       assert.equal(result.ok, true);
       if (!result.ok || result.spam) return;
       assert.equal(result.record.status, "pending");
@@ -106,11 +107,9 @@ describe("guest booking requests", () => {
       assert.equal(result.record.uid, undefined);
       assert.equal("uid" in result.record, false);
     }
-    if (!emailOnly.ok || emailOnly.spam || !mobile.ok || mobile.spam || !landline.ok || landline.spam || !both.ok || both.spam) {
+    if (!mobile.ok || mobile.spam || !landline.ok || landline.spam || !both.ok || both.spam) {
       return;
     }
-    assert.equal(emailOnly.record.contactBy, "email");
-    assert.equal(emailOnly.claim?.email, "alex@example.com");
     assert.equal(mobile.record.contactBy, "phone");
     assert.equal(mobile.claim, null);
     assert.equal(landline.record.phone, "01865249000");
@@ -118,12 +117,13 @@ describe("guest booking requests", () => {
     assert.equal(both.record.phone, "+441865249000");
   });
 
-  it("explains that a phone number or email is required and shows the office number", () => {
-    const result = prepare({ email: "", phone: "" });
-    assert.equal(result.ok, false);
-    if (result.ok) return;
-    assert.equal(result.error, CONTACT_REQUIRED_MESSAGE);
-    assert.match(result.error, /07776 897772/);
+  it("rejects placeholder telephone numbers and still requires a telephone number when email is missing", () => {
+    const placeholder = prepare({ phone: "00000000000" });
+    assert.equal(placeholder.ok, false);
+    const missing = prepare({ email: "", phone: "" });
+    assert.equal(missing.ok, false);
+    if (missing.ok) return;
+    assert.match(missing.error, /telephone number is required/i);
   });
 
   it("stores how the customer heard about us and ignores an unknown answer", () => {

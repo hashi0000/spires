@@ -80,7 +80,7 @@ export function quoteEmailHtml(model: QuoteEmailModel): string {
     ${payment}
     ${model.collectionNote ? `<p>${escapeHtml(model.collectionNote)}</p>` : ""}
     <p>${escapeHtml(model.terms)}</p>
-    ${button(model.quoteUrl, "View and accept quote")}
+    ${button(model.quoteUrl, "Review & Confirm Booking")}
     ${payButton}
   `);
 }
@@ -183,6 +183,14 @@ export function rejectionCustomerHtml(input: {
     <p>Dear ${escapeHtml(input.customerName || "Customer")},</p>
     <p>You declined quote ${escapeHtml(input.bookingNumber)}. No booking has been confirmed.</p>
     <p>If you change your mind or need a different quote, reply to this email or call 07776 897772.</p>
+  `);
+}
+
+export function disputeAdminHtml(input: { bookingNumber: string; customerName: string }): string {
+  return shell(`
+    <h1 style="color:#002147;font-size:22px;margin:0 0 12px;">Booking disputed</h1>
+    <p>A customer reported that they did not request booking ${escapeHtml(input.bookingNumber)}.</p>
+    <p>Driver dispatch is blocked. Review the booking before any further action. The customer was not blacklisted.</p>
   `);
 }
 

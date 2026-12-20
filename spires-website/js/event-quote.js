@@ -84,7 +84,8 @@
   }
 
   function validPhone(value) {
-    if (!value) return true;
+    if (window.SpiresGuestPhone) return window.SpiresGuestPhone.check(value).ok;
+    if (!value) return false;
     return /^\+?[0-9]{8,15}$/.test(value.replace(/[\s().-]/g, ""));
   }
 
@@ -123,11 +124,9 @@
       setStatus("Enter a valid email address, or leave it blank if you have given a phone number.");
       return;
     }
-    if (!validPhone(phone)) {
-      setStatus("Enter a phone number we can call, including the area code. Mobile numbers and landlines are both fine.");
-      return;
-    }
-    if (!email && !phone) {
+    var phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(phone) : { ok: validPhone(phone), error: "A telephone number is required for journey coordination and driver communication." };
+    if (!phoneCheck.ok) {
+      setStatus(phoneCheck.error);
       if (contactError) contactError.hidden = false;
       var phoneField = field("phone");
       if (phoneField) phoneField.focus();

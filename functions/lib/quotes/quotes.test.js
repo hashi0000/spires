@@ -123,14 +123,23 @@ const airportReturn = {
     (0, node_test_1.it)("keeps advance payment awaiting confirmation until payment is verified", () => {
         const waiting = (0, quoteWorkflow_1.decideAcceptance)({ ...base, paymentRequirement: "advance" });
         strict_1.default.equal(waiting.ok, true);
-        if (waiting.ok)
+        if (waiting.ok) {
             strict_1.default.equal(waiting.substatus, "awaiting_payment");
+            strict_1.default.equal(waiting.nextStatus, "awaiting_deposit");
+        }
+        strict_1.default.equal((0, quoteWorkflow_1.decideAcceptance)({ ...base, status: "disputed" }).ok, false);
         strict_1.default.equal((0, quoteWorkflow_1.shouldMoveToConfirmedAfterPayment)({
             acceptedVersion: 2,
             issuedVersion: 2,
             paymentVerified: false,
-            status: "awaiting_customer_confirmation",
+            status: "awaiting_deposit",
         }), false);
+        strict_1.default.equal((0, quoteWorkflow_1.shouldMoveToConfirmedAfterPayment)({
+            acceptedVersion: 2,
+            issuedVersion: 2,
+            paymentVerified: true,
+            status: "awaiting_deposit",
+        }), true);
         strict_1.default.equal((0, quoteWorkflow_1.shouldMoveToConfirmedAfterPayment)({
             acceptedVersion: 2,
             issuedVersion: 2,

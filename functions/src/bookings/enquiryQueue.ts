@@ -7,6 +7,7 @@ export const QUEUE_CLOSED_STATUSES = [
   "cancelled",
   "declined",
   "archived",
+  "no_show",
 ] as const;
 
 const CUSTOMER_SOURCES = new Set(["website", "customer_app"]);

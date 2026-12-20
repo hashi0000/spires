@@ -11,8 +11,11 @@ import { CompleteJobActions } from "./CompleteJobActions";
 
 const STATUS_OPTIONS: { value: JourneyLegStatus; label: string }[] = [
   { value: "pending", label: "Pending" },
-  { value: "awaiting_customer_confirmation", label: "Awaiting customer confirmation" },
+  { value: "awaiting_customer_confirmation", label: "Awaiting customer acceptance" },
+  { value: "awaiting_deposit", label: "Awaiting deposit" },
   { value: "quote_rejected", label: "Quote declined" },
+  { value: "disputed", label: "Disputed" },
+  { value: "no_show", label: "No show" },
   { value: "confirmed", label: "Confirmed" },
   { value: "allocated", label: "Allocated" },
   { value: "completed", label: "Completed" },

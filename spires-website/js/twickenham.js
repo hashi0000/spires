@@ -7,7 +7,7 @@
     ? "http://127.0.0.1:5001/demo-spires/us-central1/submitWebsiteQuote"
     : "https://us-central1-spires-taxis.cloudfunctions.net/submitWebsiteQuote";
   var officePhone = "07776 897772";
-  var contactMessage = "Please provide a phone number or email address so we can respond to your request. You can also call us on " + officePhone + ".";
+  var contactMessage = "A telephone number is required for journey coordination and driver communication. Enter a UK or international number we can call. You can also call us on " + officePhone + ".";
   var destination = "Allianz Stadium, Twickenham";
   var fixtureField = document.getElementById("tw-fixture");
   var attendance = document.getElementById("tw-attendance");
@@ -58,7 +58,8 @@
   }
 
   function validPhone(value) {
-    if (!value) return true;
+    if (window.SpiresGuestPhone) return window.SpiresGuestPhone.check(value).ok;
+    if (!value) return false;
     return /^\+?[0-9]{8,15}$/.test(value.replace(/[\s().-]/g, ""));
   }
 
@@ -367,14 +368,12 @@
       setStatus("Enter a valid email address, or leave it blank if you have given a phone number.");
       return;
     }
-    if (!validPhone(phone)) {
-      setStatus("Enter a phone number we can call, including the area code. Mobile numbers and landlines are both fine.");
-      return;
-    }
-    if (!email && !phone) {
+    var phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(phone) : { ok: validPhone(phone), error: contactMessage };
+    if (!phoneCheck.ok) {
+      setStatus(phoneCheck.error || contactMessage);
       if (contactError) {
         contactError.hidden = false;
-        contactError.textContent = contactMessage;
+        contactError.textContent = phoneCheck.error || contactMessage;
       }
       var phoneField = document.getElementById("tw-phone");
       if (phoneField) phoneField.focus();

@@ -18,8 +18,8 @@ export interface CustomerBooking {
   time?: string;
   passengers?: number;
   notes?: string;
-  status?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
-  customerStatus?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
+  status?: 'pending' | 'awaiting_customer_confirmation' | 'customer_accepted' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled' | 'disputed' | 'no_show';
+  customerStatus?: 'pending' | 'awaiting_customer_confirmation' | 'customer_accepted' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled' | 'disputed' | 'no_show';
   createdAt?: any;
   updatedAt?: any;
   actualFare?: number;
@@ -87,7 +87,11 @@ export const mapCustomerToAdminBooking = (customerBooking: CustomerBooking): Par
   if (
     direct === 'pending' ||
     direct === 'awaiting_customer_confirmation' ||
+    direct === 'customer_accepted' ||
+    direct === 'awaiting_deposit' ||
     direct === 'quote_rejected' ||
+    direct === 'disputed' ||
+    direct === 'no_show' ||
     direct === 'confirmed' ||
     direct === 'allocated' ||
     direct === 'completed' ||

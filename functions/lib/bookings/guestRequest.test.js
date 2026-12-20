@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const bookingTerms_1 = require("../terms/bookingTerms");
+const airportWaitingPolicy_1 = require("../airportWaitingPolicy");
 const guestRequest_1 = require("./guestRequest");
 const paymentMethod_1 = require("./paymentMethod");
 const today = "2026-11-02";
@@ -14,7 +15,7 @@ function body(overrides = {}) {
     return {
         name: "Alex Stone",
         email: "alex@example.com",
-        phone: "",
+        phone: "07776 897772",
         pickup: "1 High Street, Oxford",
         destination: "Heathrow Terminal 5",
         date: "2026-11-10",
@@ -84,12 +85,15 @@ class MemoryGuestDb {
         if (rejected.ok && !rejected.spam)
             strict_1.default.equal(rejected.record.marketingAttribution, null);
     });
-    (0, node_test_1.it)("accepts email only, mobile only, landline only, and both", () => {
+    (0, node_test_1.it)("accepts mobile only, landline only, and both, and rejects email only", () => {
         const emailOnly = prepare({ phone: "" });
         const mobile = prepare({ email: "", phone: "07776 897772" }, false);
         const landline = prepare({ email: "", phone: "01865 249000" }, false);
         const both = prepare({ phone: "+44 1865 249000" });
-        for (const result of [emailOnly, mobile, landline, both]) {
+        strict_1.default.equal(emailOnly.ok, false);
+        if (!emailOnly.ok)
+            strict_1.default.match(emailOnly.error, /telephone number is required/i);
+        for (const result of [mobile, landline, both]) {
             strict_1.default.equal(result.ok, true);
             if (!result.ok || result.spam)
                 return;
@@ -98,24 +102,23 @@ class MemoryGuestDb {
             strict_1.default.equal(result.record.uid, undefined);
             strict_1.default.equal("uid" in result.record, false);
         }
-        if (!emailOnly.ok || emailOnly.spam || !mobile.ok || mobile.spam || !landline.ok || landline.spam || !both.ok || both.spam) {
+        if (!mobile.ok || mobile.spam || !landline.ok || landline.spam || !both.ok || both.spam) {
             return;
         }
-        strict_1.default.equal(emailOnly.record.contactBy, "email");
-        strict_1.default.equal(emailOnly.claim?.email, "alex@example.com");
         strict_1.default.equal(mobile.record.contactBy, "phone");
         strict_1.default.equal(mobile.claim, null);
         strict_1.default.equal(landline.record.phone, "01865249000");
         strict_1.default.equal(both.record.contactBy, "both");
         strict_1.default.equal(both.record.phone, "+441865249000");
     });
-    (0, node_test_1.it)("explains that a phone number or email is required and shows the office number", () => {
-        const result = prepare({ email: "", phone: "" });
-        strict_1.default.equal(result.ok, false);
-        if (result.ok)
+    (0, node_test_1.it)("rejects placeholder telephone numbers and still requires a telephone number when email is missing", () => {
+        const placeholder = prepare({ phone: "00000000000" });
+        strict_1.default.equal(placeholder.ok, false);
+        const missing = prepare({ email: "", phone: "" });
+        strict_1.default.equal(missing.ok, false);
+        if (missing.ok)
             return;
-        strict_1.default.equal(result.error, guestRequest_1.CONTACT_REQUIRED_MESSAGE);
-        strict_1.default.match(result.error, /07776 897772/);
+        strict_1.default.match(missing.error, /telephone number is required/i);
     });
     (0, node_test_1.it)("stores how the customer heard about us and ignores an unknown answer", () => {
         const chosen = prepare({ heardAbout: "google", heardAboutDetail: "should not be kept" });
@@ -362,6 +365,103 @@ class MemoryGuestDb {
         strict_1.default.equal(result.record.adminStatus, "pending");
         strict_1.default.equal(result.record.serviceType, undefined);
         strict_1.default.equal(result.record.proposedFarePounds, undefined);
+    });
+});
+(0, node_test_1.describe)("return quotation gaps", () => {
+    const monitored = {
+        bookingType: "return",
+        pickup: "Witney",
+        destination: "Heathrow Terminal 3",
+        date: "2027-01-26",
+        time: "13:00",
+        returnDate: "2027-02-05",
+        returnPickupLocation: "Heathrow Terminal 3",
+        returnDestination: "Witney",
+        returnAirportCollection: true,
+        returnCollectionLocationKind: "terminal",
+        returnCollectionArrangement: "flight_monitored",
+        waitingPolicyVersion: airportWaitingPolicy_1.CURRENT_WAITING_VERSION,
+    };
+    (0, node_test_1.it)("accepts a flight-monitored return landing without inventing a pickup time", () => {
+        const result = prepare({
+            ...monitored,
+            returnTime: "",
+            returnFlightNumber: "CX255",
+            returnLandingTime: "06:50",
+        });
+        strict_1.default.equal(result.ok, true);
+        if (!result.ok || result.spam)
+            return;
+        strict_1.default.equal(result.record.status, "pending");
+        strict_1.default.equal(result.record.returnPickupTime, "");
+        strict_1.default.equal(result.record.returnDateTime, "");
+        strict_1.default.equal(result.record.returnLandingTime, "06:50");
+        strict_1.default.equal(result.record.returnFlightNumber, "CX255");
+        strict_1.default.equal(result.record.returnArrivalDate, "2027-02-05");
+        strict_1.default.equal(result.record.returnCollectionLocation, "Heathrow Terminal 3");
+        strict_1.default.equal(result.record.returnCollectionArrangement, "flight_monitored");
+        strict_1.default.equal(result.record.returnTimeToBeConfirmed, false);
+        strict_1.default.equal(result.record.returnFlightDetailsToFollow, false);
+        strict_1.default.equal(result.record.requestFollowUp, "");
+        strict_1.default.equal((0, guestRequest_1.confirmationBlockReason)(result.record), "");
+        strict_1.default.equal(String(result.record.returnPickupTime).includes("00:00"), false);
+    });
+    (0, node_test_1.it)("keeps a same-day landing that is earlier than the outbound pickup off the pickup clock", () => {
+        const result = prepare({
+            ...monitored,
+            date: "2027-02-05",
+            returnTime: "06:50",
+            returnFlightNumber: "CX255",
+        });
+        strict_1.default.equal(result.ok, true);
+        if (!result.ok || result.spam)
+            return;
+        strict_1.default.equal(result.record.returnPickupTime, "");
+        strict_1.default.equal(result.record.returnLandingTime, "06:50");
+    });
+    (0, node_test_1.it)("accepts an unknown return time and missing flight details, and blocks confirmation", () => {
+        const result = prepare({
+            ...monitored,
+            openReturn: true,
+            returnTime: "",
+            returnFlightNumber: "",
+        });
+        strict_1.default.equal(result.ok, true);
+        if (!result.ok || result.spam)
+            return;
+        strict_1.default.equal(result.record.returnPickupTime, "");
+        strict_1.default.equal(result.record.returnTimeToBeConfirmed, true);
+        strict_1.default.equal(result.record.returnFlightDetailsToFollow, true);
+        strict_1.default.match(String(result.record.requestFollowUp), /Return time to be confirmed/);
+        strict_1.default.match(String(result.record.requestFollowUp), /Flight details to follow/);
+        strict_1.default.match((0, guestRequest_1.confirmationBlockReason)(result.record), /stay blocked/);
+        strict_1.default.equal(String(result.record.returnPickupTime).includes("00:00"), false);
+    });
+    (0, node_test_1.it)("ignores return fields after the journey is changed back to one way", () => {
+        const result = prepare({
+            ...monitored,
+            bookingType: "one_way",
+            returnTime: "",
+            returnFlightNumber: "",
+        });
+        strict_1.default.equal(result.ok, true);
+        if (!result.ok || result.spam)
+            return;
+        strict_1.default.equal(result.record.bookingType, "one_way");
+        strict_1.default.equal(result.record.returnPickupTime, "");
+        strict_1.default.equal(result.record.returnTimeToBeConfirmed, false);
+    });
+    (0, node_test_1.it)("still requires the fixed-time acknowledgement when a return clock time is set", () => {
+        const result = prepare({
+            ...monitored,
+            returnCollectionArrangement: "fixed_time",
+            returnTime: "16:00",
+            returnFixedTimeAcknowledged: false,
+        });
+        strict_1.default.equal(result.ok, false);
+        if (result.ok)
+            return;
+        strict_1.default.match(result.error, /will not be flight monitored/);
     });
 });
 (0, node_test_1.describe)("guest request rate window", () => {

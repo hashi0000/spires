@@ -21,6 +21,7 @@ exports.QUEUE_CLOSED_STATUSES = [
     "cancelled",
     "declined",
     "archived",
+    "no_show",
 ];
 const CUSTOMER_SOURCES = new Set(["website", "customer_app"]);
 const MANUAL_METHODS = new Set(["whatsapp", "telephone", "email", "other"]);

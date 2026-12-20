@@ -104,15 +104,15 @@ export interface Booking {
   returnVehicleId?: string;
   vehicleId?: string;
   subContract?: string;
-  status: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled';
+  status: 'pending' | 'awaiting_customer_confirmation' | 'customer_accepted' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled' | 'disputed' | 'no_show';
   /** Increments on every successful save. A stale screen cannot overwrite a newer save. */
   revision?: number;
   /** Workflow status shown to staff when it differs from the stored customer status. */
-  adminStatus?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled';
+  adminStatus?: 'pending' | 'awaiting_customer_confirmation' | 'customer_accepted' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled' | 'disputed' | 'no_show';
   /** Set when the outbound is completed separately from the return. Missing on older records. */
-  outboundStatus?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled' | 'needs_review';
+  outboundStatus?: 'pending' | 'awaiting_customer_confirmation' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled' | 'needs_review' | 'disputed' | 'no_show';
   /** Set when the return is confirmed separately from the outbound. Missing means it still follows the booking status. */
-  returnStatus?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled' | 'needs_review';
+  returnStatus?: 'pending' | 'awaiting_customer_confirmation' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'cancelled' | 'needs_review' | 'disputed' | 'no_show';
   quoteAcceptanceSubstatus?: '' | 'awaiting_payment';
   quoteRejectedVersion?: number;
   quoteRejectedAt?: string;
@@ -254,7 +254,7 @@ export interface ExtendedBooking extends Omit<Booking, 'actualFare' | 'depositAm
   invoiceId?: string;
   invoicedBillingKeys?: string[];
   invoiceLinks?: Array<{ key: string; invoiceId: string; invoiceNumber: string }>;
-  customerStatus?: 'pending' | 'awaiting_customer_confirmation' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled';
+  customerStatus?: 'pending' | 'awaiting_customer_confirmation' | 'customer_accepted' | 'awaiting_deposit' | 'quote_rejected' | 'confirmed' | 'allocated' | 'completed' | 'paid' | 'cancelled' | 'disputed' | 'no_show';
   returnTrip?: boolean;
   returnDateTime?: string;
   flightNumber?: string;

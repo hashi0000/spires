@@ -2,6 +2,7 @@ import { doc, runTransaction, serverTimestamp, type Firestore, type UpdateData }
 import { httpsCallable, type Functions } from "firebase/functions";
 import type { Booking } from "../types/types";
 import { allocationConflict, allocationUpdate, pairedAllocationUpdate } from "./allocation";
+import { dispatchBlockReason } from "./dispatchGuard";
 import { completeJourneyLeg, setJourneyLegStatus, type JourneyLegName, type JourneyLegStatus } from "./journeyLegs";
 
 export const BOOKING_CONFLICT_MESSAGE = "This booking was saved in another session. Your edits are still on this screen. Reload the saved booking, then apply your changes again.";
@@ -18,6 +19,10 @@ export async function commitQuickAllocation(
   options: { acknowledgeOverlap?: boolean } = {}
 ): Promise<void> {
   if (!booking.id) throw new Error("This booking has no id.");
+  if (driverId) {
+    const blocked = dispatchBlockReason(booking);
+    if (blocked) throw new Error(blocked);
+  }
   const conflict = allocationConflict(booking, leg, driverId, vehicleId, others);
   if (conflict && !options.acknowledgeOverlap) throw new Error(conflict);
   const expected = Number(booking.revision || 0);
@@ -42,6 +47,10 @@ export async function commitPairedAllocation(
   options: { acknowledgeOverlap?: boolean } = {}
 ): Promise<void> {
   if (!booking.id) throw new Error("This booking has no id.");
+  if (driverId) {
+    const blocked = dispatchBlockReason(booking);
+    if (blocked) throw new Error(blocked);
+  }
   const outboundConflict = allocationConflict(booking, "outbound", driverId, vehicleId, others);
   const returnConflict = allocationConflict(booking, "return", driverId, vehicleId, others);
   if ((outboundConflict || returnConflict) && !options.acknowledgeOverlap) throw new Error(outboundConflict || returnConflict);

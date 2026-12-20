@@ -421,8 +421,10 @@ export default function Dashboard() {
                     <span className="route-destination">{booking.destination || "N/A"}</span>
                   </div>
                   <span className={`status-badge status-${(booking.status || "pending").toLowerCase()}`}>
-                    {booking.quoteAcceptanceSubstatus === "awaiting_payment"
-                      ? "Quote accepted — Balance due"
+                    {booking.status === "disputed"
+                      ? "Disputed"
+                      : booking.status === "awaiting_deposit" || booking.quoteAcceptanceSubstatus === "awaiting_payment"
+                      ? "Quote accepted. Balance due"
                       : booking.status === "quote_rejected"
                         ? "Quote declined"
                       : booking.status === "awaiting_customer_confirmation"

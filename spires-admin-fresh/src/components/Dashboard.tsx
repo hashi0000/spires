@@ -214,7 +214,7 @@ const Dashboard: React.FC<DashboardProps> = ({
       const status = effectiveWorkflowStatus(booking);
       if (status === 'cancelled') continue;
 
-      if (status === 'pending' || status === 'awaiting_customer_confirmation') {
+      if (status === 'pending' || status === 'awaiting_customer_confirmation' || status === 'awaiting_deposit' || status === 'disputed') {
         const pickup = getBookingPickupDate(booking) || now;
         newEnquiries.push({
           key: `enq-${booking.id || booking.bookingNumber}`,
