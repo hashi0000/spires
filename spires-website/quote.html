@@ -31,6 +31,7 @@
       <article id="quote-card" class="card" hidden></article>
     </div>
   </main>
+  <script src="/js/payment-display.js?v=2"></script>
   <script>
     var api = (location.hostname === "127.0.0.1" || location.hostname === "localhost")
       ? "http://127.0.0.1:5001/demo-spires/us-central1/quotePublic"
@@ -107,9 +108,9 @@
           + (quote.flightNumber ? " · Flight " + quote.flightNumber : "")
           + (quote.collectionLocation ? " · " + quote.collectionLocation : ""))
         : "";
-      var money = quote.depositRequired
-        ? "Deposit required: " + quote.amountRequested + ". Remaining balance: " + (quote.remainingBalance || "")
-        : "Payment can be made later. Remaining balance: " + (quote.remainingBalance || quote.finalFare);
+      var luggageLabel = quote.luggage == null || quote.luggage === "" || String(quote.luggage) === "null" || String(quote.luggage) === "undefined"
+        ? "Not recorded"
+        : String(quote.luggage);
       var stateLine = cancelled
         ? "This booking is cancelled."
         : disputed
@@ -152,14 +153,12 @@
         row("Destination", quote.destination) +
         (returnLine ? row("Return journey", returnLine) : "") +
         row("Passengers", quote.passengers) +
-        row("Luggage", quote.luggage === "" ? "" : String(quote.luggage)) +
+        row("Luggage", luggageLabel) +
         row("Vehicle category", quote.vehicle) +
         (collection ? row("Flight and collection", collection) : "") +
-        row("Total agreed fare", quote.finalFare) +
-        (quote.depositRequired ? row("Required deposit", quote.amountRequested) : "") +
-        row("Remaining balance", quote.remainingBalance || "") +
+        (quote.paymentRows || []).map(function (item) { return row(item.label, item.value); }).join("") +
+        (!(quote.paymentRows || []).length ? row("Total agreed fare", quote.fareLabel || quote.finalFare) + row("Total outstanding balance", quote.remainingBalance || "") : "") +
         row("Telephone number", quote.phoneMasked || "Not recorded") +
-        "<p>" + esc(money) + "</p>" +
         (locked ? "" : "<p>" + esc(quote.terms) + "</p>") +
         (quote.paymentUrl && !rejected && !disputed ? '<p><a class="btn btn--primary" href="' + esc(quote.paymentUrl) + '" target="_blank" rel="noopener noreferrer">Pay securely</a></p>' : "") +
         actions;

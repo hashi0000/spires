@@ -5,6 +5,7 @@ import { channelForStaffGoogleAds } from '../utils/advertisingResults';
 import { Plus, Edit3, Trash2, Download, Calendar, DollarSign, Filter, X, Copy, AlertCircle, Mail, ArrowLeftRight, Send } from 'lucide-react';
 import { Booking, Driver, Vehicle, ExtendedBooking } from '../types/types';
 import { bookingMoney } from '../utils/bookingMoney';
+import { paymentDisplay } from '../utils/paymentDisplay';
 import { effectiveWorkflowStatus, bookingMatchesStatusFilter, workflowBadgeClass, workflowStatusLabel } from '../utils/bookingWorkflow';
 import { executiveAwaitingAvailability, formatVehicleTypeLabel } from '../utils/vehicleTypes';
 import { isCustomerBooking, isPendingIncomingRequest } from '../utils/bookingMapper';
@@ -987,7 +988,8 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                     const badgeClass = shownStatus === 'needs_review' ? 'badge-awaiting' : workflowBadgeClass(shownStatus);
                     const driverLabel = driver?.name || (leg?.leg === 'return' ? 'Driver not confirmed' : 'Unassigned');
                     const fareAlreadyShown = shownRows.slice(0, rowIndex).some((row) => (row.booking.id || row.booking.bookingNumber) === (booking.id || booking.bookingNumber));
-                    const fareText = fareAlreadyShown ? 'Included in the booking total' : bookingTotalLabel(bookingMoney(booking).totalPence / 100);
+                    const payView = paymentDisplay(booking as unknown as Record<string, unknown>);
+                    const fareText = fareAlreadyShown ? 'Included in the booking total' : (payView.fareRecorded ? bookingTotalLabel(payView.farePence / 100) : payView.fareLabel);
                     const stopsNeedFare = extraStopsNeedAgreement(hasExtraStops(normaliseStops(ext.stops, booking.pickupLocation, booking.destination)) || hasExtraStops(normaliseStops(ext.returnStops, ext.returnPickupLocation, ext.returnDestination)), (ext as { extraStopsIncludedInFare?: boolean }).extraStopsIncludedInFare === true);
                     const unreconciled = legacyPaidWithoutAmount(booking.paymentStatus, booking.amountReceivedPence);
                     const selectionKey = booking.id ? jobSelectionKey(booking.id, resolveJobCardLeg(leg)) : '';
@@ -1045,6 +1047,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                             <QuickBookingActions booking={booking} leg={leg?.leg || 'booking'} drivers={drivers} vehicles={vehicles} bookings={bookings} />
                           </details>
                           {receivedPence > 0 && balancePence > 0 ? <div className="booking-balance">Received £{(receivedPence / 100).toFixed(2)} · Remaining £{(balancePence / 100).toFixed(2)}</div> : null}
+                          <div className="booking-balance">Total agreed fare {payView.fareLabel} · Deposit required {payView.depositRequiredPence > 0 ? payView.money(payView.depositRequiredPence) : 'No deposit required'} · Deposit received {payView.money(payView.depositReceivedPence)} · Amount paid {payView.money(payView.amountPaidPence)} · Amount currently due {payView.fareRecorded ? payView.money(payView.amountCurrentlyDuePence) : payView.fareLabel} · Total outstanding balance {payView.fareRecorded ? payView.money(payView.totalOutstandingPence) : payView.fareLabel} · Balance after required deposit {payView.fareRecorded ? payView.money(payView.balanceAfterDepositPence) : payView.fareLabel} · {payView.paymentLabel}</div>
                           {booking.quoteEmailStatus === 'failed' ? <p role="status" className="booking-failed">Quote email failed. Open booking to retry.</p> : null}
                         </td>
                         <td className={unassigned ? 'booking-unassigned' : undefined}>{driverLabel}{vehicle?.registration ? ` · ${vehicle.registration}` : ''}</td>

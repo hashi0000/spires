@@ -178,11 +178,29 @@ export function shouldMoveToConfirmedAfterPayment(input: {
   );
 }
 
-type BookingWorkflow = { status?: string | null; adminStatus?: string | null; customerStatus?: string | null };
+type BookingWorkflow = {
+  status?: string | null;
+  adminStatus?: string | null;
+  customerStatus?: string | null;
+  outboundStatus?: string | null;
+  returnStatus?: string | null;
+  bookingType?: string | null;
+  returnTrip?: boolean | null;
+};
 
 /** Main status wins. Preserve the historical confirmed/admin-allocated representation. */
 export function effectiveWorkflowStatus(data: BookingWorkflow): string {
   const primary = data.status || data.adminStatus || data.customerStatus || "pending";
+  if (primary === "cancelled" || data.status === "cancelled" || data.customerStatus === "cancelled" || data.adminStatus === "cancelled") {
+    return "cancelled";
+  }
+  if (primary === "disputed" || data.adminStatus === "disputed" || data.customerStatus === "disputed") return "disputed";
+  if (primary === "completed") return "completed";
+  const hasReturn = data.bookingType === "return" || data.returnTrip === true;
+  if (!hasReturn && data.outboundStatus === "completed") return "completed";
+  if (hasReturn && data.outboundStatus === "completed" && (data.returnStatus === "completed" || data.returnStatus === "cancelled")) {
+    return "completed";
+  }
   if (primary === "paid") return "needs_review";
   if (primary === "confirmed" && ["allocated", "completed"].includes(data.adminStatus || "")) {
     return data.adminStatus!;
@@ -200,7 +218,22 @@ type ConfirmationBooking = BookingWorkflow & {
   email?: string | null;
   pickupTime?: unknown;
   dateTime?: unknown;
+  quoteIssuedVersion?: unknown;
+  quoteAcceptedVersion?: unknown;
+  staffConfirmationReason?: unknown;
+  source?: unknown;
+  guestRequest?: unknown;
 };
+
+function confirmationEvidence(data: ConfirmationBooking): boolean {
+  const issued = Number(data.quoteIssuedVersion) || 0;
+  const accepted = Number(data.quoteAcceptedVersion) || 0;
+  if (issued > 0 && accepted === issued) return true;
+  if (String(data.staffConfirmationReason || "").trim().length >= 3) return true;
+  const source = String(data.source || "");
+  const guest = data.guestRequest === true || source === "website" || source === "customer_app";
+  return !guest && issued === 0;
+}
 
 /** Earliest known outbound pickup instant, or null when missing/invalid. */
 export function bookingPickupMs(data: { pickupTime?: unknown; dateTime?: unknown }): number | null {
@@ -237,8 +270,9 @@ export function shouldSendConfirmation(
   after: ConfirmationBooking,
   nowMs: number = Date.now()
 ): boolean {
-  if (effectiveWorkflowStatus(after) === "completed") return false;
+  if (effectiveWorkflowStatus(after) === "completed" || effectiveWorkflowStatus(after) === "cancelled" || effectiveWorkflowStatus(after) === "disputed") return false;
   if (after.confirmationEmailSentAt || !isWorkflowConfirmed(after)) return false;
+  if (!confirmationEvidence(after)) return false;
   // Catching up past journeys (assign driver, confirm late, fill contacts) must not email.
   if (bookingPickupHasPassed(after, nowMs)) return false;
   // Only when the booking newly becomes confirmed. Contact merges and email corrections stay silent.

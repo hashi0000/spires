@@ -18,6 +18,9 @@ export type DispatchBooking = {
 };
 
 function workflowStatus(data: DispatchBooking): string {
+  const values = [data.status, data.adminStatus, data.customerStatus].map((value) => String(value || ""));
+  if (values.includes("cancelled")) return "cancelled";
+  if (values.includes("disputed")) return "disputed";
   return String(data.status || data.adminStatus || data.customerStatus || "pending");
 }
 
@@ -62,13 +65,13 @@ export function dispatchWarnings(data: DispatchBooking): string[] {
 
 export function dispatchBlockReason(data: DispatchBooking): string {
   const status = workflowStatus(data);
-  if (String(data.dispatchOverrideReason || "").trim().length >= 3) return "";
   if (status === "cancelled" || status === "no_show") {
     return "This booking is cancelled or marked as a no show. Driver allocation stays blocked.";
   }
   if (status === "disputed") {
     return "This booking is disputed. Driver dispatch stays blocked until an admin reviews it.";
   }
+  if (String(data.dispatchOverrideReason || "").trim().length >= 3) return "";
   if (historicalConfirmed(data)) return "";
   if (Number(data.quoteIssuedVersion) > 0 && !quoteAccepted(data) && status !== "quote_rejected") {
     return "Customer acceptance is not verified. Driver allocation stays blocked.";

@@ -32,6 +32,9 @@ export type QuoteEmailModel = {
   returnLeg: string;
   normalFare: string;
   discount: string;
+  seasonalSurcharge?: string;
+  supplementDescription?: string;
+  supplementAmount?: string;
   finalFare: string;
   validUntil: string;
   paymentRequirement: "advance" | "later";
@@ -41,6 +44,7 @@ export type QuoteEmailModel = {
   paymentUrl: string;
   terms: string;
   collectionNote?: string;
+  paymentRows?: Array<{ label: string; value: string }>;
 };
 
 function shell(inner: string): string {
@@ -73,9 +77,14 @@ export function quoteEmailHtml(model: QuoteEmailModel): string {
     ${model.vehicleLabel === "Executive Car" ? `<p>${escapeHtml(EXECUTIVE_CUSTOMER_WORDING)}</p><p>${escapeHtml(EXECUTIVE_PARTNER_NOTE)}</p>` : ""}
     <p>Outbound: ${escapeHtml(model.outbound)}</p>
     ${model.returnLeg ? `<p>Return: ${escapeHtml(model.returnLeg)}</p>` : ""}
-    <p>Normal fare ${escapeHtml(model.normalFare)}<br>
+    <p>Base fare ${escapeHtml(model.normalFare)}<br>
     Promotion discount ${escapeHtml(model.discount)}<br>
+    ${model.seasonalSurcharge && model.seasonalSurcharge !== "£0.00" ? `Seasonal surcharge ${escapeHtml(model.seasonalSurcharge)}<br>` : ""}
+    ${model.supplementAmount && model.supplementAmount !== "£0.00" ? `${escapeHtml(model.supplementDescription || "Supplement")} ${escapeHtml(model.supplementAmount)}<br>` : ""}
     <strong>Final quote ${escapeHtml(model.finalFare)}</strong></p>
+    <p>${(model.paymentRows && model.paymentRows.length
+      ? model.paymentRows.map((row) => `${escapeHtml(row.label)} ${escapeHtml(row.value)}`).join("<br>")
+      : `Total agreed fare ${escapeHtml(model.finalFare)}<br>${model.paymentRequirement === "advance" ? `${escapeHtml(model.paymentDescription)} required ${escapeHtml(model.amountRequested)}<br>` : "No advance payment required<br>"}Amount currently due ${escapeHtml(model.paymentRequirement === "advance" ? model.amountRequested : model.finalFare)}`)}</p>
     ${model.validUntil ? `<p>This quote is valid until ${escapeHtml(model.validUntil)}.</p>` : ""}
     ${payment}
     ${model.collectionNote ? `<p>${escapeHtml(model.collectionNote)}</p>` : ""}

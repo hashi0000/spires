@@ -100,6 +100,7 @@ const other = testEnv.authenticatedContext("customer-2", { email: "other@example
 const staff = testEnv.authenticatedContext("staff-1", { email: "hashim@spires.com" }).firestore();
 const family = testEnv.authenticatedContext("family-1", { email: "family@example.com", familyJobs: true }).firestore();
 const claimOnly = testEnv.authenticatedContext("family-2", { email: "family@example.com", familyJobs: true }).firestore();
+const driver = testEnv.authenticatedContext("driver-user", { driverJobs: true, driverId: "driver-1" }).firestore();
 const signedOut = testEnv.unauthenticatedContext().firestore();
 
 await assertSucceeds(getDoc(doc(customer, "bookings/customer-job")));
@@ -144,17 +145,23 @@ await assertFails(updateDoc(doc(family, "bookings/assign-done"), {
   outboundStatus: "allocated",
   revision: 3,
 }));
-await assertFails(getDoc(doc(staff, "bookings/customer-job/audit/event-1")));
+await assertSucceeds(getDoc(doc(staff, "bookings/customer-job/audit/event-1")));
 
 await assertFails(getDoc(doc(claimOnly, "drivers/driver-1")));
+await assertFails(getDoc(doc(family, "bookings/family-existing")));
+await assertFails(getDoc(doc(family, "bookings/customer-job")));
 await assertSucceeds(getDoc(doc(family, "drivers/driver-1")));
 await assertSucceeds(getDoc(doc(family, "vehicles/vehicle-1")));
 await assertSucceeds(setDoc(doc(family, "bookings/family-new"), familyJob));
 await assertFails(setDoc(doc(family, "bookings/family-stale"), { ...familyJob, bookingNumber: "SP900004", revision: 0 }));
 await assertSucceeds(updateDoc(doc(family, "bookings/family-new"), { notes: "Terminal 5", revision: 2 }));
 await assertFails(updateDoc(doc(family, "bookings/family-new"), { notes: "Lost update", revision: 2 }));
-await assertSucceeds(updateDoc(doc(family, "bookings/family-existing"), { actualFare: 45, revision: 2 }));
+await assertFails(updateDoc(doc(family, "bookings/family-existing"), { actualFare: 45, revision: 2 }));
+await assertFails(updateDoc(doc(family, "bookings/family-existing"), { completionCorrectionReason: "Family cannot correct completion", revision: 2 }));
+await assertSucceeds(updateDoc(doc(staff, "bookings/family-existing"), { actualFare: 45, revision: 2 }));
 await assertFails(updateDoc(doc(family, "bookings/customer-job"), { actualFare: 1 }));
+await assertFails(updateDoc(doc(driver, "bookings/assigned-job"), { actualFare: 1, revision: 2 }));
+await assertFails(updateDoc(doc(driver, "bookings/assigned-job"), { status: "completed", revision: 2 }));
 await assertFails(updateDoc(doc(family, "bookings/customer-job"), { amountReceivedPence: 0 }));
 await assertFails(updateDoc(doc(family, "bookings/customer-job"), { issuedQuote: { finalFarePence: 1 } }));
 await assertFails(updateDoc(doc(family, "bookings/customer-job"), { uid: "family-1" }));
@@ -175,7 +182,7 @@ await assertFails(updateDoc(doc(family, "bookings/assigned-job"), { ...completio
 await assertFails(updateDoc(doc(family, "bookings/cancelled-job"), completion));
 await assertFails(updateDoc(doc(customer, "bookings/assigned-job"), completion));
 await assertSucceeds(updateDoc(doc(family, "bookings/assigned-job"), completion));
-const saved = await getDoc(doc(family, "bookings/assigned-job"));
+const saved = await getDoc(doc(staff, "bookings/assigned-job"));
 assert.equal(saved.data().status, "completed");
 assert.equal(saved.data().actualFare, 92);
 assert.equal(saved.data().paymentStatus, "pending");

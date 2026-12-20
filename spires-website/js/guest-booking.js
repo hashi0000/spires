@@ -6,7 +6,7 @@
     ? "http://127.0.0.1:5001/demo-spires/us-central1/submitWebsiteQuote"
     : "https://us-central1-spires-taxis.cloudfunctions.net/submitWebsiteQuote";
   var officePhone = "07776 897772";
-  var contactMessage = "A telephone number is required for journey coordination and driver communication. Enter a UK or international number we can call. You can also call us on " + officePhone + ".";
+  var contactMessage = "A mobile number is required for journey coordination and driver communication. Enter a UK or international mobile number we can call. You can also call us on " + officePhone + ".";
   var journey = document.getElementById("journey");
   var returnFields = document.getElementById("return-fields");
   var airport = document.getElementById("airport-collection");
@@ -471,14 +471,28 @@
     }
   }
 
-  function submissionId() {
+  function submissionFingerprint(payload) {
+    return [
+      payload.phone, payload.email, payload.pickup, payload.destination, payload.date, payload.time,
+      payload.bookingType, payload.returnDate, payload.returnTime, payload.vehicleType, payload.passengers
+    ].join("|");
+  }
+
+  function submissionId(fingerprint) {
     var key = "spires-guest-submission";
-    var existing = "";
-    try { existing = sessionStorage.getItem(key) || ""; } catch (err) { existing = ""; }
-    if (existing.length >= 16) return existing;
+    var stored = null;
+    try { stored = JSON.parse(sessionStorage.getItem(key) || "null"); } catch (err) { stored = null; }
+    if (typeof stored === "string" && stored.length >= 16) stored = { id: stored, fingerprint: fingerprint, completed: false };
+    if (stored && stored.id && String(stored.id).length >= 16 && stored.completed !== true && stored.fingerprint === fingerprint) {
+      return stored.id;
+    }
     var id = ("web" + Date.now().toString(36) + Math.random().toString(36).slice(2) + "guestrequest").slice(0, 40);
-    try { sessionStorage.setItem(key, id); } catch (err) { /* the request can still be sent */ }
+    try { sessionStorage.setItem(key, JSON.stringify({ id: id, fingerprint: fingerprint, completed: false })); } catch (err) { /* the request can still be sent */ }
     return id;
+  }
+
+  function clearSubmissionId() {
+    try { sessionStorage.removeItem("spires-guest-submission"); } catch (err) { /* ignore */ }
   }
 
   function escapeHtml(value) {
@@ -671,6 +685,7 @@
       "<p>Please rest assured that we've received your enquiry. Unless your journey is urgent, there's no need to submit another request or contact us separately by WhatsApp or email. We'll be in touch as soon as possible.</p>",
       queueBlock(body.otherEnquiries),
       "<p>Thank you for choosing Spires Taxis.</p>",
+      "<p><button type=\"button\" class=\"btn btn--primary\" id=\"booking-another\">Make another request</button></p>",
       "<p>" + view + "<a class=\"btn btn--outline\" href=\"/\">Return home</a></p>",
       "<p class=\"form-help\">Urgent journey? Call <a href=\"tel:+447776897772\">" + officePhone + "</a>.</p>",
       "</div>"
@@ -850,9 +865,10 @@
       rav4UpgradeRequested: selectedVehicle() === "standard" && Boolean(rav4Choice && rav4Choice.checked && !rav4Choice.disabled),
       termsAccepted: true,
       termsVersion: "2026-12-09",
-      submissionId: submissionId(),
+      submissionId: "",
       _gotcha: data.get("_gotcha") || ""
     };
+    payload.submissionId = submissionId(submissionFingerprint(payload));
 
     Promise.resolve(window.SpiresMeasurement ? window.SpiresMeasurement.attribution().catch(function () { return null; }) : null).then(function (attribution) {
       payload.marketingAttribution = attribution;
@@ -883,6 +899,7 @@
             );
           } catch (_) { /* Saved requests must still show success. */ }
         }
+        clearSubmissionId();
         form.hidden = true;
         ["booking-heading", "booking-privacy", "booking-reassurance", "contact-aside", "contact-faq"].forEach(function (id) {
           var el = document.getElementById(id);
@@ -897,11 +914,20 @@
           var another = document.getElementById("booking-another");
           if (another) {
             another.addEventListener("click", function () {
-              try { sessionStorage.removeItem("spires-guest-submission"); } catch (err) { /* ignore */ }
+              clearSubmissionId();
               sending = false;
+              form.reset();
+              var summarySlot = document.getElementById("booking-summary");
+              if (summarySlot) summarySlot.textContent = "";
               form.hidden = false;
               result.hidden = true;
               result.innerHTML = "";
+              ["booking-heading", "booking-privacy", "booking-reassurance", "contact-aside", "contact-faq"].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.hidden = false;
+              });
+              var hero = document.querySelector(".hero");
+              if (hero) hero.hidden = false;
               if (button) {
                 button.disabled = false;
                 button.textContent = "Submit journey request";

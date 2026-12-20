@@ -51,8 +51,14 @@
   const pinScreen = document.getElementById("pin-screen");
   const appScreen = document.getElementById("app-screen");
   const pinForm = document.getElementById("pin-form");
-  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="driver">Driver, assigned trips only</option><option value="office">Office / existing family access</option></select>');
+  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="driver">Driver, assigned trips only</option><option value="office">Office / existing family access</option><option value="owner">Office quotations</option></select><div id="owner-signin" hidden><label>Office email<input id="owner-email" type="email" autocomplete="username"></label><label>Office password<input id="owner-password" type="password" autocomplete="current-password"></label></div>');
   const pinInput = document.getElementById("pin-input");
+  document.getElementById("access-kind").addEventListener("change", function () {
+    const owner = this.value === "owner";
+    document.getElementById("owner-signin").hidden = !owner;
+    pinInput.required = !owner;
+    pinInput.closest("label").hidden = owner;
+  });
   const pinError = document.getElementById("pin-error");
   const pinSubmit = document.getElementById("pin-submit");
   const jobList = document.getElementById("job-list");
@@ -488,6 +494,261 @@
     emptyEl.textContent = !upcoming && rows.length === 0 ? "No jobs in this view." : (emptyCopy[view] || "No jobs in this view.");
     show(loadingEl, !loaded);
     show(emptyEl, loaded && rows.length === 0);
+    paintOwnerEnquiries();
+  }
+
+  const QUEUE_CLOSED = ["confirmed", "allocated", "completed", "cancelled", "declined", "archived", "no_show"];
+  const SEASONAL_DATES = { "2026-12-25": true, "2026-12-26": true, "2026-12-31": true, "2027-01-01": true };
+  const SEASONAL_NOTICE = "Please note that additional charges apply to journeys taking place on Christmas Day, Boxing Day, New Year's Eve and New Year's Day. Any applicable seasonal surcharge will be included in your quotation before your booking is confirmed.";
+  let openEnquiryId = "";
+
+  function outstandingEnquiry(booking) {
+    const source = String(booking.source || "");
+    if (source !== "website" && source !== "customer_app") return false;
+    if (booking.awaitingStaffResponse !== true) return false;
+    const status = String(booking.status || booking.adminStatus || booking.customerStatus || "").toLowerCase();
+    if (QUEUE_CLOSED.indexOf(status) !== -1) return false;
+    if (booking.archived === true || booking.duplicate === true || booking.syntheticMeasurementTest === true) return false;
+    return true;
+  }
+
+  function quoteQueueBooking(booking) {
+    if (outstandingEnquiry(booking)) return true;
+    const source = String(booking.source || "");
+    if (source !== "website" && source !== "customer_app") return false;
+    return String(booking.status || "") === "awaiting_customer_confirmation";
+  }
+
+  function seasonalFor(booking) {
+    const days = [booking.pickupTime || booking.dateTime, booking.returnPickupTime || booking.returnDateTime];
+    return days.some(function (value) { return SEASONAL_DATES[String(value || "").slice(0, 10)]; });
+  }
+
+  function stopText(stops) {
+    if (!Array.isArray(stops) || !stops.length) return "None recorded";
+    return stops.map(function (stop) {
+      return String((stop && (stop.address || stop.location)) || stop || "");
+    }).filter(Boolean).join("; ") || "None recorded";
+  }
+
+  function paintOwnerEnquiries() {
+    let panel = document.getElementById("owner-enquiries");
+    if (!isOfficeUser()) {
+      if (panel) panel.hidden = true;
+      return;
+    }
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.id = "owner-enquiries";
+      panel.className = "detail-block";
+      jobList.parentNode.insertBefore(panel, jobList);
+    }
+    panel.hidden = false;
+    const outstanding = bookings.filter(outstandingEnquiry);
+    const rows = bookings.filter(quoteQueueBooking);
+    const selected = rows.find(function (booking) { return booking.id === openEnquiryId; }) || null;
+    panel.innerHTML = "<h2>Enquiries</h2><p>Owner only. Outstanding website and portal enquiries: <strong id=\"enquiry-count\">" +
+      outstanding.length + "</strong></p>" +
+      (rows.length ? rows.map(function (booking) {
+        return '<article class="detail-block"><p><strong>' + escapeHtml(booking.bookingNumber || booking.id) + "</strong> · " +
+          escapeHtml(booking.hirerName || booking.name || "Customer") + "</p><p>" +
+          escapeHtml(booking.pickupLocation || booking.pickup || "") + " to " +
+          escapeHtml(booking.destination || "") + "</p>" +
+          '<button type="button" class="btn" data-open-enquiry="' + escapeHtml(booking.id) + '">View enquiry</button></article>';
+      }).join("") : "<p>No open enquiries.</p>") +
+      (selected ? quoteFormMarkup(selected) : "");
+    panel.querySelectorAll("[data-open-enquiry]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        openEnquiryId = button.getAttribute("data-open-enquiry") || "";
+        paintOwnerEnquiries();
+      });
+    });
+    const preview = document.getElementById("quote-preview");
+    if (preview) preview.onclick = function () { showQuotePreview(selected); };
+    const send = document.getElementById("quote-send");
+    if (send) send.onclick = function () { sendOwnerQuote(selected, false); };
+    const resend = document.getElementById("quote-resend");
+    if (resend) resend.onclick = function () { sendOwnerQuote(selected, true); };
+    ["quote-fare", "quote-seasonal", "quote-supplement"].forEach(function (id) {
+      const field = document.getElementById(id);
+      if (field) field.oninput = syncDepositPreset;
+    });
+    const preset = document.getElementById("quote-pay");
+    if (preset) preset.onchange = syncDepositPreset;
+    syncDepositPreset();
+    const vehicle = document.getElementById("quote-vehicle");
+    if (vehicle && selected) vehicle.value = selected.vehicleType === "8_seater" || selected.vehicleType === "executive" ? selected.vehicleType : "standard";
+  }
+
+  function quoteFormMarkup(booking) {
+    const issued = Number(booking.quoteIssuedVersion || 0) > 0;
+    return '<section class="detail-block" id="quote-form"><h3>Quotation</h3>' +
+      "<p><strong>" + escapeHtml(booking.bookingNumber || booking.id) + "</strong></p>" +
+      "<p>" + escapeHtml(booking.hirerName || booking.name || "") + " · " + escapeHtml(booking.hirerPhone || booking.phone || "") + " · " + escapeHtml(booking.hirerEmail || booking.email || "") + "</p>" +
+      "<p>Outbound: " + escapeHtml(booking.pickupTime || booking.dateTime || "") + " · " + escapeHtml(booking.pickupLocation || "") + " to " + escapeHtml(booking.destination || "") + "</p>" +
+      (booking.bookingType === "return" || booking.returnTrip ? "<p>Return: " + escapeHtml(booking.returnPickupTime || booking.returnDateTime || "") + " · " + escapeHtml(booking.returnPickupLocation || "") + " to " + escapeHtml(booking.returnDestination || "") + "</p>" : "<p>One way</p>") +
+      "<p>Stops: " + escapeHtml(stopText(booking.stops)) + "</p>" +
+      (booking.returnStops ? "<p>Return stops: " + escapeHtml(stopText(booking.returnStops)) + "</p>" : "") +
+      "<p>Passengers: " + escapeHtml(booking.passengers || "Not recorded") + " · Luggage: " + escapeHtml(booking.luggage || booking.luggagePieces || "Not recorded") + "</p>" +
+      (seasonalFor(booking) ? "<p class=\"warning\">" + escapeHtml(SEASONAL_NOTICE) + "</p>" : "") +
+      '<label>Vehicle<select id="quote-vehicle"><option value="standard">Standard car</option><option value="8_seater">8 seater</option><option value="executive">Executive car</option></select></label>' +
+      '<label>Base fare (£)<input id="quote-fare" inputmode="decimal" value="' + escapeHtml(quoteBaseFare(booking)) + '"></label>' +
+      '<label>Seasonal surcharge (£)<input id="quote-seasonal" inputmode="decimal" value="' + escapeHtml(quoteStoredPounds(booking, "seasonalSurchargePence")) + '"></label>' +
+      '<label>Custom supplement description<input id="quote-supplement-label" maxlength="120" value="' + escapeHtml(quoteStoredText(booking, "supplementDescription")) + '"></label>' +
+      '<label>Custom supplement (£)<input id="quote-supplement" inputmode="decimal" value="' + escapeHtml(quoteStoredPounds(booking, "supplementAmountPence")) + '"></label>' +
+      '<p id="quote-total-line">Final quotation total: £' + escapeHtml(quoteFinalPounds(booking)) + '</p>' +
+      '<label>Payment<select id="quote-pay"><option value="later">Pay later</option><option value="deposit25">Deposit 25% of this fare</option><option value="deposit50">Deposit 50% of this fare</option><option value="deposit20">Deposit £20</option><option value="deposit30">Deposit £30</option><option value="deposit40">Deposit £40</option><option value="deposit50fixed">Deposit £50</option><option value="deposit60">Deposit £60</option><option value="deposit">Custom deposit</option><option value="full">Full advance payment</option><option value="waived">Waive deposit</option></select></label>' +
+      '<label>Deposit (£)<input id="quote-deposit" inputmode="decimal"></label>' +
+      '<label>Deposit waiver reason<input id="quote-waive" maxlength="240"></label>' +
+      '<label>Customer-facing note<textarea id="quote-customer" maxlength="400"></textarea></label>' +
+      '<label>Internal note<textarea id="quote-internal" maxlength="500"></textarea></label>' +
+      '<div id="quote-preview-box" class="detail-block" hidden></div>' +
+      '<div class="actions"><button type="button" class="btn" id="quote-preview">Preview quotation</button>' +
+      '<button type="button" class="btn btn-primary" id="quote-send">Send quotation</button>' +
+      (issued ? '<button type="button" class="btn" id="quote-resend">Resend quotation</button>' : "") +
+      "</div><p id=\"quote-status\" class=\"error\" hidden></p></section>";
+  }
+
+  function quoteStoredQuote(booking) {
+    return (booking && (booking.issuedQuote || booking.quoteDraft)) || {};
+  }
+
+  function quoteStoredPounds(booking, key) {
+    const pence = Number(quoteStoredQuote(booking)[key] || 0);
+    return pence > 0 ? (pence / 100).toFixed(2) : "";
+  }
+
+  function quoteStoredText(booking, key) {
+    return String(quoteStoredQuote(booking)[key] || "");
+  }
+
+  function quoteBaseFare(booking) {
+    const stored = quoteStoredQuote(booking);
+    if (Number(stored.baseFarePence) > 0) return (Number(stored.baseFarePence) / 100).toFixed(2);
+    return booking && booking.actualFare ? String(booking.actualFare) : "";
+  }
+
+  function quoteMoney(id) {
+    const raw = String((document.getElementById(id) || {}).value || "").trim();
+    return /^\d+(\.\d{1,2})?$/.test(raw) ? Number(raw) : 0;
+  }
+
+  function quoteFinalPounds() {
+    return (quoteMoney("quote-fare") + quoteMoney("quote-seasonal") + quoteMoney("quote-supplement")).toFixed(2);
+  }
+
+  function syncDepositPreset() {
+    const fare = Number(quoteFinalPounds());
+    const mode = (document.getElementById("quote-pay") || {}).value;
+    const deposit = document.getElementById("quote-deposit");
+    const totalLine = document.getElementById("quote-total-line");
+    if (totalLine) totalLine.textContent = "Base fare £" + quoteMoney("quote-fare").toFixed(2) + ". Seasonal surcharge £" + quoteMoney("quote-seasonal").toFixed(2) + ". Supplement £" + quoteMoney("quote-supplement").toFixed(2) + ". Final quotation total £" + fare.toFixed(2) + ".";
+    if (!deposit) return;
+    if (mode === "deposit25" && fare > 0) deposit.value = (fare * 0.25).toFixed(2);
+    if (mode === "deposit50" && fare > 0) deposit.value = (fare * 0.5).toFixed(2);
+    if (mode === "deposit20") deposit.value = "20.00";
+    if (mode === "deposit30") deposit.value = "30.00";
+    if (mode === "deposit40") deposit.value = "40.00";
+    if (mode === "deposit50fixed") deposit.value = "50.00";
+    if (mode === "deposit60") deposit.value = "60.00";
+    if (mode === "full" && fare > 0) deposit.value = fare.toFixed(2);
+  }
+
+  function quotePayload(booking) {
+    const fare = String((document.getElementById("quote-fare") || {}).value || "").trim();
+    const seasonalAmount = String((document.getElementById("quote-seasonal") || {}).value || "").trim();
+    const supplementAmount = String((document.getElementById("quote-supplement") || {}).value || "").trim();
+    const supplementDescription = String((document.getElementById("quote-supplement-label") || {}).value || "").trim();
+    const mode = String((document.getElementById("quote-pay") || {}).value || "later");
+    const deposit = String((document.getElementById("quote-deposit") || {}).value || "").trim();
+    const waive = String((document.getElementById("quote-waive") || {}).value || "").trim();
+    const customer = String((document.getElementById("quote-customer") || {}).value || "").trim();
+    const internal = String((document.getElementById("quote-internal") || {}).value || "").trim();
+    const vehicle = String((document.getElementById("quote-vehicle") || {}).value || booking.vehicleType || "standard");
+    const seasonal = seasonalFor(booking) ? SEASONAL_NOTICE : "";
+    const paymentRequirement = mode === "later" || mode === "waived" ? "later" : "advance";
+    const paymentDescription = mode === "full" ? "full" : (mode === "later" || mode === "waived" ? "full" : "deposit");
+    return {
+      bookingId: booking.id,
+      normalFarePounds: fare,
+      seasonalSurchargePounds: seasonalAmount,
+      supplementAmountPounds: supplementAmount,
+      supplementDescription: supplementDescription,
+      finalFarePounds: quoteFinalPounds(),
+      vehicleType: vehicle,
+      bookingType: booking.bookingType === "return" || booking.returnTrip ? "return" : "one_way",
+      pickup: booking.pickupLocation || booking.pickup || "",
+      destination: booking.destination || "",
+      dateTime: booking.pickupTime || booking.dateTime || "",
+      returnPickupLocation: booking.returnPickupLocation || "",
+      returnDestination: booking.returnDestination || "",
+      returnPickupTime: booking.returnPickupTime || booking.returnDateTime || "",
+      paymentRequirement: paymentRequirement,
+      paymentDescription: paymentDescription,
+      amountRequestedPounds: paymentDescription === "deposit" ? deposit : "",
+      depositWaived: mode === "waived",
+      depositWaiveReason: mode === "waived" ? waive : "",
+      customerMessage: [seasonal, customer].filter(Boolean).join(" "),
+      officeNotes: internal,
+      passengers: booking.passengers || 1,
+      reissue: Number(booking.quoteIssuedVersion || 0) > 0,
+    };
+  }
+
+  function showQuotePreview(booking) {
+    const box = document.getElementById("quote-preview-box");
+    const statusEl = document.getElementById("quote-status");
+    if (!booking || !box) return;
+    const payload = quotePayload(booking);
+    if (!/^\d+(\.\d{1,2})?$/.test(payload.normalFarePounds)) {
+      if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Enter the fare before previewing the quotation."; }
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = "<h3>Quotation preview</h3><p>Base fare £" + escapeHtml(payload.normalFarePounds) + "</p><p>Seasonal surcharge £" + escapeHtml(payload.seasonalSurchargePounds || "0.00") + "</p><p>" + escapeHtml(payload.supplementDescription || "Supplement") + " £" + escapeHtml(payload.supplementAmountPounds || "0.00") + "</p><p>Final quotation total £" + escapeHtml(payload.finalFarePounds) + "</p><p>Vehicle " +
+      escapeHtml(payload.vehicleType) + "</p><p>" + escapeHtml(payload.pickup) + " to " + escapeHtml(payload.destination) +
+      "</p><p>Payment: " + escapeHtml(payload.depositWaived ? "Deposit waived" : payload.paymentRequirement === "advance" ? (payload.paymentDescription === "full" ? "Full advance payment" : "Deposit £" + payload.amountRequestedPounds) : "Pay later") +
+      "</p>" + (payload.customerMessage ? "<p>" + escapeHtml(payload.customerMessage) + "</p>" : "") +
+      "<p>The customer must review and confirm. Opening the link does not accept the quotation.</p>";
+  }
+
+  async function sendOwnerQuote(booking, resend) {
+    if (!isOfficeUser() || !booking) return;
+    const statusEl = document.getElementById("quote-status");
+    try {
+      if (resend) {
+        const again = firebase.app().functions("us-central1").httpsCallable("resendQuoteEmail");
+        await again({ bookingId: booking.id });
+        if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Quotation resent. The office booking updates from the same record."; }
+        return;
+      }
+      const payload = quotePayload(booking);
+      if (!/^\d+(\.\d{1,2})?$/.test(payload.normalFarePounds)) {
+        if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Enter the fare before sending the quotation."; }
+        return;
+      }
+      if (payload.paymentDescription === "deposit" && !/^\d+(\.\d{1,2})?$/.test(payload.amountRequestedPounds)) {
+        if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Enter the deposit before sending the quotation."; }
+        return;
+      }
+      if (payload.paymentDescription === "deposit" && Number(payload.amountRequestedPounds) > Number(payload.finalFarePounds)) {
+        if (statusEl) { statusEl.hidden = false; statusEl.textContent = "The deposit cannot be more than the final quotation total."; }
+        return;
+      }
+      if (payload.supplementAmountPounds && payload.supplementDescription.length < 3) {
+        if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Describe the custom supplement before sending the quotation."; }
+        return;
+      }
+      if (payload.depositWaived && payload.depositWaiveReason.length < 3) {
+        if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Record a reason before waiving the deposit."; }
+        return;
+      }
+      const issue = firebase.app().functions("us-central1").httpsCallable("issueQuote");
+      await issue(payload);
+      if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Quotation sent. Opening the link does not accept it. The office booking updates from the same record."; }
+    } catch (error) {
+      if (statusEl) { statusEl.hidden = false; statusEl.textContent = error.message || "The quotation was not sent."; }
+    }
   }
 
   function escapeHtml(value) {
@@ -670,6 +931,7 @@
       identityMarkup(viewModel) +
       '<p class="meta">' + escapeHtml(viewModel.allocation.label) + "</p>" +
       (viewModel.warning ? '<p class="warning">' + escapeHtml(viewModel.warning) + "</p>" : "") +
+      completionNotice(booking, job) +
       (viewModel.canComplete
         ? '<div class="actions"><button type="button" class="btn btn-primary" id="mark-complete">Mark job completed</button></div>'
         : "") +
@@ -682,6 +944,7 @@
       (wa ? '<a class="btn" href="' + wa + '" target="_blank" rel="noreferrer">WhatsApp</a>' : "") +
       '<button type="button" class="btn" id="close-detail">Close</button>' +
       "</div>" +
+      dispatchWarningMarkup(booking) +
       '<p class="next-action"><strong>Next: </strong>' + escapeHtml(viewModel.nextAction) + "</p>" +
       '<section class="detail-block"><h3>Journey and stops</h3><ol class="stops">' +
       viewModel.stops.map(function (stop) {
@@ -822,6 +1085,28 @@
     }
   }
 
+  function dispatchWarningMarkup(booking) {
+    const warnings = [];
+    const issued = Number(booking.quoteIssuedVersion) || 0;
+    const accepted = Number(booking.quoteAcceptedVersion) || 0;
+    if (booking.status === "cancelled" || booking.adminStatus === "cancelled" || booking.customerStatus === "cancelled") {
+      warnings.push("This booking is cancelled. It is not an upcoming journey.");
+    }
+    if (booking.status === "disputed" || booking.adminStatus === "disputed") {
+      warnings.push("This booking is disputed. Driver allocation stays blocked until the office reviews it.");
+    }
+    if (issued > 0 && accepted !== issued && !String(booking.staffConfirmationReason || "").trim()) {
+      warnings.push("Customer acceptance is not verified.");
+    }
+    if ((booking.guestRequest === true || booking.source === "website") && !String(booking.hirerPhone || booking.phone || "").trim()) {
+      warnings.push("No mobile number is recorded.");
+    }
+    if (!warnings.length) return "";
+    return '<section class="detail-block"><h3>Dispatch checks</h3>' + warnings.map(function (line) {
+      return "<p>" + escapeHtml(line) + "</p>";
+    }).join("") + "</section>";
+  }
+
   function isOfficeUser() {
     const email = auth && auth.currentUser && String(auth.currentUser.email || "").toLowerCase();
     return email === "hashim@spires.com" || email === "spirestaxis24@gmail.com";
@@ -832,8 +1117,22 @@
     renderList();
   }
 
+  function completionNotice(booking, job) {
+    const leg = job && job.leg === "return" ? "return" : "outbound";
+    const timing = Hub().completionTiming(booking, leg, new Date(), "");
+    if (timing.ok) return "";
+    return '<p class="warning">' + escapeHtml(timing.error) + "</p>";
+  }
+
   function confirmComplete(booking, job) {
     const leg = job && job.leg === "return" ? "return" : "outbound";
+    const timing = Hub().completionTiming(booking, leg, new Date(), "");
+    if (!timing.ok && !timing.early) {
+      sheetCard.innerHTML = "<h2>This journey cannot be completed yet</h2><p>" + escapeHtml(timing.error) +
+        '</p><div class="actions"><button type="button" class="btn" id="keep-open">Close</button></div>';
+      document.getElementById("keep-open").onclick = () => openDetail(job || Hub().expandJobs(booking)[0]);
+      return;
+    }
     const legName = leg === "return" ? "return" : (Hub().hasReturn(booking) ? "outbound" : "trip");
     const returnNote = leg === "outbound" && Hub().hasReturn(booking) ? " The return stays open." : "";
     const summary = Hub().collectInstruction(booking, leg);
@@ -854,6 +1153,7 @@
       "<p><strong>" + escapeHtml(summary.title || summary.text) + "</strong></p>" +
       (summary.detail ? "<p>" + escapeHtml(summary.detail) + "</p>" : "") +
       "<p>Confirm the payment outcome before saving." + returnNote + " Journey completion and payment stay separate.</p>" +
+      (timing.early ? '<p class="warning">The pickup time has not arrived. Record a reason before completing this journey.</p><label>Authorised reason<input id="completion-reason" maxlength="300"></label>' : "") +
       "<fieldset><legend>Payment outcome</legend>" +
       '<label><input type="radio" name="family-outcome" value="collected"' + (defaultOutcome === "collected" ? " checked" : "") + "> Collected</label>" +
       '<label><input type="radio" name="family-outcome" value="partly_collected"> Partly collected</label>' +
@@ -895,6 +1195,12 @@
     }
     const amountPence = Math.round(Number(document.getElementById("family-payment")?.value || 0) * 100);
     const method = document.getElementById("family-method")?.value || "";
+    const overrideReason = String(document.getElementById("completion-reason")?.value || "").trim();
+    const timing = Hub().completionTiming(booking, leg, new Date(), overrideReason);
+    if (!timing.ok) {
+      setError(err, timing.error);
+      return;
+    }
     if (["collected", "partly_collected"].includes(paymentOutcome) && !(amountPence > 0)) {
       setError(err, "Enter the amount collected.");
       return;
@@ -903,7 +1209,7 @@
     if (button) button.disabled = true;
     try {
       if (preview) {
-        const decision = Hub().completionUpdate(booking, leg, "preview");
+        const decision = Hub().completionUpdate(booking, leg, "preview", overrideReason);
         if (!decision.ok) {
           setError(err, decision.error);
           return;
@@ -927,6 +1233,7 @@
           method: method,
           at: new Date().toISOString(),
           expectedRevision: Number(booking.revision || 0),
+          completionOverrideReason: overrideReason,
           requestId: (crypto.randomUUID && crypto.randomUUID()) || ("fam-" + Date.now() + "-" + Math.random().toString(16).slice(2)),
         })).data;
         if (result && result.booking) replaceBooking(Object.assign({ id: booking.id }, result.booking));
@@ -966,7 +1273,7 @@
     const actor = auth && auth.currentUser && auth.currentUser.uid;
     const decision = action === "undo"
       ? Hub().reopenUpdate(booking, leg, actor)
-      : Hub().completionUpdate(booking, leg, actor);
+      : Hub().completionUpdate(booking, leg, actor, "");
     const err = document.getElementById("detail-error");
     const button = document.getElementById(action === "undo" ? "confirm-undo" : "confirm-complete");
     if (!decision.ok) {
@@ -1037,13 +1344,24 @@
       try {
         const payload = {
           status: "cancelled",
+          adminStatus: "cancelled",
+          customerStatus: "cancelled",
+          outboundStatus: booking.outboundStatus === "completed" ? "completed" : "cancelled",
           cancelledAt: new Date().toISOString(),
           cancelledByUid: auth.currentUser && auth.currentUser.uid,
           updatedByUid: auth.currentUser && auth.currentUser.uid,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
           revision: Number(booking.revision || 0) + 1,
+          previousDriverId: booking.driverId || "",
+          previousReturnDriverId: booking.returnDriverId || "",
+          previousVehicleId: booking.vehicleId || "",
+          previousReturnVehicleId: booking.returnVehicleId || "",
+          driverId: "",
+          returnDriverId: "",
+          vehicleId: "",
+          returnVehicleId: "",
         };
-        if (booking.uid) payload.customerStatus = "cancelled";
+        if (booking.returnStatus) payload.returnStatus = booking.returnStatus === "completed" ? "completed" : "cancelled";
         await db.collection("bookings").doc(booking.id).update(payload);
         setError(statusEl, "");
         statusEl.textContent = "Job cancelled.";
@@ -1093,7 +1411,12 @@
       '" autocomplete="tel"></label>' +
       '<label>Amount to charge (£)<input name="actualFare" type="number" inputmode="decimal" min="0" step="0.01" value="' +
       escapeHtml(draft.actualFare || "") +
-      '"></label>' +
+      '"' +
+      (booking && !isOfficeUser() ? " readonly" : "") +
+      "></label>" +
+      (booking && !isOfficeUser()
+        ? '<p class="muted">The agreed fare can only be corrected by the office.</p>'
+        : "") +
       (booking && booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted"
         ? '<p class="job-notes">Executive Car is the category requested. It is not an allocated car. This request is awaiting availability confirmation.</p>'
         : "") +
@@ -1161,7 +1484,8 @@
     const actor = auth.currentUser && auth.currentUser.uid;
     const fare = money(draft.actualFare);
     const executiveHeld = draft.vehicleType === "executive" && (!existing || existing.executiveAvailability !== "accepted");
-    const fareFields = executiveHeld || fare == null ? {} : { actualFare: fare };
+    const fareLocked = Boolean(existing && existing.id) && !isOfficeUser();
+    const fareFields = fareLocked || executiveHeld || fare == null ? {} : { actualFare: fare };
     try {
       if (existing && existing.id) {
         const nextStatus = executiveHeld
@@ -1249,6 +1573,38 @@
     });
   }
 
+  function listenFamilyJobs() {
+    if (unsub) unsub();
+    const load = async function () {
+      try {
+        const list = firebase.app().functions("us-central1").httpsCallable("listFamilyJobs");
+        const result = await list({});
+        bookings = (result.data && result.data.bookings) || [];
+        loaded = true;
+        lastUpdate = new Date();
+        offline = false;
+        setError(errorEl, "");
+        show(retryEl, false);
+        renderList();
+      } catch (error) {
+        const code = error && error.code;
+        if (code === "permission-denied" || code === "unauthenticated") {
+          setError(errorEl, "Could not load jobs. Sign in again with the PIN.");
+          await auth.signOut();
+          showApp(false);
+          return;
+        }
+        offline = true;
+        setError(errorEl, lastUpdate ? "Could not update. Showing the last successful load." : "Could not load jobs. Check the connection and try again.");
+        show(retryEl, true);
+        show(loadingEl, false);
+      }
+    };
+    load();
+    const timer = setInterval(load, 15000);
+    unsub = function () { clearInterval(timer); };
+  }
+
   function listenBookings() {
     if (unsub) unsub();
     unsub = db.collection("bookings").orderBy("createdAt", "desc").onSnapshot(
@@ -1298,15 +1654,22 @@
     setError(pinError, "");
     pinSubmit.disabled = true;
     try {
-      const signIn = document.getElementById("access-kind").value === "driver"
-        ? firebase.app().functions("us-central1").httpsCallable("unlockDriverJobs") : unlock;
-      const result = await signIn({
-        pin: pinInput.value,
-        userAgent: navigator.userAgent,
-      });
       await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-      await auth.signInWithCustomToken(result.data.token);
-      pinInput.value = "";
+      if (document.getElementById("access-kind").value === "owner") {
+        await auth.signInWithEmailAndPassword(
+          String(document.getElementById("owner-email").value || "").trim(),
+          String(document.getElementById("owner-password").value || "")
+        );
+      } else {
+        const signIn = document.getElementById("access-kind").value === "driver"
+          ? firebase.app().functions("us-central1").httpsCallable("unlockDriverJobs") : unlock;
+        const result = await signIn({
+          pin: pinInput.value,
+          userAgent: navigator.userAgent,
+        });
+        await auth.signInWithCustomToken(result.data.token);
+        pinInput.value = "";
+      }
     } catch (error) {
       setError(pinError, error.message || "Could not unlock.");
     } finally {
@@ -1331,7 +1694,8 @@
   retryEl.addEventListener("click", () => {
     show(retryEl, false);
     show(loadingEl, true);
-    listenBookings();
+    if (isOfficeUser()) listenBookings();
+    else listenFamilyJobs();
   });
 
   document.getElementById("add-job").addEventListener("click", () => openForm(null));
@@ -1378,13 +1742,20 @@
         window.SpiresPrivateDriver.start(auth, firebase.app().functions("us-central1"));
         return;
       }
+      if (isOfficeUser()) {
+        showApp(true);
+        listenBookings();
+        listenDirectory("drivers", function (rows) { drivers = rows; });
+        listenDirectory("vehicles", function (rows) { vehicles = rows; });
+        return;
+      }
       const ok = await deviceStillValid(user);
       if (!ok) {
         await auth.signOut();
         return;
       }
       showApp(true);
-      listenBookings();
+      listenFamilyJobs();
       listenDirectory("drivers", function (rows) { drivers = rows; });
       listenDirectory("vehicles", function (rows) { vehicles = rows; });
       preparePush();

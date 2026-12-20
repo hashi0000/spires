@@ -7,7 +7,7 @@
     ? "http://127.0.0.1:5001/demo-spires/us-central1/submitWebsiteQuote"
     : "https://us-central1-spires-taxis.cloudfunctions.net/submitWebsiteQuote";
   var officePhone = "07776 897772";
-  var contactMessage = "A telephone number is required for journey coordination and driver communication. Enter a UK or international number we can call. You can also call us on " + officePhone + ".";
+  var contactMessage = "A mobile number is required for journey coordination and driver communication. Enter a UK or international number we can call. You can also call us on " + officePhone + ".";
   var destination = "Allianz Stadium, Twickenham";
   var fixtureField = document.getElementById("tw-fixture");
   var attendance = document.getElementById("tw-attendance");

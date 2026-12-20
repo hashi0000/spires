@@ -343,18 +343,41 @@ function ensurePickupTime(form) {
   else form.appendChild(wrap);
 }
 
-function localeSubmissionId() {
+function localeSubmissionFingerprint(payload) {
+  return [payload.phone, payload.email, payload.pickup, payload.destination, payload.date, payload.time, payload.vehicleType, payload.passengers].join("|");
+}
+
+function localeSubmissionId(fingerprint) {
   var key = "spires-guest-submission";
-  var existing = "";
-  try { existing = window.sessionStorage.getItem(key) || ""; } catch (err) { existing = ""; }
-  if (existing.length >= 16) return existing;
+  var stored = null;
+  try { stored = JSON.parse(window.sessionStorage.getItem(key) || "null"); } catch (err) { stored = null; }
+  if (typeof stored === "string" && stored.length >= 16) stored = { id: stored, fingerprint: fingerprint, completed: false };
+  if (stored && stored.id && String(stored.id).length >= 16 && stored.completed !== true && stored.fingerprint === fingerprint) {
+    return stored.id;
+  }
   var id = ("web" + Date.now().toString(36) + Math.random().toString(36).slice(2) + "localerequest").slice(0, 40);
-  try { window.sessionStorage.setItem(key, id); } catch (err) { /* the request can still be sent */ }
+  try { window.sessionStorage.setItem(key, JSON.stringify({ id: id, fingerprint: fingerprint, completed: false })); } catch (err) { /* the request can still be sent */ }
   return id;
+}
+
+function clearLocaleSubmissionId() {
+  try { window.sessionStorage.removeItem("spires-guest-submission"); } catch (err) { /* ignore */ }
 }
 
 function initBookingTerms() {
   document.querySelectorAll("form.booking-form").forEach(function (form) {
+    if (form.getAttribute("data-enquiry") === "locale" && !form.querySelector("[name='vehicleType']")) {
+      const submit = form.querySelector("[type='submit']");
+      const fields = document.createElement("div");
+      fields.innerHTML = '<div class="form-field"><label for="passengers">Passengers *</label><input type="number" id="passengers" name="passengers" min="1" max="8" required></div>' +
+        '<div class="form-field"><label for="luggage">Luggage pieces *</label><select id="luggage" name="luggage" required><option value="">Please choose</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></div>' +
+        '<div class="form-field"><label><input type="radio" name="vehicleType" value="standard" required> Standard Car</label> <label><input type="radio" name="vehicleType" value="8_seater"> 8 Seater</label></div>' +
+        '<div class="form-field"><label for="payment">How would you like to pay? *</label><select id="payment" name="paymentMethod" required><option value="">Please choose</option><option value="undecided">Not decided yet</option><option value="cash">Cash</option><option value="card">Card</option><option value="bank transfer">Bank transfer</option></select></div>';
+      const anchor = submit && submit.parentNode !== form ? submit.parentNode : submit;
+      if (anchor && anchor.parentNode === form) form.insertBefore(fields, anchor);
+      else if (submit && submit.parentNode) submit.parentNode.insertBefore(fields, submit);
+      else form.appendChild(fields);
+    }
     if (form.id === "business-account-form" || form.getAttribute("data-enquiry") === "business") return;
     if (!form.querySelector("[name='termsAccepted']")) {
       var copy = enquiryCopy();
@@ -429,7 +452,7 @@ function bindFormspreeLead(form) {
     const language = fieldValue(form, "language");
     const note = [language ? "Language: " + language : "", fieldValue(form, "message")].filter(Boolean).join("\n");
     const pageUrl = String(window.location.href || "");
-    const phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(fieldValue(form, "phone")) : { ok: Boolean(fieldValue(form, "phone")), error: "A telephone number is required for journey coordination and driver communication." };
+    const phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(fieldValue(form, "phone")) : { ok: Boolean(fieldValue(form, "phone")), error: "A mobile number is required for journey coordination and driver communication." };
     if (!phoneCheck.ok) {
       sending = false;
       if (button) button.disabled = false;
@@ -445,13 +468,19 @@ function bindFormspreeLead(form) {
       date: fieldValue(form, "date"),
       time: fieldValue(form, "time"),
       message: note,
+      vehicleType: (form.querySelector("input[name='vehicleType']:checked") || {}).value || "",
+      passengers: fieldValue(form, "passengers"),
+      luggage: fieldValue(form, "luggage"),
+      paymentMethod: fieldValue(form, "paymentMethod"),
+      bookingType: "one_way",
       termsAccepted: true,
       termsVersion: "2026-12-09",
-      submissionId: localeSubmissionId(),
+      submissionId: "",
       websiteLandingPath: landing.indexOf("/") === 0 ? landing : String(window.location.pathname || ""),
       websitePageUrl: pageUrl.indexOf("https://www.spires-taxis.com/") === 0 ? pageUrl : "",
       _gotcha: fieldValue(form, "_gotcha"),
     };
+    payload.submissionId = localeSubmissionId(localeSubmissionFingerprint(payload));
     const send = (attribution) => {
       payload.marketingAttribution = attribution;
       return fetch(quoteEndpoint(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
@@ -462,8 +491,13 @@ function bindFormspreeLead(form) {
       .then((result) => {
         if (!result.ok || !result.body || result.body.ok !== true) throw new Error((result.body && result.body.error) || copy.fail);
         if (!result.body.bookingNumber) throw new Error(copy.fail);
+        clearLocaleSubmissionId();
         if (window.SpiresMeasurement && !result.body.duplicate) {
           try { window.SpiresMeasurement.lead(result.body.bookingNumber, "website", formspreeLeadType(form)); } catch (err) { /* A saved enquiry must still show success. */ }
+        }
+        if ((location.hostname === "127.0.0.1" || location.hostname === "localhost") && /^https:\/\/(www\.)?spires-taxis\.com\/thank-you\/?$/.test(next)) {
+          form.hidden = true;
+          return;
         }
         if (/^https:\/\/(www\.)?spires-taxis\.com\/thank-you\/?$/.test(next)) {
           window.location.assign(next);

@@ -16,7 +16,9 @@ import {
   calculateAirportWaitingCharge,
 } from '../utils/airportWaitingPolicy';
 import { effectiveWorkflowStatus } from '../utils/bookingWorkflow';
+import { completionPrompt } from '../utils/completionTiming';
 import { dispatchBlockReason, dispatchWarnings } from '../utils/dispatchGuard';
+import BookingActivity from './BookingActivity';
 import { applyRequestedLegStatus, hasTimedReturn, proposedLegacyReturnCorrection, reopenCompletedLeg } from '../utils/journeyLegs';
 import { airportCollectionNotes, vehicleClassRequiredMessage } from '../utils/bookingOps';
 import { getExpiryStatus } from '../utils/driverExpiry';
@@ -797,6 +799,42 @@ const BookingModal: React.FC<BookingModalProps> = ({
     if (!bookingData.outboundStatus) delete bookingData.outboundStatus;
     if (!bookingData.returnDriverId) delete bookingData.returnDriverId;
     Object.assign(bookingData, applyRequestedLegStatus(editingBooking || null, bookingData));
+    const cancellingNow = Boolean(editingBooking) && String(bookingData.status || formData.status || '') === 'cancelled';
+    if (cancellingNow && editingBooking) {
+      if (editingBooking.driverId) bookingData.previousDriverId = editingBooking.driverId;
+      if (editingBooking.returnDriverId) bookingData.previousReturnDriverId = editingBooking.returnDriverId;
+      if (editingBooking.vehicleId) bookingData.previousVehicleId = editingBooking.vehicleId;
+      if ((editingBooking as { returnVehicleId?: string }).returnVehicleId) {
+        bookingData.previousReturnVehicleId = (editingBooking as { returnVehicleId?: string }).returnVehicleId;
+      }
+      bookingData.status = 'cancelled';
+      bookingData.adminStatus = 'cancelled';
+      bookingData.customerStatus = 'cancelled';
+      bookingData.driverId = '';
+      bookingData.returnDriverId = '';
+      bookingData.vehicleId = '';
+      bookingData.returnVehicleId = '';
+      if (String(editingBooking.outboundStatus || '') !== 'completed') bookingData.outboundStatus = 'cancelled';
+      if (hasTimedReturn(editingBooking) && String(editingBooking.returnStatus || '') !== 'completed') bookingData.returnStatus = 'cancelled';
+    }
+    const completingOutbound = String(bookingData.status || '') === 'completed' || String(bookingData.outboundStatus || '') === 'completed';
+    const completingReturn = String(bookingData.returnStatus || '') === 'completed';
+    const alreadyOutbound = String(editingBooking?.outboundStatus || editingBooking?.status || '') === 'completed';
+    const alreadyReturn = String(editingBooking?.returnStatus || '') === 'completed';
+    if (editingBooking && ((completingOutbound && !alreadyOutbound) || (completingReturn && !alreadyReturn))) {
+      const leg = completingReturn && !alreadyReturn ? 'return' : 'outbound';
+      const timing = completionPrompt({
+        pickupTime: bookingData.pickupTime || editingBooking.pickupTime,
+        dateTime: bookingData.dateTime || editingBooking.dateTime,
+        returnPickupTime: bookingData.returnPickupTime || editingBooking.returnPickupTime,
+        returnDateTime: bookingData.returnDateTime || (editingBooking as { returnDateTime?: string }).returnDateTime,
+      }, leg);
+      if (!timing.ok) {
+        setFormError(timing.error);
+        return;
+      }
+      if (timing.reason) bookingData.completionOverrideReason = timing.reason;
+    }
 
     const reportedSource = String(formData.customerReportedSource || '');
     if (['google_advert', 'google_search', 'recommendation', 'repeat', 'other'].includes(reportedSource)) {
@@ -885,9 +923,21 @@ const BookingModal: React.FC<BookingModalProps> = ({
         // Remove id from updateData as it's not a Firestore field
         delete cleanedUpdateData.id;
 
-        // Drop empty optional assignment fields
-        if (!cleanedUpdateData.driverId) delete cleanedUpdateData.driverId;
-        if (!cleanedUpdateData.vehicleId) delete cleanedUpdateData.vehicleId;
+        // Drop empty optional assignment fields, except when cancelling.
+        // Empty strings must be written so a cancelled journey does not keep its driver or vehicle.
+        if (cancellingNow) {
+          cleanedUpdateData.driverId = '';
+          cleanedUpdateData.returnDriverId = '';
+          cleanedUpdateData.vehicleId = '';
+          cleanedUpdateData.returnVehicleId = '';
+          if (bookingData.previousDriverId) cleanedUpdateData.previousDriverId = bookingData.previousDriverId;
+          if (bookingData.previousReturnDriverId) cleanedUpdateData.previousReturnDriverId = bookingData.previousReturnDriverId;
+          if (bookingData.previousVehicleId) cleanedUpdateData.previousVehicleId = bookingData.previousVehicleId;
+          if (bookingData.previousReturnVehicleId) cleanedUpdateData.previousReturnVehicleId = bookingData.previousReturnVehicleId;
+        } else {
+          if (!cleanedUpdateData.driverId) delete cleanedUpdateData.driverId;
+          if (!cleanedUpdateData.vehicleId) delete cleanedUpdateData.vehicleId;
+        }
         if (cleanedUpdateData.allocatedTime === undefined) delete cleanedUpdateData.allocatedTime;
         
         // Ensure required fields are preserved from original booking
@@ -978,11 +1028,16 @@ const BookingModal: React.FC<BookingModalProps> = ({
         });
         if (needsPhoneAcceptance && !confirmNote) {
           try {
+            const reason = window.prompt('Record why staff are confirming this booking.');
+            if (!reason || reason.trim().length < 3) {
+              confirmNote = 'The other details were saved. This booking was not confirmed because no staff confirmation reason was recorded.';
+            } else {
             const recordManualAcceptance = httpsCallable(functions, 'recordManualAcceptance');
-            const res = await recordManualAcceptance({ bookingId });
+            const res = await recordManualAcceptance({ bookingId, reason: reason.trim() });
             const data = res.data as { status?: string; substatus?: string };
             if (data.substatus === 'awaiting_payment' || data.status !== 'confirmed') {
               confirmNote = 'The other details were saved and the customer acceptance is recorded. Record the required payment in Quote and payment before this booking can be confirmed.';
+            }
             }
           } catch (acceptError) {
             confirmNote = `The other details were saved. This booking was not confirmed. ${getCallableErrorMessage(acceptError)}`;
@@ -2503,7 +2558,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
             {editingBooking ? <section id="booking-section-history" className="booking-panel">
               <h4 className="booking-panel__title">History</h4>
-              <p className="text-sm text-gray-600">Status {effectiveWorkflowStatus(editingBooking)}. Payment {editingBooking.paymentStatus || 'not recorded'}.</p>
+              <p className="text-sm text-gray-600">Journey status {effectiveWorkflowStatus(editingBooking)}. Payment {editingBooking.paymentStatus || 'not recorded'}.</p>
+              <BookingActivity booking={editingBooking as any} />
             </section> : null}
 
             {editingBooking ? <section id="booking-section-documents" className="booking-panel">

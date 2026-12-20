@@ -249,6 +249,10 @@ describe("email jobs and status filters", () => {
     assert.equal(shouldSendConfirmation({ status: "confirmed", confirmationEmailSentAt: "x" }, { status: "confirmed", confirmationEmailSentAt: "x" }), false);
     assert.equal(shouldSendConfirmation({ status: "confirmed" }, { status: "confirmed" }), false);
     assert.equal(shouldSendConfirmation({ status: "awaiting_customer_confirmation" }, { status: "confirmed" }), true);
+    assert.equal(shouldSendConfirmation(
+      { status: "awaiting_customer_confirmation", source: "website", guestRequest: true, quoteIssuedVersion: 1 },
+      { status: "allocated", source: "website", guestRequest: true, quoteIssuedVersion: 1, quoteAcceptedVersion: 0 }
+    ), false);
   });
 
   it("keeps allocated and legacy paid rows in the existing filters", () => {
@@ -439,6 +443,10 @@ describe("booking reliability regressions", () => {
     const future = "2099-06-01T12:00:00Z";
     assert.equal(shouldSendConfirmation({ status: "pending", pickupTime: future }, { status: "confirmed", email: "test@example.com", pickupTime: future }), true);
     assert.equal(shouldSendConfirmation(null, { status: "confirmed", email: "test@example.com", pickupTime: future }), true);
+    assert.equal(shouldSendConfirmation(
+      { status: "pending", source: "family", pickupTime: future },
+      { status: "confirmed", source: "family", email: "office@example.invalid", pickupTime: future }
+    ), true);
   });
 
   it("stays silent when confirming or updating a journey whose pickup has already passed", () => {

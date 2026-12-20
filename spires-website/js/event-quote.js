@@ -124,7 +124,7 @@
       setStatus("Enter a valid email address, or leave it blank if you have given a phone number.");
       return;
     }
-    var phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(phone) : { ok: validPhone(phone), error: "A telephone number is required for journey coordination and driver communication." };
+    var phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(phone) : { ok: validPhone(phone), error: "A mobile number is required for journey coordination and driver communication." };
     if (!phoneCheck.ok) {
       setStatus(phoneCheck.error);
       if (contactError) contactError.hidden = false;

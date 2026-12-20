@@ -41,7 +41,7 @@
     event.preventDefault();
     sending = true;
     var data = new FormData(form);
-    var phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(data.get("phone")) : { ok: Boolean(String(data.get("phone") || "").trim()), error: "A telephone number is required for journey coordination and driver communication." };
+    var phoneCheck = window.SpiresGuestPhone ? window.SpiresGuestPhone.check(data.get("phone")) : { ok: Boolean(String(data.get("phone") || "").trim()), error: "A mobile number is required for journey coordination and driver communication." };
     if (!phoneCheck.ok) {
       sending = false;
       window.alert(phoneCheck.error);

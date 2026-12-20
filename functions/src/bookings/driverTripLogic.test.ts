@@ -44,18 +44,24 @@ test("driver payment lines follow deposits already received", () => {
     paymentStatus: "partial",
   };
   assert.equal(line(received, "Deposit received"), "£20.00");
-  assert.equal(line(received, "Balance to collect"), "£72.00");
+  assert.equal(line(received, "Amount currently due"), "£72.00");
+  assert.equal(line(received, "Total outstanding balance"), "£72.00");
   const outstanding = { ...received, depositStatus: "pending", amountReceivedPence: 0, paymentEntries: [], paymentLinkUrl: "https://pay.example/link" };
-  assert.equal(line(outstanding, "Deposit outstanding"), "£20.00");
-  assert.equal(line(outstanding, "Balance to collect"), "£92.00");
-  assert.equal(line(outstanding, "Deposit received"), undefined);
+  assert.equal(line(outstanding, "Deposit required"), "£20.00");
+  assert.equal(line(outstanding, "Deposit received"), "£0.00");
+  assert.equal(line(outstanding, "Total outstanding balance"), "£92.00");
+  assert.equal(line(outstanding, "Amount currently due"), "£92.00");
   const plain = { actualFare: 92, paymentStatus: "pending", amountReceivedPence: 0 };
-  assert.equal(line(plain, "Deposit"), "No deposit required");
-  assert.equal(line(plain, "Balance to collect"), "£92.00");
+  assert.equal(line(plain, "Deposit required"), "No deposit required");
+  assert.equal(line(plain, "Amount currently due"), "£92.00");
   assert.equal(line({ actualFare: 92, paymentStatus: "paid", amountReceivedPence: 9200 }, "Fully paid"), "No payment to collect");
+  assert.equal(driverPaymentSummary({ paymentStatus: "paid" }, "outbound").kind, "office");
+  assert.equal(line({ paymentStatus: "paid" }, "Fully paid"), undefined);
+  assert.equal(line({ paymentStatus: "paid", status: "confirmed" }, "Total agreed fare"), "Fare Not Set");
   assert.equal(line({ actualFare: 92, paymentMethod: "account", paymentStatus: "pending" }, "Account booking"), "No payment to collect");
   const partial = { actualFare: 92, paymentStatus: "partial", amountReceivedPence: 3000 };
-  assert.equal(line(partial, "Balance to collect"), "£62.00");
+  assert.equal(line(partial, "Amount currently due"), "£62.00");
+  assert.equal(line(partial, "Total outstanding balance"), "£62.00");
 });
 
 test("fully prepaid and account jobs need no collection", () => {

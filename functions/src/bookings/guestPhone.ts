@@ -1,10 +1,10 @@
-/** Guest booking telephone checks. UK and international numbers are accepted. */
+/** Guest booking mobile checks. UK numbers must be mobiles. International numbers are accepted when mobile and landline cannot be told apart. */
 
 export const GUEST_PHONE_REQUIRED_MESSAGE =
-  "A telephone number is required for journey coordination and driver communication. Enter a UK or international number we can call.";
+  "A mobile number is required for journey coordination and driver communication. Enter a UK or international mobile number we can call.";
 
 export const GUEST_PHONE_INVALID_MESSAGE =
-  "Enter a telephone number we can call, with the country code if you are outside the UK. This number is required for journey coordination and driver communication.";
+  "Enter a mobile number we can call, with the country code if you are outside the UK. UK landlines cannot be used for a new website enquiry.";
 
 const PHONE_PATTERN = /^\+?[0-9]{8,15}$/;
 
@@ -39,11 +39,31 @@ export function isPlaceholderGuestPhone(value: string): boolean {
  * Require a real telephone number.
  * Empty, invalid, and placeholder values return null.
  */
+function ukNationalDigits(digits: string): string {
+  if (digits.startsWith("44") && digits.length >= 12) return `0${digits.slice(2)}`;
+  return digits;
+}
+
+/** UK mobiles are 07 and 11 digits. Other UK numbers are treated as landlines. */
+export function isUkMobileNumber(value: string): boolean {
+  const national = ukNationalDigits(guestPhoneDigits(value));
+  return /^07\d{9}$/.test(national);
+}
+
+export function isUkNumber(value: string): boolean {
+  const compact = compactGuestPhone(value);
+  const digits = guestPhoneDigits(compact);
+  if (compact.startsWith("+") && !digits.startsWith("44")) return false;
+  const national = ukNationalDigits(digits);
+  return national.startsWith("0") && national.length === 11;
+}
+
 export function requireGuestPhone(value: string): string | null {
   const compact = compactGuestPhone(value);
   if (!compact) return null;
   if (!PHONE_PATTERN.test(compact)) return null;
   if (isPlaceholderGuestPhone(compact)) return null;
+  if (isUkNumber(compact) && !isUkMobileNumber(compact)) return null;
   return compact;
 }
 

@@ -92,14 +92,15 @@ describe("guest booking requests", () => {
     if (rejected.ok && !rejected.spam) assert.equal(rejected.record.marketingAttribution, null);
   });
 
-  it("accepts mobile only, landline only, and both, and rejects email only", () => {
+  it("accepts a mobile number and rejects a UK landline or email only", () => {
     const emailOnly = prepare({ phone: "" });
     const mobile = prepare({ email: "", phone: "07776 897772" }, false);
     const landline = prepare({ email: "", phone: "01865 249000" }, false);
-    const both = prepare({ phone: "+44 1865 249000" });
+    const both = prepare({ phone: "+44 7776 897772" });
     assert.equal(emailOnly.ok, false);
-    if (!emailOnly.ok) assert.match(emailOnly.error, /telephone number is required/i);
-    for (const result of [mobile, landline, both]) {
+    if (!emailOnly.ok) assert.match(emailOnly.error, /mobile number is required/i);
+    assert.equal(landline.ok, false);
+    for (const result of [mobile, both]) {
       assert.equal(result.ok, true);
       if (!result.ok || result.spam) return;
       assert.equal(result.record.status, "pending");
@@ -107,23 +108,22 @@ describe("guest booking requests", () => {
       assert.equal(result.record.uid, undefined);
       assert.equal("uid" in result.record, false);
     }
-    if (!mobile.ok || mobile.spam || !landline.ok || landline.spam || !both.ok || both.spam) {
+    if (!mobile.ok || mobile.spam || !both.ok || both.spam) {
       return;
     }
     assert.equal(mobile.record.contactBy, "phone");
     assert.equal(mobile.claim, null);
-    assert.equal(landline.record.phone, "01865249000");
     assert.equal(both.record.contactBy, "both");
-    assert.equal(both.record.phone, "+441865249000");
+    assert.equal(both.record.phone, "+447776897772");
   });
 
-  it("rejects placeholder telephone numbers and still requires a telephone number when email is missing", () => {
+  it("rejects placeholder mobile numbers and still requires a mobile number when email is missing", () => {
     const placeholder = prepare({ phone: "00000000000" });
     assert.equal(placeholder.ok, false);
     const missing = prepare({ email: "", phone: "" });
     assert.equal(missing.ok, false);
     if (missing.ok) return;
-    assert.match(missing.error, /telephone number is required/i);
+    assert.match(missing.error, /mobile number is required/i);
   });
 
   it("stores how the customer heard about us and ignores an unknown answer", () => {

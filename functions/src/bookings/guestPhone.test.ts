@@ -3,11 +3,16 @@ import { describe, it } from "node:test";
 import { guestPhonesMatch, isPlaceholderGuestPhone, requireGuestPhone } from "./guestPhone";
 
 describe("guest telephone numbers", () => {
-  it("accepts UK and international numbers", () => {
+  it("accepts UK mobiles and international numbers", () => {
     assert.equal(requireGuestPhone("07776 897772"), "07776897772");
-    assert.equal(requireGuestPhone("+44 1865 249000"), "+441865249000");
+    assert.equal(requireGuestPhone("+44 7776 897772"), "+447776897772");
     assert.equal(requireGuestPhone("+1 415 555 2671"), "+14155552671");
     assert.equal(requireGuestPhone("+81 90 1234 5678"), "+819012345678");
+  });
+
+  it("rejects a UK landline on a new guest enquiry", () => {
+    assert.equal(requireGuestPhone("01865 249000"), null);
+    assert.equal(requireGuestPhone("+44 1865 249000"), null);
   });
 
   it("rejects empty, short, and placeholder numbers", () => {

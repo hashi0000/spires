@@ -68,12 +68,21 @@ function depositReceivedPence(booking: Record<string, any>): number {
 function paymentLines(booking: Record<string, any>, summary: Omit<DriverPaymentSummary, "lines">): DriverPaymentLine[] {
   const lines: DriverPaymentLine[] = [];
   const fare = agreedFarePence(booking);
-  if (fare > 0) lines.push({ label: "Total customer fare", value: moneyLabel(fare) });
+  if (fare > 0) lines.push({ label: "Total agreed fare", value: moneyLabel(fare) });
+  else lines.push({ label: "Total agreed fare", value: String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set" });
   if (summary.kind === "account") {
     lines.push({ label: "Account booking", value: "No payment to collect", prominent: true });
     return lines;
   }
   if (summary.kind === "paid") {
+    const requiredPaid = depositAmountPence(booking);
+    const receivedPaid = depositReceivedPence(booking);
+    lines.push({ label: "Deposit required", value: requiredPaid > 0 ? moneyLabel(requiredPaid) : "No deposit required" });
+    lines.push({ label: "Deposit received", value: moneyLabel(receivedPaid) });
+    lines.push({ label: "Amount paid", value: moneyLabel(effectiveReceivedPence(booking)) });
+    lines.push({ label: "Amount currently due", value: moneyLabel(0) });
+    lines.push({ label: "Total outstanding balance", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
+    lines.push({ label: "Balance after required deposit", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
     lines.push(summary.outstandingPence > 0
       ? { label: "Balance to collect", value: "No payment to collect on this leg", prominent: true }
       : { label: "Fully paid", value: "No payment to collect", prominent: true });
@@ -81,16 +90,20 @@ function paymentLines(booking: Record<string, any>, summary: Omit<DriverPaymentS
   }
   const required = depositAmountPence(booking);
   const received = depositReceivedPence(booking);
-  if (required <= 0) lines.push({ label: "Deposit", value: "No deposit required" });
+  if (required <= 0) lines.push({ label: "Deposit required", value: "No deposit required" });
   else {
-    if (received > 0) lines.push({ label: "Deposit received", value: moneyLabel(received) });
-    if (required - received > 0) lines.push({ label: "Deposit outstanding", value: moneyLabel(required - received) });
+    lines.push({ label: "Deposit required", value: moneyLabel(required) });
+    lines.push({ label: "Deposit received", value: moneyLabel(received) });
   }
+  lines.push({ label: "Amount paid", value: moneyLabel(effectiveReceivedPence(booking)) });
+  lines.push({ label: "Total outstanding balance", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
+  const depositStillDue = Math.max(0, required - received);
+  lines.push({ label: "Balance after required deposit", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking) - depositStillDue)) });
   if (summary.kind === "office" || summary.amountToCollectPence == null) {
-    lines.push({ label: "Balance to collect", value: "Check with the office" });
+    lines.push({ label: "Amount currently due", value: fare > 0 ? "Check with the office" : (String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set") });
     return lines;
   }
-  lines.push({ label: "Balance to collect", value: moneyLabel(summary.amountToCollectPence), prominent: true });
+  lines.push({ label: "Amount currently due", value: moneyLabel(summary.amountToCollectPence), prominent: true });
   return lines;
 }
 
@@ -99,8 +112,9 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
   booking = { ...booking, ...(booking.acceptedServiceTerms || {}) };
   const method = String(booking.paymentMethod || "").trim();
   const methodKey = method.toLowerCase();
-  const outstandingPence = Math.max(0, agreedFarePence(booking) - effectiveReceivedPence(booking));
-  const paid = outstandingPence <= 0 || String(booking.paymentStatus || "").toLowerCase() === "paid";
+  const farePence = agreedFarePence(booking);
+  const outstandingPence = Math.max(0, farePence - effectiveReceivedPence(booking));
+  const paid = farePence > 0 && outstandingPence <= 0;
 
   const finish = (summary: Omit<DriverPaymentSummary, "lines">): DriverPaymentSummary => ({ ...summary, lines: paymentLines(booking, summary) });
 
@@ -113,6 +127,18 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
       title: "On account — no payment to collect",
       detail: "This is an invoiced job. Complete the journey without collecting payment.",
       scheduleKnown: true,
+    });
+  }
+
+  if (!(farePence > 0)) {
+    return finish({
+      kind: "office",
+      amountToCollectPence: null,
+      outstandingPence: 0,
+      paymentMethod: method,
+      title: String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set",
+      detail: "No fare has been recorded. Check with the office before collecting payment.",
+      scheduleKnown: false,
     });
   }
 

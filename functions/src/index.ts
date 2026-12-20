@@ -39,6 +39,10 @@ import { submitBusinessAccountEnquiry } from "./businessAccounts/callables";
 import { claimGuestBooking, guestClaimPreview } from "./bookings/guestHandlers";
 import { bookingPickupHasPassed, shouldSendConfirmation } from "./quotes/quoteWorkflow";
 import { dispatchBlockReason } from "./bookings/dispatchGuard";
+import { completionTimingDecision, legPickup } from "./bookings/completionTiming";
+import { freshCorrectionReason } from "./bookings/correctionGuard";
+import { fareChanged, unauthorisedClientCorrection, unauthorisedClientFareChange } from "./bookings/fareGuard";
+import { cancellationPatch } from "./bookings/journeyStatus";
 import { leaveEnquiryQueueIfClosed, markEnquiryResponded, reconcileEnquiryQueue } from "./bookings/enquiryQueueHandlers";
 import { skipsTaxisPaymentReceipt, skipsTaxisSideEffects } from "./international/rules";
 
@@ -66,10 +70,114 @@ export const onBookingWrite = functions.firestore
         await change.after.ref.set({
           driverId: before ? String(before.driverId || "") : "",
           returnDriverId: before ? String(before.returnDriverId || "") : "",
+          status: before ? String(before.status || after.status || "") : String(after.status || ""),
+          adminStatus: before ? String(before.adminStatus || before.status || "") : String(after.adminStatus || ""),
           dispatchBlockedReason: block,
           revision: Number(after.revision || 0) + 1,
         }, { merge: true });
       }
+    }
+    const issued = Number(after.quoteIssuedVersion) || 0;
+    const accepted = Number(after.quoteAcceptedVersion) || 0;
+    const guestQuote = after.guestRequest === true || after.source === "website" || after.source === "customer_app";
+    const staffReason = String(after.staffConfirmationReason || "").trim();
+    const becameConfirmed = ["confirmed", "allocated", "completed"].includes(String(after.status || ""))
+      && !(before && ["confirmed", "allocated", "completed"].includes(String(before.status || "")));
+    if (becameConfirmed && guestQuote && issued > 0 && accepted !== issued && staffReason.length < 3) {
+      await change.after.ref.set({
+        status: before ? String(before.status || "awaiting_customer_confirmation") : "awaiting_customer_confirmation",
+        adminStatus: before ? String(before.adminStatus || before.status || "awaiting_customer_confirmation") : "awaiting_customer_confirmation",
+        customerStatus: before ? String(before.customerStatus || before.status || "awaiting_customer_confirmation") : "awaiting_customer_confirmation",
+        confirmationBlockedReason: "Customer acceptance or an authorised staff confirmation is required.",
+        revision: Number(after.revision || 0) + 1,
+      }, { merge: true });
+      return;
+    }
+    const completionChanged = ["outbound", "return"].some((leg) => String(after[`${leg}Status`] || "") === "completed" && String(before?.[`${leg}Status`] || "") !== "completed")
+      || (String(after.status || "") === "completed" && String(before?.status || "") !== "completed");
+    const actorToken = (context.auth?.token || {}) as Record<string, unknown>;
+    const correctionAllowed = freshCorrectionReason(before, after) && !unauthorisedClientCorrection(context.authType, actorToken);
+    if (before && fareChanged(before, after) && unauthorisedClientFareChange(context.authType, actorToken)) {
+      await change.after.ref.set({
+        actualFare: before.actualFare === undefined ? FieldValue.delete() : before.actualFare,
+        fareChangeBlockedReason: "Only the office can correct an agreed fare.",
+        revision: Number(after.revision || 0) + 1,
+      }, { merge: true });
+      await change.after.ref.collection("audit").add({
+        action: "unauthorised_fare_change_reverted",
+        previousFare: before.actualFare ?? null,
+        attemptedFare: after.actualFare ?? null,
+        actorUid: context.auth?.uid || "",
+        at: FieldValue.serverTimestamp(),
+      });
+      return;
+    }
+    if (before && fareChanged(before, after)) {
+      await change.after.ref.collection("audit").add({
+        action: "fare_corrected",
+        previousFare: before.actualFare ?? null,
+        nextFare: after.actualFare ?? null,
+        actorUid: context.auth?.uid || "",
+        actorEmail: String(actorToken.email || after.updatedByEmail || ""),
+        at: FieldValue.serverTimestamp(),
+      });
+    }
+    if (completionChanged && !correctionAllowed) {
+      const leg = String(after.returnStatus || "") === "completed" && String(before?.returnStatus || "") !== "completed" ? "return" : "outbound";
+      const timing = completionTimingDecision({
+        when: legPickup(after, leg),
+        overrideReason: after.completionOverrideReason,
+      });
+      if (!timing.ok) {
+        await change.after.ref.set({
+          status: before ? String(before.status || "allocated") : "allocated",
+          adminStatus: before ? String(before.adminStatus || before.status || "allocated") : "allocated",
+          customerStatus: before ? String(before.customerStatus || before.status || "allocated") : "allocated",
+          outboundStatus: before ? String(before.outboundStatus || "") : "",
+          returnStatus: before ? String(before.returnStatus || "") : "",
+          outboundCompletedAt: before?.outboundCompletedAt || FieldValue.delete(),
+          returnCompletedAt: before?.returnCompletedAt || FieldValue.delete(),
+          completionBlockedReason: timing.error,
+          revision: Number(after.revision || 0) + 1,
+        }, { merge: true });
+        return;
+      }
+    }
+    const cancelledBefore = before && [before.status, before.adminStatus, before.customerStatus].some((value) => String(value || "") === "cancelled");
+    const cancelledAfter = [after.status, after.adminStatus, after.customerStatus].some((value) => String(value || "") === "cancelled");
+    const contradictory = Boolean(before) && !correctionAllowed && (
+      (cancelledBefore && !cancelledAfter)
+      || (String(after.status || "") !== "cancelled" && String(after.outboundStatus || "") === "completed" && String(after.bookingType || "") !== "return" && after.returnTrip !== true && String(after.status || "") !== "completed")
+      || (String(before?.status || "") === "completed" && String(after.status || "") !== "completed" && (String(after.outboundStatus || "") === "completed" || String(after.returnStatus || "") === "completed"))
+    );
+    if (contradictory) {
+      await change.after.ref.set({
+        status: String(before?.status || after.status || ""),
+        adminStatus: String(before?.adminStatus || before?.status || ""),
+        customerStatus: String(before?.customerStatus || before?.status || ""),
+        outboundStatus: String(before?.outboundStatus || ""),
+        returnStatus: String(before?.returnStatus || ""),
+        driverId: String(before?.driverId || ""),
+        returnDriverId: String(before?.returnDriverId || ""),
+        completionBlockedReason: "An older save cannot restore a contradictory status.",
+        revision: Number(after.revision || 0) + 1,
+      }, { merge: true });
+      return;
+    }
+    if (correctionAllowed) {
+      await change.after.ref.set({
+        lastCompletionCorrectionReason: String(after.completionCorrectionReason || "").trim().slice(0, 300),
+        completionCorrectionReason: FieldValue.delete(),
+      }, { merge: true });
+    }
+    const cancelledNow = [after.status, after.adminStatus, after.customerStatus].some((value) => String(value || "") === "cancelled");
+    const leftoverAssignment = Boolean(String(after.driverId || "").trim() || String(after.returnDriverId || "").trim() || String(after.vehicleId || "").trim() || String(after.returnVehicleId || "").trim());
+    if (cancelledNow && leftoverAssignment) {
+      await change.after.ref.set({
+        ...cancellationPatch(after),
+        revision: Number(after.revision || 0) + 1,
+      }, { merge: true });
+      return;
     }
     if (after.awaitingStaffResponse === true) {
       try {
@@ -218,5 +326,6 @@ export { scheduledAdvertisingSpend, refreshAdvertisingSpend } from "./marketing/
 export { reviewWelcomeEmail } from "./offers/welcomeReview";
 export { manageDriverAccess, unlockDriverJobs } from "./driverAccess";
 export { listDriverTrips, driverTripAction, familyTripAction } from "./driverTrips";
+export { listFamilyJobs } from "./familyJobsList";
 export { driverOwnSettlements, driverOwnEarnings } from "./driverOwnSettlements";
 export { finaliseStaffSettlement, recordSettlementPayment, reopenStaffSettlement, attachStaffInvoice } from "./staffSettlements";

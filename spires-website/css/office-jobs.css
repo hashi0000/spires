@@ -210,6 +210,9 @@ button, a, input, select, textarea { font: inherit; }
 }
 .sheet-card h2 { margin: 0.15rem 0 0; font-size: 2rem; color: var(--navy); }
 .detail-block { margin: 1rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+#owner-enquiries label, #quote-form label { display: block; margin: 0.6rem 0; }
+#owner-enquiries input, #owner-enquiries select, #owner-enquiries textarea, #quote-form input, #quote-form select, #quote-form textarea { width: 100%; min-height: 44px; }
+#owner-signin label { display: block; margin: 0.6rem 0; }
 .detail-block h3 { margin: 0 0 0.35rem; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .payment-summary { background: #eef3f8; border: 1px solid var(--line); border-radius: 12px; padding: 0.85rem 0.9rem; border-top: 1px solid var(--line); }
 .sheet-card fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 0.85rem 0; padding: 0.65rem 0.75rem 0.85rem; }

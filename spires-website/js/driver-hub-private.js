@@ -110,6 +110,24 @@
       bookedCollectionAt: legTime(booking, leg), driverReadyAt: booking[leg + "DriverReadyAt"], passengerReadyAt: booking[leg + "PassengerReadyAt"] });
   }
 
+  function completionTiming(booking, leg, reason) {
+    const when = legTime(booking, leg);
+    const instant = when ? new Date(when) : null;
+    if (!instant || Number.isNaN(instant.getTime())) return { ok: false, error: "A pickup time is required before this journey can be marked completed." };
+    const parts = function (now) {
+      const bits = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+      const read = function (type) { return (bits.find(function (part) { return part.type === type; }) || {}).value || ""; };
+      return { ymd: read("year") + "-" + read("month") + "-" + read("day"), minutes: Number(read("hour")) * 60 + Number(read("minute")) };
+    };
+    const now = parts(new Date());
+    const pickup = parts(instant);
+    if (pickup.ymd > now.ymd) return { ok: false, error: "This journey is scheduled for a future date and cannot be marked completed." };
+    if (pickup.ymd === now.ymd && pickup.minutes > now.minutes && String(reason || "").trim().length < 3) {
+      return { ok: false, early: true, error: "The pickup time has not arrived. Record a reason before completing this journey." };
+    }
+    return { ok: true, early: pickup.ymd === now.ymd && pickup.minutes > now.minutes };
+  }
+
   function closeoutForm(booking, leg) {
     const summary = paymentSummary(booking, leg);
     const suggested = summary.amountToCollectPence != null ? (summary.amountToCollectPence / 100).toFixed(2) : "";
@@ -124,8 +142,13 @@
       : summary.kind === "office"
         ? "still_due"
         : "collected";
+    const timing = completionTiming(booking, leg, "");
+    if (!timing.ok && !timing.early) {
+      return '<section class="detail-block" id="driver-closeout"><h3>Mark job completed</h3><p class="warning">' + esc(timing.error) + "</p></section>";
+    }
     return '<section class="detail-block" id="driver-closeout">' +
       "<h3>Mark job completed</h3>" +
+      (timing.early ? '<p class="warning">The pickup time has not arrived. Record a reason before completing this journey.</p><label>Authorised reason<input id="driver-completion-reason" maxlength="300"></label>' : "") +
       "<fieldset><legend>Payment outcome</legend>" +
       '<label><input type="radio" name="driver-outcome" value="collected"' + (defaultOutcome === "collected" ? " checked" : "") + '> Collected</label>' +
       '<label><input type="radio" name="driver-outcome" value="partly_collected"> Partly collected</label>' +
@@ -362,8 +385,14 @@
       amountPence: Math.round(Number(document.getElementById("driver-payment")?.value || 0) * 100),
       method: document.getElementById("driver-method")?.value || "",
       paymentOutcome,
+      completionOverrideReason: document.getElementById("driver-completion-reason")?.value || "",
     };
     if (action === "complete_closeout") {
+      const timing = completionTiming(booking, leg, payload.completionOverrideReason);
+      if (!timing.ok) {
+        reportAction(timing.error, false);
+        return;
+      }
       if (!paymentOutcome) {
         reportAction("Confirm the payment outcome before completing this job.", false);
         return;

@@ -33,8 +33,27 @@ describe("dispatch guards", () => {
 
   it("allows an authorised override with a recorded reason", () => {
     assert.equal(
-      dispatchBlockReason({ status: "disputed", dispatchOverrideReason: "Office reviewed the dispute" }),
+      dispatchBlockReason({
+        status: "awaiting_customer_confirmation",
+        quoteIssuedVersion: 1,
+        quoteAcceptedVersion: 0,
+        dispatchOverrideReason: "Office reviewed the booking",
+      }),
       ""
+    );
+  });
+
+  it("does not let a generic override bypass a dispute", () => {
+    assert.match(
+      dispatchBlockReason({ status: "disputed", dispatchOverrideReason: "Office reviewed the dispute" }),
+      /disputed/
+    );
+  });
+
+  it("blocks allocation when the booking is cancelled even if an older field still says allocated", () => {
+    assert.match(
+      dispatchBlockReason({ status: "cancelled", adminStatus: "allocated" }),
+      /cancelled/
     );
   });
 

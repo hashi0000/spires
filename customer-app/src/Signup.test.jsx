@@ -1,11 +1,11 @@
 import React from 'react';
 import {render,fireEvent,screen,waitFor} from '@testing-library/react';
 import Signup from './Signup';
-import {createUserWithEmailAndPassword,updateProfile} from 'firebase/auth';
+import {createUserWithEmailAndPassword,sendEmailVerification,updateProfile} from 'firebase/auth';
 import {setDoc,serverTimestamp} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
 jest.mock('./firebase',()=>({auth:{},db:{},functions:{}}));
-jest.mock('firebase/auth',()=>({createUserWithEmailAndPassword:jest.fn(),updateProfile:jest.fn()}));
+jest.mock('firebase/auth',()=>({createUserWithEmailAndPassword:jest.fn(),sendEmailVerification:jest.fn(),updateProfile:jest.fn()}));
 jest.mock('firebase/firestore',()=>({doc:jest.fn(()=>({})),setDoc:jest.fn(),serverTimestamp:jest.fn(()=> 'server-time')}));
 jest.mock('firebase/functions',()=>({httpsCallable:jest.fn()}));
 jest.mock('./guestClaim',()=>({claimGuestBooking:jest.fn(),previewGuestClaim:jest.fn(),readableAuthError:e=>e.message}));
@@ -19,7 +19,7 @@ function fill(container){
 beforeEach(()=>{
  jest.clearAllMocks();
  createUserWithEmailAndPassword.mockResolvedValue({user:{uid:'fixture-uid'}});
- updateProfile.mockResolvedValue();setDoc.mockResolvedValue();
+ updateProfile.mockResolvedValue();sendEmailVerification.mockResolvedValue();setDoc.mockResolvedValue();
  serverTimestamp.mockReturnValue('server-time');
 });
 test.each([false,true])('account creation succeeds when attribution is %s and measurement never blocks signup',async(granted)=>{

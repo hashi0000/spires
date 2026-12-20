@@ -218,6 +218,8 @@ describe("family job helpers", () => {
     );
     expect(payload.status).toBe("cancelled");
     expect(payload.customerStatus).toBe("cancelled");
+    expect(payload.driverId).toBe("");
+    expect(payload.vehicleId).toBe("");
     expect(payload.cancelledByEmail).toBe("hashim@spires.com");
   });
 

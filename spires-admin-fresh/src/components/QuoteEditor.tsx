@@ -7,6 +7,7 @@ import { paymentMethods } from "../utils/constants";
 import { VEHICLE_TYPE_OPTIONS } from "../utils/vehicleTypes";
 import { isBankTransferMethod, SPIRES_BANK_DETAILS } from "../utils/bankDetails";
 import { depositStillDuePence, money, paymentSummary, quoteSendState } from "../utils/farePayment";
+import { paymentDisplay } from "../utils/paymentDisplay";
 import { fromDatetimeLocalValue } from "../utils/bookingDateTime";
 import { CompleteJobActions } from "./CompleteJobActions";
 import { hasTimedReturn } from "../utils/journeyLegs";
@@ -125,6 +126,7 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
       ? Math.round(Number(form.actualFare || booking?.actualFare || 0) * 100)
       : 0;
   const summary = paymentSummary(Number(form.actualFare || 0), receivedPence, booking?.paymentStatus);
+  const payView = paymentDisplay((booking || {}) as Record<string, unknown>);
   const quoteState = quoteSendState(form.status);
   const canPay = form.status !== "cancelled";
   const depositDue = money(depositStillDuePence(Number(form.depositAmount || 0), receivedPence));
@@ -200,17 +202,33 @@ export default function QuoteEditor({ bookingId, form, onChange, onWorkflowStatu
     <div className="fare-desk">
       <div className="quote-money-summary" aria-label="Fare figures">
         <div>
-          <span>Total fare</span>
-          <strong>£{Number(form.actualFare || 0).toFixed(2)}</strong>
+          <span>Total agreed fare</span>
+          <strong>{payView.fareLabel}</strong>
         </div>
         <div>
-          <span>Paid</span>
-          <strong className={summary.receivedPence > 0 ? "is-paid" : ""}>£{money(summary.receivedPence)}</strong>
+          <span>Deposit required</span>
+          <strong>{payView.depositRequiredPence > 0 ? payView.money(payView.depositRequiredPence) : "No deposit required"}</strong>
         </div>
         <div>
-          <span>Outstanding</span>
-          <strong className={summary.outstandingPence > 0 ? "is-due" : "is-paid"}>£{outstanding}</strong>
-          <em className="fare-status">{summary.label}</em>
+          <span>Deposit received</span>
+          <strong>{payView.money(payView.depositReceivedPence)}</strong>
+        </div>
+        <div>
+          <span>Amount paid</span>
+          <strong className={payView.amountPaidPence > 0 ? "is-paid" : ""}>{payView.money(payView.amountPaidPence)}</strong>
+        </div>
+        <div>
+          <span>Amount currently due</span>
+          <strong>{payView.fareRecorded ? payView.money(payView.amountCurrentlyDuePence) : payView.fareLabel}</strong>
+        </div>
+        <div>
+          <span>Total outstanding balance</span>
+          <strong className={payView.totalOutstandingPence > 0 ? "is-due" : "is-paid"}>{payView.fareRecorded ? payView.money(payView.totalOutstandingPence) : payView.fareLabel}</strong>
+          <em className="fare-status">{payView.paymentLabel}</em>
+        </div>
+        <div>
+          <span>Balance after required deposit</span>
+          <strong>{payView.fareRecorded ? payView.money(payView.balanceAfterDepositPence) : payView.fareLabel}</strong>
         </div>
       </div>
       {summary.overpaymentPence > 0 ? <p className="fare-note">£{money(summary.overpaymentPence)} is recorded above the agreed fare. It stays in the payment history.</p> : null}

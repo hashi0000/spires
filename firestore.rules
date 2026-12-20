@@ -59,9 +59,11 @@ service cloud.firestore {
         'createdByEmail', 'createdByUid', 'updatedByEmail', 'updatedByUid',
         'driverId', 'vehicleId', 'returnDriverId', 'returnVehicleId', 'allocatedTime', 'actualFare', 'cancelledAt', 'cancelledByEmail',
         'cancelledByUid', 'customerStatus', 'createdAt', 'updatedAt', 'revision',
+        'previousDriverId', 'previousReturnDriverId', 'previousVehicleId', 'previousReturnVehicleId',
         'outboundStatus', 'returnStatus',
         'outboundCompletedAt', 'outboundCompletedByUid',
         'returnCompletedAt', 'returnCompletedByUid',
+        'completionOverrideReason',
         'outboundDriverReadyAt', 'outboundPassengerReadyAt', 'outboundPassengerOnboardAt', 'outboundDepartedAt', 'outboundDelayCause',
         'returnDriverReadyAt', 'returnPassengerReadyAt', 'returnPassengerOnboardAt', 'returnDepartedAt', 'returnDelayCause'
       ];
@@ -150,8 +152,8 @@ service cloud.firestore {
     }
 
     match /bookings/{bookingId} {
-      // Office accounts keep the full booking record.
-      allow read: if isStaff() || isFamilyDevice();
+      // Office accounts keep the full booking record. Family PIN sessions use listFamilyJobs.
+      allow read: if isStaff();
       allow create: if isStaff() && request.resource.data.revision == 1
         && request.resource.data.get('earningsLocks', {}).size() == 0;
       allow update: if isStaff()
@@ -164,8 +166,9 @@ service cloud.firestore {
         );
       allow delete: if isStaff();
 
-      // Family phones can read the shared calendar and change the journey they operate.
-      // They cannot write payment ledger, ownership, quote, acceptance or audit fields.
+      // Family phones change the journey they operate.
+      // They may set an initial fare when creating a family booking.
+      // They cannot change an existing agreed fare, payment ledger, ownership, quote, acceptance or audit fields.
       allow create: if isFamilyDevice()
         && request.resource.data.source == 'family'
         && request.resource.data.revision == 1
@@ -174,10 +177,7 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.get('revision', 0) + 1
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(familyOperationalKeys())
         && familyStatusWriteOk()
-        && (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['actualFare'])
-          || resource.data.source == 'family'
-        )
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['actualFare'])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['customerStatus'])
           || (request.resource.data.status == 'cancelled' && request.resource.data.customerStatus == 'cancelled')

@@ -1,10 +1,26 @@
 /** Keep in step with functions/src/quotes/quoteWorkflow.ts */
 
-type BookingWorkflow = { status?: string | null; adminStatus?: string | null; customerStatus?: string | null };
+type BookingWorkflow = {
+  status?: string | null;
+  adminStatus?: string | null;
+  customerStatus?: string | null;
+  outboundStatus?: string | null;
+  returnStatus?: string | null;
+  bookingType?: string | null;
+  returnTrip?: boolean | null;
+};
 
 /** Main status wins. Preserve the historical confirmed/admin-allocated representation. */
 export function effectiveWorkflowStatus(data: BookingWorkflow): string {
   const primary = data.status || data.adminStatus || data.customerStatus || "pending";
+  if (primary === "cancelled" || data.status === "cancelled" || data.customerStatus === "cancelled" || data.adminStatus === "cancelled") {
+    return "cancelled";
+  }
+  if (primary === "disputed" || data.adminStatus === "disputed" || data.customerStatus === "disputed") return "disputed";
+  if (primary === "completed") return "completed";
+  const hasReturn = data.bookingType === "return" || data.returnTrip === true;
+  if (!hasReturn && data.outboundStatus === "completed") return "completed";
+  if (hasReturn && data.outboundStatus === "completed" && (data.returnStatus === "completed" || data.returnStatus === "cancelled")) return "completed";
   if (primary === "paid") return "needs_review";
   if (primary === "confirmed" && ["allocated", "completed"].includes(data.adminStatus || "")) {
     return data.adminStatus!;

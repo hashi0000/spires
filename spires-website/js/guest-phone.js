@@ -1,6 +1,6 @@
 (function (root) {
-  var REQUIRED = "A telephone number is required for journey coordination and driver communication. Enter a UK or international number we can call.";
-  var INVALID = "Enter a telephone number we can call, with the country code if you are outside the UK. This number is required for journey coordination and driver communication.";
+  var REQUIRED = "A mobile number is required for journey coordination and driver communication. Enter a UK or international mobile number we can call.";
+  var INVALID = "Enter a mobile number we can call, with the country code if you are outside the UK. UK landlines cannot be used for a new website enquiry.";
 
   function compact(value) {
     return String(value || "").trim().replace(/[\s().-]/g, "");
@@ -32,11 +32,30 @@
     return count;
   }
 
+  function ukNational(d) {
+    if (d.indexOf("44") === 0 && d.length >= 12) return "0" + d.slice(2);
+    return d;
+  }
+
+  function isUk(compactValue) {
+    var d = digits(compactValue);
+    if (compactValue.charAt(0) === "+" && d.indexOf("44") !== 0) return false;
+    var national = ukNational(d);
+    return national.charAt(0) === "0" && national.length === 11;
+  }
+
+  function isUkMobile(compactValue) {
+    return /^07\d{9}$/.test(ukNational(digits(compactValue)));
+  }
+
   function check(value) {
     var raw = String(value || "").trim();
     if (!raw) return { ok: false, error: REQUIRED };
     var compactValue = compact(raw);
     if (!/^\+?[0-9]{8,15}$/.test(compactValue) || placeholder(compactValue)) {
+      return { ok: false, error: INVALID };
+    }
+    if (isUk(compactValue) && !isUkMobile(compactValue)) {
       return { ok: false, error: INVALID };
     }
     return { ok: true, phone: compactValue };

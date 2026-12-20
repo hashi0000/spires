@@ -3,8 +3,10 @@ import * as functions from "firebase-functions/v1";
 import { requireDriver } from "./driverAccess";
 import { FAMILY_DEVICES } from "./familyJobsAuthLogic";
 import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, hasReturnLeg, tripCharge } from "./driverTripLogic";
+import { familyOperationalBooking } from "./familyJobsList";
 import { agreedFarePence, effectiveReceivedPence } from "./paymentAmount";
 import { paymentPosition } from "./quotes/fareMath";
+import { completionTimingDecision, legPickup } from "./bookings/completionTiming";
 
 const error = (code: functions.https.FunctionsErrorCode, message: string): never => { throw new functions.https.HttpsError(code, message); };
 const stamp = () => admin.firestore.FieldValue.serverTimestamp();
@@ -16,14 +18,21 @@ function serialise(value: any): any {
 }
 
 function applyLegCompletion(booking: Record<string, any>, leg: string, atIso: string, actorUid: string): Record<string, any> {
+  const timing = completionTimingDecision({
+    when: legPickup(booking, leg === "return" ? "return" : "outbound"),
+    overrideReason: booking.completionOverrideReason,
+  });
+  if (!timing.ok) error("failed-precondition", timing.error);
   const prior = booking[leg + "Status"] || booking.status;
   if (!["confirmed", "allocated", "in_progress"].includes(prior)) error("failed-precondition", "Only a confirmed trip can be completed.");
+  const override = String(booking.completionOverrideReason || "").trim();
   if (booking[leg + "Status"] === "completed") error("failed-precondition", "This leg is already completed.");
   const patch: Record<string, any> = {
     [leg + "Status"]: "completed",
     [leg + "CompletedAt"]: atIso,
     [leg + "CompletedByUid"]: actorUid,
   };
+  if (override) patch.completionOverrideReason = override;
   const hasReturn = hasReturnLeg(booking);
   const other = leg === "return" ? "outbound" : "return";
   const otherStatus = booking[other + "Status"] || booking.status;
@@ -84,7 +93,9 @@ export const listDriverTrips = functions.https.onCall(async (data, context) => {
   const rows = new Map<string, Record<string, any>>();
   const vehicleIds = new Set<string>();
   snapshots.forEach(snap => snap.docs.forEach(doc => {
-    const row = driverBooking(doc.data(), driverId, doc.id);
+    const data = doc.data();
+    if ([data.status, data.adminStatus, data.customerStatus].some((value) => String(value || "") === "cancelled")) return;
+    const row = driverBooking(data, driverId, doc.id);
     rows.set(doc.id, serialise(row));
     [row.vehicleId, row.returnVehicleId].filter(Boolean).forEach(value => vehicleIds.add(value));
   }));
@@ -103,6 +114,7 @@ export const driverTripAction = functions.https.onCall(async (data, context) => 
   const requestId = String(data?.requestId || "");
   const leg = data?.leg;
   if (!/^[\w-]{1,128}$/.test(bookingId) || !/^[\w-]{8,100}$/.test(requestId) || !["outbound", "return"].includes(leg)) error("invalid-argument", "A booking, leg and request id are required.");
+  if (data?.actualFare != null && data.actualFare !== "") error("permission-denied", "Only the office can correct an agreed fare.");
   const db = admin.firestore();
   const ref = db.collection("bookings").doc(bookingId);
   const actionRef = ref.collection("driverActions").doc(requestId);
@@ -118,6 +130,7 @@ export const driverTripAction = functions.https.onCall(async (data, context) => 
     if (Number(data.expectedRevision) !== Number(booking.revision || 0)) error("aborted", "This booking changed. Reload before saving; your changes have not been applied.");
     if (booking.status === "cancelled" || booking[leg + "Status"] === "cancelled") error("failed-precondition", "This trip is cancelled.");
     if (booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted") error("failed-precondition", "Executive availability has not been accepted.");
+    booking.completionOverrideReason = String(data.completionOverrideReason || "").trim().slice(0, 300);
     const action = String(data.action || "");
     if (["finalise", "payment"].includes(action) && booking.paymentStatus === "paid" && Number(booking.amountReceivedPence || 0) === 0 && agreedFarePence(booking) > 0) error("failed-precondition", "The office must review this older paid record before any further collection.");
     if (booking[leg + "ChargesFinalisedAt"] && !["payment", "complete_closeout"].includes(action)) error("failed-precondition", "Charges are finalised. Ask the office to correct the timing record.");
@@ -241,6 +254,7 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
   if (!/^[\w-]{1,128}$/.test(bookingId) || !/^[\w-]{8,100}$/.test(requestId) || !["outbound", "return"].includes(leg)) {
     error("invalid-argument", "A booking, leg and request id are required.");
   }
+  if (data?.actualFare != null && data.actualFare !== "") error("permission-denied", "Only the office can correct an agreed fare.");
   const db = admin.firestore();
   const ref = db.collection("bookings").doc(bookingId);
   const actionRef = ref.collection("driverActions").doc(requestId);
@@ -251,11 +265,12 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
     if (!snap.exists) error("not-found", "Booking not found.");
     if (existing.exists) {
       if (existing.data()?.actorUid !== actorUid) error("permission-denied", "This request belongs to another session.");
-      return { duplicate: true, booking: { id: bookingId, ...booking, outboundPaymentSummary: driverPaymentSummary(booking, "outbound"), returnPaymentSummary: hasReturnLeg(booking) ? driverPaymentSummary(booking, "return") : null } };
+      return { duplicate: true, booking: familyOperationalBooking(booking, bookingId) };
     }
     if (Number(data.expectedRevision) !== Number(booking.revision || 0)) error("aborted", "This booking changed. Reload before saving; your changes have not been applied.");
     if (booking.status === "cancelled" || booking[leg + "Status"] === "cancelled") error("failed-precondition", "This trip is cancelled.");
     if (booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted") error("failed-precondition", "Executive availability has not been accepted.");
+    booking.completionOverrideReason = String(data.completionOverrideReason || "").trim().slice(0, 300);
     const action = String(data.action || "");
     if (action !== "complete_closeout") error("invalid-argument", "Family Jobs supports complete closeout only.");
     const at = new Date(String(data.at || "")).getTime();
@@ -291,14 +306,7 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
     });
     const result = { ...booking, ...patch };
     delete result.updatedAt;
-    return {
-      booking: {
-        id: bookingId,
-        ...result,
-        outboundPaymentSummary: driverPaymentSummary(result, "outbound"),
-        returnPaymentSummary: hasReturnLeg(result) ? driverPaymentSummary(result, "return") : null,
-      },
-    };
+    return { booking: familyOperationalBooking(result, bookingId) };
   });
 });
 

@@ -377,7 +377,18 @@ export function buildFamilyCancelPayload(existing: Booking, actor: FamilyActor):
     updatedByUid: actor.uid,
     revision: Number((existing as { revision?: number }).revision || 0) + 1,
   };
-  if (existing.uid) payload.customerStatus = "cancelled";
+  payload.adminStatus = "cancelled";
+  payload.customerStatus = "cancelled";
+  payload.outboundStatus = existing.outboundStatus === "completed" ? "completed" : "cancelled";
+  if (existing.returnStatus) payload.returnStatus = existing.returnStatus === "completed" ? "completed" : "cancelled";
+  if (existing.driverId) payload.previousDriverId = existing.driverId;
+  if (existing.returnDriverId) payload.previousReturnDriverId = existing.returnDriverId;
+  if (existing.vehicleId) payload.previousVehicleId = existing.vehicleId;
+  if (existing.returnVehicleId) payload.previousReturnVehicleId = existing.returnVehicleId;
+  payload.driverId = "";
+  payload.returnDriverId = "";
+  payload.vehicleId = "";
+  payload.returnVehicleId = "";
   return payload;
 }
 

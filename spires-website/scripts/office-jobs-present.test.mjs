@@ -104,7 +104,9 @@ const depositJob = {
 assert.equal(hub.collectInstruction(depositJob, "outbound").amountToCollectPence, 20000);
 assert.match(hub.collectInstruction(depositJob, "outbound").title, /£200\.00/);
 assert.equal(hub.collectInstruction(depositJob, "outbound").lines.find((row) => row.label === "Deposit received").value, "£35.00");
-assert.equal(hub.collectInstruction(depositJob, "outbound").lines.find((row) => row.label === "Balance to collect").value, "£200.00");
+assert.equal(hub.collectInstruction(depositJob, "outbound").lines.find((row) => row.label === "Amount currently due").value, "£200.00");
+assert.equal(hub.collectInstruction(depositJob, "outbound").lines.find((row) => row.label === "Total outstanding balance").value, "£200.00");
+assert.equal(hub.collectInstruction({ paymentStatus: "paid", status: "confirmed" }, "outbound").kind, "office");
 assert.equal(hub.vehicleBadge({ vehicleType: "standard" }).code, "standard");
 assert.equal(hub.vehicleBadge({ vehicleType: "standard", rav4UpgradeStatus: "confirmed" }).code, "rav4");
 assert.equal(hub.vehicleBadge({ vehicleType: "8_seater", rav4UpgradeStatus: "confirmed" }).code, "eight");
@@ -118,6 +120,17 @@ assert.equal(assigned.update.actualFare, undefined);
 const started = hub.allocationPatch({ ...assignBase, status: "allocated", outboundStatus: "in_progress", driverId: "alex" }, "outbound", "sam", "car-out");
 assert.equal(started.update.outboundStatus, "in_progress");
 assert.equal(hub.allocationPatch({ ...assignBase, status: "completed" }, "outbound", "sam", "").ok, false);
+assert.equal(hub.allocationPatch({ ...assignBase, status: "cancelled", adminStatus: "allocated" }, "outbound", "sam", "").ok, false);
+assert.equal(hub.allocationPatch({ ...assignBase, status: "disputed" }, "outbound", "sam", "").ok, false);
+assert.match(hub.allocationPatch({
+  ...assignBase,
+  status: "awaiting_customer_confirmation",
+  source: "website",
+  guestRequest: true,
+  quoteIssuedVersion: 1,
+  quoteAcceptedVersion: 0,
+  hirerPhone: "07776897772",
+}, "outbound", "sam", "").error, /acceptance is not verified/);
 const returnJob = { ...assignBase, bookingType: "return", returnTrip: true, status: "allocated", driverId: "sam", returnDriverId: "", returnPickupTime: "2026-11-16T18:00:00" };
 const returnAssign = hub.allocationPatch(returnJob, "return", "alex", "car-ret");
 assert.equal(returnAssign.update.returnDriverId, "alex");
@@ -261,5 +274,16 @@ assert.equal(accountView.meetingInstructions, "Main entrance on Beaumont Street"
 assert.equal(accountView.pickupLabel, "Pickup");
 assert.equal(accountView.dropOffLabel, "Drop off");
 assert.match(accountView.mapLink, /google\.com\/maps\?q=51\.75499/);
+
+const futureJob = {
+  ...oneWay,
+  id: "future",
+  pickupTime: "2027-01-02T09:00:00",
+  dateTime: "2027-01-02T09:00:00",
+};
+assert.equal(hub.canMarkCompleted(futureJob, "outbound"), false);
+assert.equal(hub.completionUpdate(futureJob, "outbound", "sam").ok, false);
+assert.match(hub.completionTiming(futureJob, "outbound", new Date("2026-12-20T15:00:00Z"), "").error, /future date/);
+assert.equal(hub.completionTiming(oneWay, "outbound", new Date("2026-12-20T15:00:00Z"), "").ok, true);
 
 console.log("driver hub presentation ok");

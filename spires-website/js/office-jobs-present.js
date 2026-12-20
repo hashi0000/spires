@@ -62,12 +62,45 @@
     return String(booking.status || "confirmed");
   }
 
+  function londonParts(now) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(now || new Date());
+    const read = function (type) { return (parts.find(function (part) { return part.type === type; }) || {}).value || ""; };
+    return { ymd: read("year") + "-" + read("month") + "-" + read("day"), minutes: Number(read("hour")) * 60 + Number(read("minute")) };
+  }
+
+  function completionTiming(booking, leg, now, reason) {
+    const when = leg === "return" ? (booking.returnPickupTime || booking.returnDateTime) : (booking.pickupTime || booking.dateTime);
+    const instant = when ? new Date(when) : null;
+    if (!instant || Number.isNaN(instant.getTime())) {
+      return { ok: false, error: "A pickup time is required before this journey can be marked completed." };
+    }
+    const current = londonParts(now || new Date());
+    const pickup = londonParts(instant);
+    if (pickup.ymd > current.ymd) {
+      return { ok: false, error: "This journey is scheduled for a future date and cannot be marked completed." };
+    }
+    if (pickup.ymd === current.ymd && pickup.minutes > current.minutes && String(reason || "").trim().length < 3) {
+      return { ok: false, early: true, error: "The pickup time has not arrived. Record a reason before completing this journey." };
+    }
+    return { ok: true, early: pickup.ymd === current.ymd && pickup.minutes > current.minutes };
+  }
+
   function canMarkCompleted(booking, leg) {
     if (!booking || isCancelled(booking)) return false;
     if (booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted") return false;
     const status = explicitLegStatus(booking, leg);
     if (status !== "confirmed" && status !== "allocated") return false;
-    return Boolean(driverIdFor(booking, leg));
+    if (!driverIdFor(booking, leg)) return false;
+    const timing = completionTiming(booking, leg, new Date(), "");
+    return timing.ok === true || timing.early === true;
   }
 
   function overallFromLegs(booking, outbound, returnStatus) {
@@ -83,10 +116,12 @@
     return "confirmed";
   }
 
-  function completionUpdate(booking, leg, actorUid) {
+  function completionUpdate(booking, leg, actorUid, reason) {
     if (!canMarkCompleted(booking, leg)) {
       return { ok: false, error: "This trip cannot be marked completed." };
     }
+    const timing = completionTiming(booking, leg, new Date(), reason);
+    if (!timing.ok) return { ok: false, error: timing.error };
     const outbound = leg === "outbound" ? "completed" : explicitLegStatus(booking, "outbound");
     const returnStatus = hasReturn(booking)
       ? (leg === "return" ? "completed" : explicitLegStatus(booking, "return"))
@@ -103,6 +138,7 @@
     if (booking.customerStatus) update.customerStatus = status;
     if (leg === "outbound") update.outboundCompletedByUid = actorUid || "";
     else update.returnCompletedByUid = actorUid || "";
+    if (String(reason || "").trim()) update.completionOverrideReason = String(reason).trim();
     return {
       ok: true,
       update: update,
@@ -362,12 +398,21 @@
   function paymentLines(booking, summary) {
     const lines = [];
     const fare = agreedFarePence(booking);
-    if (fare > 0) lines.push({ label: "Total customer fare", value: moneyLabel(fare) });
+    if (fare > 0) lines.push({ label: "Total agreed fare", value: moneyLabel(fare) });
+    else lines.push({ label: "Total agreed fare", value: String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set" });
     if (summary.kind === "account") {
       lines.push({ label: "Account booking", value: "No payment to collect", prominent: true });
       return lines;
     }
     if (summary.kind === "paid") {
+      const requiredPaid = depositRequiredPence(booking);
+      const receivedPaid = depositReceivedPence(booking);
+      lines.push({ label: "Deposit required", value: requiredPaid > 0 ? moneyLabel(requiredPaid) : "No deposit required" });
+      lines.push({ label: "Deposit received", value: moneyLabel(receivedPaid) });
+      lines.push({ label: "Amount paid", value: moneyLabel(effectiveReceivedPence(booking)) });
+      lines.push({ label: "Amount currently due", value: moneyLabel(0) });
+      lines.push({ label: "Total outstanding balance", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
+      lines.push({ label: "Balance after required deposit", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
       lines.push(summary.outstandingPence > 0
         ? { label: "Balance to collect", value: "No payment to collect on this leg", prominent: true }
         : { label: "Fully paid", value: "No payment to collect", prominent: true });
@@ -375,16 +420,20 @@
     }
     const required = depositRequiredPence(booking);
     const received = depositReceivedPence(booking);
-    if (required <= 0) lines.push({ label: "Deposit", value: "No deposit required" });
+    if (required <= 0) lines.push({ label: "Deposit required", value: "No deposit required" });
     else {
-      if (received > 0) lines.push({ label: "Deposit received", value: moneyLabel(received) });
-      if (required - received > 0) lines.push({ label: "Deposit outstanding", value: moneyLabel(required - received) });
+      lines.push({ label: "Deposit required", value: moneyLabel(required) });
+      lines.push({ label: "Deposit received", value: moneyLabel(received) });
     }
+    lines.push({ label: "Amount paid", value: moneyLabel(effectiveReceivedPence(booking)) });
+    lines.push({ label: "Total outstanding balance", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
+    const depositStillDue = Math.max(0, required - received);
+    lines.push({ label: "Balance after required deposit", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking) - depositStillDue)) });
     if (summary.kind === "office" || summary.amountToCollectPence == null) {
-      lines.push({ label: "Balance to collect", value: "Check with the office" });
+      lines.push({ label: "Amount currently due", value: fare > 0 ? "Check with the office" : (String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set") });
       return lines;
     }
-    lines.push({ label: "Balance to collect", value: moneyLabel(summary.amountToCollectPence), prominent: true });
+    lines.push({ label: "Amount currently due", value: moneyLabel(summary.amountToCollectPence), prominent: true });
     return lines;
   }
 
@@ -420,8 +469,9 @@
     booking = Object.assign({}, booking, booking.acceptedServiceTerms || {});
     const method = String(booking.paymentMethod || "").trim();
     const methodKey = method.toLowerCase();
-    const outstandingPence = Math.max(0, agreedFarePence(booking) - effectiveReceivedPence(booking));
-    const paid = outstandingPence <= 0 || String(booking.paymentStatus || "").toLowerCase() === "paid";
+    const farePence = agreedFarePence(booking);
+    const outstandingPence = Math.max(0, farePence - effectiveReceivedPence(booking));
+    const paid = farePence > 0 && outstandingPence <= 0;
     function finish(summary) {
       summary.lines = paymentLines(booking, summary);
       return summary;
@@ -436,6 +486,17 @@
         title: "On account — no payment to collect",
         detail: "This is an invoiced job. Complete the journey without collecting payment.",
         text: "On account — no payment to collect",
+      });
+    }
+    if (!(farePence > 0)) {
+      return finish({
+        kind: "office",
+        amountToCollectPence: null,
+        outstandingPence: 0,
+        paymentMethod: method,
+        title: String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set",
+        detail: "No fare has been recorded. Check with the office before collecting payment.",
+        text: "No fare has been recorded.",
       });
     }
     if (paid) {
@@ -521,8 +582,24 @@
     const target = leg === "return" ? "return" : "outbound";
     const driver = text(driverId);
     const vehicle = text(vehicleId);
-    if (!booking || booking.status === "cancelled" || booking.status === "completed") {
+    if (!booking || booking.status === "cancelled" || booking.customerStatus === "cancelled" || booking.adminStatus === "cancelled" || booking.status === "completed") {
       return { ok: false, error: "This journey is closed." };
+    }
+    if (booking.status === "disputed" || booking.adminStatus === "disputed" || booking.customerStatus === "disputed") {
+      return { ok: false, error: "This booking is disputed. Driver allocation stays blocked until the office reviews it." };
+    }
+    const issued = Number(booking.quoteIssuedVersion) || 0;
+    const accepted = Number(booking.quoteAcceptedVersion) || 0;
+    const guest = booking.guestRequest === true || booking.source === "website" || booking.source === "customer_app";
+    const staffReason = String(booking.staffConfirmationReason || "").trim();
+    if (guest && issued > 0 && accepted !== issued && staffReason.length < 3) {
+      return { ok: false, error: "Customer acceptance is not verified. Driver allocation stays blocked." };
+    }
+    if (guest && !String(booking.hirerPhone || booking.phone || "").trim()) {
+      return { ok: false, error: "A mobile number is required before a driver can be allocated." };
+    }
+    if (!["confirmed", "allocated", "completed"].includes(String(booking.status || ""))) {
+      return { ok: false, error: "This booking is not confirmed. Driver allocation stays blocked." };
     }
     if (explicitLegStatus(booking, target) === "completed" || explicitLegStatus(booking, target) === "cancelled") {
       return { ok: false, error: "This journey is closed." };
@@ -1060,6 +1137,7 @@
           hirerPhone: "07700900555",
           paymentStatus: "paid",
           actualFare: 92,
+          amountReceivedPence: 9200,
           outstandingPence: 0,
         },
         {
@@ -1111,6 +1189,7 @@
     legCompleted: legCompleted,
     readableStatus: readableStatus,
     canMarkCompleted: canMarkCompleted,
+    completionTiming: completionTiming,
     completionUpdate: completionUpdate,
     reopenUpdate: reopenUpdate,
     applyStatusUpdate: applyStatusUpdate,

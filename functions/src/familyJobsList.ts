@@ -1,0 +1,64 @@
+import * as admin from "firebase-admin";
+import * as functions from "firebase-functions/v1";
+import { FAMILY_DEVICES } from "./familyJobsAuthLogic";
+import { driverPaymentSummary, hasReturnLeg } from "./driverTripLogic";
+import { paymentDisplayRows } from "./bookings/paymentDisplay";
+
+const OPERATIONAL_KEYS = [
+  "bookingNumber", "bookingType", "returnTrip", "openReturn", "status", "adminStatus", "customerStatus",
+  "revision", "source", "hirerName", "hirerPhone", "vehicleType", "passengers", "luggage", "luggagePieces",
+  "dateTime", "pickupTime", "pickupLocation", "pickup", "destination", "stops", "driverId", "vehicleId",
+  "returnDateTime", "returnPickupTime", "returnPickupLocation", "returnDestination", "returnStops",
+  "returnDriverId", "returnVehicleId", "flightNumber", "returnFlightNumber", "notes",
+  "outboundStatus", "returnStatus", "outboundCompletedAt", "returnCompletedAt",
+  "paymentStatus", "paymentMethod", "amountReceivedPence", "actualFare", "depositRequired", "depositAmount",
+  "depositStatus", "depositWaived", "dueOnOutbound", "dueOnReturn", "additionalCharges",
+  "previousDriverId", "previousReturnDriverId", "previousVehicleId", "previousReturnVehicleId",
+  "createdAt", "updatedAt",
+];
+
+function serialise(value: any): any {
+  if (value?.toDate) return value.toDate().toISOString();
+  if (Array.isArray(value)) return value.map(serialise);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, serialise(entry)]));
+  return value;
+}
+
+function cancelled(booking: Record<string, unknown>): boolean {
+  return [booking.status, booking.adminStatus, booking.customerStatus].some((value) => String(value || "") === "cancelled");
+}
+
+function unacceptedEnquiry(booking: Record<string, unknown>): boolean {
+  const source = String(booking.source || "");
+  const website = booking.guestRequest === true || source === "website" || source === "customer_app";
+  const status = String(booking.status || "");
+  return website && ["pending", "awaiting_customer_confirmation", "quote_rejected"].includes(status);
+}
+
+export function familyOperationalBooking(booking: Record<string, any>, bookingId: string): Record<string, any> {
+  const output: Record<string, any> = { id: bookingId };
+  for (const key of OPERATIONAL_KEYS) {
+    if (booking[key] !== undefined) output[key] = serialise(booking[key]);
+  }
+  output.paymentRows = paymentDisplayRows(booking);
+  output.outboundPaymentSummary = driverPaymentSummary(booking, "outbound");
+  output.returnPaymentSummary = hasReturnLeg(booking) ? driverPaymentSummary(booking, "return") : null;
+  return output;
+}
+
+export const listFamilyJobs = functions.https.onCall(async (_data, context) => {
+  const auth = context.auth;
+  if (!auth || auth.token.familyJobs !== true) {
+    throw new functions.https.HttpsError("permission-denied", "Family Jobs access required.");
+  }
+  const device = (await admin.firestore().collection(FAMILY_DEVICES).doc(auth.uid).get()).data();
+  if (!device || device.enabled === false) {
+    throw new functions.https.HttpsError("permission-denied", "Sign in again with the Family Jobs code.");
+  }
+  const snap = await admin.firestore().collection("bookings").orderBy("createdAt", "desc").get();
+  const bookings = snap.docs
+    .map((doc) => ({ id: doc.id, data: doc.data() || {} }))
+    .filter((row) => !cancelled(row.data) && !unacceptedEnquiry(row.data))
+    .map((row) => familyOperationalBooking(row.data, row.id));
+  return { bookings };
+});

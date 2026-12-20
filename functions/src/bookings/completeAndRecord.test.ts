@@ -128,4 +128,18 @@ describe("applyCompleteLegPatch", () => {
     assert.equal(decision.patch.returnStatus, "completed");
     assert.equal(decision.completedAtField, "returnCompletedAt");
   });
+
+  it("refuses a journey dated after today", () => {
+    const decision = applyCompleteLegPatch(
+      {
+        status: "allocated",
+        bookingType: "one_way",
+        pickupTime: "2027-01-02T09:00:00Z",
+      },
+      "outbound"
+    );
+    assert.equal(decision.ok, false);
+    if (decision.ok) return;
+    assert.match(decision.error, /future date/);
+  });
 });

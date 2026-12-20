@@ -3,6 +3,7 @@ import type { Booking } from "../types/types";
 import { auth, functions } from "../utils/firebase";
 import { getCallableErrorMessage } from "../utils/callableErrorMessage";
 import { completeActionPlan } from "../utils/completeAction";
+import { completionPrompt } from "../utils/completionTiming";
 import { poundsFromPence, type JobCardLeg } from "../utils/jobCardActions";
 import { httpsCallable } from "firebase/functions";
 
@@ -35,6 +36,16 @@ export function CompleteJobActions({ booking, leg = "outbound", compact = false,
     expectedAmountPence?: number;
   } = {}) => {
     if (busy || !booking.id) return;
+    const timing = completionPrompt(booking as unknown as {
+      pickupTime?: unknown;
+      dateTime?: unknown;
+      returnPickupTime?: unknown;
+      returnDateTime?: unknown;
+    }, journey);
+    if (!timing.ok) {
+      setMessage(timing.error);
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
@@ -51,6 +62,7 @@ export function CompleteJobActions({ booking, leg = "outbound", compact = false,
         method: plan.methodKnown ? plan.paymentMethod : "",
         clientRequestId,
         actorUid: auth.currentUser?.uid || "",
+        completionOverrideReason: timing.reason,
       });
       const data = (result.data || {}) as {
         ok?: boolean;

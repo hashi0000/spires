@@ -28,6 +28,7 @@ import { normaliseStops, openReturnSummary, routeSentence } from "../bookings/jo
 import { onlineTermsAcceptance, CURRENT_BOOKING_TERMS } from "../terms/bookingTerms";
 import { paymentLinkAllowlist, validatePaymentLinkUrl } from "./paymentLink";
 import { nextReceivedPence, paymentPosition } from "./fareMath";
+import { paymentDisplay, paymentDisplayRows } from "../bookings/paymentDisplay";
 import { agreedFarePence, effectiveReceivedPence } from "../paymentAmount";
 import {
   applyCompleteLegPatch,
@@ -359,8 +360,11 @@ function quoteModel(data: FirebaseFirestore.DocumentData, token: string) {
     vehicleLabel: vehicleLabel(str(quote.vehicleType) || str(data.vehicleType)),
     outbound: journeyLine(data, "out"),
     returnLeg: data.bookingType === "return" || str((data.issuedQuote as Record<string, unknown> | undefined)?.bookingType) === "return" ? journeyLine(data, "return") : "",
-    normalFare: moneyOrZero(Number(quote.normalFarePence) || 0),
+    normalFare: moneyOrZero(Number(quote.baseFarePence) || Number(quote.normalFarePence) || 0),
     discount: moneyOrZero(Number(quote.discountPence) || 0),
+    seasonalSurcharge: moneyOrZero(Number(quote.seasonalSurchargePence) || 0),
+    supplementDescription: str(quote.supplementDescription),
+    supplementAmount: moneyOrZero(Number(quote.supplementAmountPence) || 0),
     finalFare: moneyOrZero(Number(quote.finalFarePence) || 0),
     validUntil: str(quote.validUntil),
     paymentRequirement: requirement as "advance" | "later",
@@ -370,11 +374,22 @@ function quoteModel(data: FirebaseFirestore.DocumentData, token: string) {
     paymentUrl: safePay,
     terms: str(quote.terms),
     collectionNote: collectionNote({ ...data, ...((quote.serviceTerms || {}) as Record<string, unknown>) }),
+    paymentRows: paymentDisplayRows(data),
   };
 }
 
 function readQuoteInput(data: Record<string, unknown>, booking: FirebaseFirestore.DocumentData) {
-  const normalFarePence = poundsToPence(String(data.normalFarePounds ?? ""));
+  const baseFarePence = poundsToPence(String(data.normalFarePounds ?? ""));
+  const seasonalSurchargePence = str(data.seasonalSurchargePounds) ? poundsToPence(String(data.seasonalSurchargePounds)) : 0;
+  const supplementAmountPence = str(data.supplementAmountPounds) ? poundsToPence(String(data.supplementAmountPounds)) : 0;
+  const supplementDescription = str(data.supplementDescription).slice(0, 120);
+  if (seasonalSurchargePence < 0 || supplementAmountPence < 0) {
+    throw httpsError("invalid-argument", "Supplements cannot be negative.");
+  }
+  if (supplementAmountPence > 0 && supplementDescription.length < 3) {
+    throw httpsError("invalid-argument", "Describe the custom supplement before adding it.");
+  }
+  const normalFarePence = baseFarePence;
   const bookingType = str(data.bookingType) || str(booking.bookingType);
   const merged: JourneyShape = {
     ...journeyFrom(booking),
@@ -398,6 +413,7 @@ function readQuoteInput(data: Record<string, unknown>, booking: FirebaseFirestor
     promotionEligible: promotion.eligible === true,
     stillQualifyingReturn: qualifyingReturnNow(merged),
   });
+  totals.finalFarePence += seasonalSurchargePence + supplementAmountPence;
   const waived = data.depositWaived === true || str(data.paymentRequirement) === "waived";
   const waiveReason = str(data.depositWaiveReason).slice(0, 240);
   if (waived && waiveReason.length < 3) {
@@ -420,7 +436,7 @@ function readQuoteInput(data: Record<string, unknown>, booking: FirebaseFirestor
   const standardTerms = str(data.terms) || quoteCustomerTerms(totals.discountPence);
   const customerMessage = str(data.customerMessage).slice(0, 400);
   const terms = customerMessage ? `${standardTerms} ${customerMessage}` : standardTerms;
-  return { merged, totals, paymentRequirement, paymentDescription, amountRequestedPence, paymentLinkUrl, validUntil, terms, depositWaived: waived, depositWaiveReason: waived ? waiveReason : "" };
+  return { merged, totals, paymentRequirement, paymentDescription, amountRequestedPence, paymentLinkUrl, validUntil, terms, depositWaived: waived, depositWaiveReason: waived ? waiveReason : "", baseFarePence, seasonalSurchargePence, supplementAmountPence, supplementDescription };
 }
 
 function journeyPatch(input: ReturnType<typeof readQuoteInput>, raw: Record<string, unknown>, booking: FirebaseFirestore.DocumentData) {
@@ -470,6 +486,10 @@ async function saveDraftOrIssue(data: Record<string, unknown>, context: function
   const patch = journeyPatch(parsed, data, booking);
   const draft = {
     ...parsed.totals,
+    baseFarePence: parsed.baseFarePence,
+    seasonalSurchargePence: parsed.seasonalSurchargePence,
+    supplementAmountPence: parsed.supplementAmountPence,
+    supplementDescription: parsed.supplementDescription,
     ...patch,
     paymentRequirement: parsed.paymentRequirement,
     paymentDescription: parsed.paymentDescription,
@@ -542,6 +562,7 @@ async function saveDraftOrIssue(data: Record<string, unknown>, context: function
       depositAmount: parsed.paymentDescription === "deposit" ? parsed.amountRequestedPence / 100 : 0,
       depositWaived: parsed.depositWaived === true,
       depositWaiveReason: parsed.depositWaived ? parsed.depositWaiveReason : FieldValue.delete(),
+      officeNotes: str(data.officeNotes).slice(0, 500) || FieldValue.delete(),
       depositStatus: parsed.depositWaived
         ? "waived"
         : parsed.paymentDescription === "deposit" && parsed.paymentRequirement === "advance"
@@ -808,6 +829,7 @@ export const completeAndRecordPayment = functions.https.onCall(async (data, cont
     }
 
     const plan = completeRecordPlan(booking, leg);
+    booking.completionOverrideReason = str(body.completionOverrideReason);
     const completeDecision = applyCompleteLegPatch(booking, leg);
     if (!completeDecision.ok) throw httpsError("failed-precondition", completeDecision.error);
 
@@ -874,6 +896,7 @@ export const completeAndRecordPayment = functions.https.onCall(async (data, cont
       paymentMethod: method || "",
       bookingStatus: completeDecision.nextStatus,
       clientRequestId: requestId,
+      completionOverrideReason: str(body.completionOverrideReason),
     });
 
     const journeyLabel = leg === "return" ? "Return" : "Outbound";
@@ -1002,12 +1025,20 @@ export const recordManualPayment = functions.https.onCall(async (data, context) 
 export const recordManualAcceptance = functions.https.onCall(async (data, context) => {
   const actor = requireAdmin(context);
   const bookingId = str((data as { bookingId?: string })?.bookingId);
+  const reason = str((data as { reason?: string })?.reason).slice(0, 240);
+  if (reason.length < 3) throw httpsError("invalid-argument", "Record why staff are confirming this booking.");
   const ref = db().collection("bookings").doc(bookingId);
+  await ref.set({
+    staffConfirmationReason: reason,
+    staffConfirmedAt: FieldValue.serverTimestamp(),
+    staffConfirmedBy: actor,
+  }, { merge: true });
   const result = await applyAcceptance(ref, {
     authorised: true,
     actor: actor,
     onBehalf: true,
   });
+  await audit(bookingId, "staff_confirmation", actor, { reason });
   return result;
 });
 
@@ -1563,7 +1594,18 @@ function publicView(data: FirebaseFirestore.DocumentData, id: string) {
     })),
     bookingType: str(quote.bookingType) || str(data.bookingType),
     passengers: Number(data.passengers) || Number(quote.passengers) || "",
-    luggage: data.luggage == null ? "" : Number(data.luggage),
+    luggage: (() => {
+      const raw = data.luggage ?? data.luggagePieces ?? quote.luggage;
+      if (raw == null || raw === "") return "";
+      if (typeof raw === "string") {
+        const text = raw.trim();
+        if (!text || text === "null" || text === "undefined") return "";
+        const count = Number(text);
+        return Number.isFinite(count) && String(count) === text ? count : text;
+      }
+      const count = Number(raw);
+      return Number.isFinite(count) ? count : "";
+    })(),
     phoneOnBooking: Boolean(str(data.hirerPhone) || str(data.phone)),
     phoneMasked: (() => {
       const phone = str(data.hirerPhone) || str(data.phone);
@@ -1575,8 +1617,10 @@ function publicView(data: FirebaseFirestore.DocumentData, id: string) {
     collectionArrangement: str(data.collectionArrangement),
     collectionLocation: str(data.collectionLocation),
     airportCollection: data.airportCollection === true,
-    remainingBalance: formatPence(Math.max(0, finalFarePence(data) - (Number(data.amountReceivedPence) || 0))),
-    depositRequired: str(quote.paymentRequirement) === "advance",
+    remainingBalance: formatPence(paymentDisplay(data).totalOutstandingPence),
+    paymentRows: paymentDisplayRows(data),
+    fareLabel: paymentDisplay(data).fareLabel,
+    depositRequired: str(quote.paymentRequirement) === "advance" && str(quote.paymentDescription) === "deposit",
     normalFare: formatPence(Number(quote.normalFarePence) || 0),
     discount: formatPence(Number(quote.discountPence) || 0),
     finalFare: formatPence(finalFarePence(data)),

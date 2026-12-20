@@ -17,6 +17,38 @@ import { formatVehicleTypeLabel, vehicleClassExamples } from "./vehicleTypes";
 import { airportWaitingTextForBooking } from "./airportWaitingPolicy";
 import "./styles.css";
 
+function portalPaymentRows(booking) {
+  const farePence = agreedFarePence(booking);
+  const paidPence = effectiveReceivedPence(booking);
+  const fareRecorded = farePence > 0;
+  const waived = booking.depositWaived === true || booking.depositStatus === "waived";
+  const depositRequiredPence = !waived && booking.depositRequired === true ? Math.max(0, Math.round((Number(booking.depositAmount) || 0) * 100)) : 0;
+  const depositReceivedPence = depositRequiredPence > 0 ? (booking.depositStatus === "paid" ? depositRequiredPence : Math.min(depositRequiredPence, paidPence)) : 0;
+  const outstanding = fareRecorded ? Math.max(0, farePence - paidPence) : 0;
+  const depositStillDue = Math.max(0, depositRequiredPence - depositReceivedPence);
+  const money = (pence) => "£" + (Math.max(0, pence) / 100).toFixed(2);
+  const fareLabel = fareRecorded ? money(farePence) : (["pending", "awaiting_customer_confirmation", "customer_accepted", "quote_rejected"].includes(String(booking.status || "")) ? "Awaiting Quotation" : "Fare Not Set");
+  return [
+    { label: "Total agreed fare", value: fareLabel },
+    { label: "Deposit required", value: depositRequiredPence > 0 ? money(depositRequiredPence) : "No deposit required" },
+    { label: "Deposit received", value: money(depositReceivedPence) },
+    { label: "Amount paid", value: money(paidPence) },
+    { label: "Amount currently due", value: fareRecorded ? money(depositStillDue > 0 ? Math.min(outstanding, depositStillDue) : outstanding) : fareLabel },
+    { label: "Total outstanding balance", value: fareRecorded ? money(outstanding) : fareLabel },
+    { label: "Balance after required deposit", value: fareRecorded ? money(Math.max(0, outstanding - depositStillDue)) : fareLabel },
+  ];
+}
+
+function portalJourneyStatus(booking) {
+  const values = [booking.status, booking.adminStatus, booking.customerStatus].map((value) => String(value || ""));
+  if (values.includes("cancelled")) return "cancelled";
+  if (values.includes("disputed")) return "disputed";
+  if (booking.status === "completed") return "completed";
+  const hasReturn = booking.bookingType === "return" || booking.returnTrip === true;
+  if (!hasReturn && booking.outboundStatus === "completed") return "completed";
+  return String(booking.status || "pending").toLowerCase();
+}
+
 export default function Dashboard() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -420,9 +452,11 @@ export default function Dashboard() {
                     <span className="route-arrow">→</span>
                     <span className="route-destination">{booking.destination || "N/A"}</span>
                   </div>
-                  <span className={`status-badge status-${(booking.status || "pending").toLowerCase()}`}>
-                    {booking.status === "disputed"
+                  <span className={`status-badge status-${portalJourneyStatus(booking)}`}>
+                    {portalJourneyStatus(booking) === "disputed"
                       ? "Disputed"
+                      : portalJourneyStatus(booking) === "cancelled"
+                      ? "Cancelled"
                       : booking.status === "awaiting_deposit" || booking.quoteAcceptanceSubstatus === "awaiting_payment"
                       ? "Quote accepted. Balance due"
                       : booking.status === "quote_rejected"
@@ -431,11 +465,11 @@ export default function Dashboard() {
                         ? "Request received"
                         : booking.status === "pending"
                           ? "Request received"
-                          : booking.status === "confirmed"
+                          : portalJourneyStatus(booking) === "confirmed"
                             ? "Confirmed"
-                          : booking.status === "allocated"
+                          : portalJourneyStatus(booking) === "allocated"
                           ? "Allocated"
-                          : booking.status === "completed"
+                          : portalJourneyStatus(booking) === "completed"
                             ? "Completed"
                             : booking.status
                               ? booking.status.charAt(0).toUpperCase() + booking.status.slice(1)
@@ -474,16 +508,12 @@ export default function Dashboard() {
                     </div>
                   )}
 
-                  {booking.depositRequired && (
-                    <div className="booking-info-row">
-                      <span className="info-label">{booking.depositStatus === "paid" ? "Deposit paid" : "Deposit"}:</span>
-                      <span className="info-value" style={{ fontWeight: 600, color: booking.depositStatus === "paid" ? "#065f46" : "#92400e" }}>
-                        {booking.depositStatus === "paid"
-                          ? (booking.depositAmount ? `£${Number(booking.depositAmount).toFixed(2)}` : "Yes")
-                          : `Required${booking.depositAmount ? ` — £${Number(booking.depositAmount).toFixed(2)}` : ""}`}
-                      </span>
+                  {portalPaymentRows(booking).map((item) => (
+                    <div className="booking-info-row" key={item.label}>
+                      <span className="info-label">{item.label}:</span>
+                      <span className="info-value">{item.value}</span>
                     </div>
-                  )}
+                  ))}
 
                   {booking.createdAt && (
                     <div className="booking-info-row">
@@ -544,7 +574,7 @@ export default function Dashboard() {
 
                   {booking.quoteIssuedVersion ? (
                     <div className="booking-info-row">
-                      <a href={`/quote?booking=${booking.id}`}>View quote</a>
+                      <a href={`/quote?booking=${booking.id}`} onClick={(event) => { event.preventDefault(); window.location.assign(`/quote?booking=${booking.id}`); }}>View quote</a>
                     </div>
                   ) : null}
                   {booking.actualFare && (["confirmed", "allocated", "completed", "paid"].includes(booking.status) || booking.paymentStatus === "paid") && (

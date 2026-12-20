@@ -1,5 +1,6 @@
 import { agreedFarePence, effectiveReceivedPence } from "../paymentAmount";
 import { nextReceivedPence, paymentPosition } from "../quotes/fareMath";
+import { completionTimingDecision, legPickup } from "./completionTiming";
 
 export type CompleteLeg = "outbound" | "return";
 
@@ -142,6 +143,11 @@ export function applyCompleteLegPatch(booking: Record<string, unknown>, leg: Com
   nextStatus: string;
 } | { ok: false; error: string } {
   if (text(booking.status) === "cancelled") return { ok: false, error: "This trip is cancelled." };
+  const timing = completionTimingDecision({
+    when: legPickup(booking, leg),
+    overrideReason: booking.completionOverrideReason,
+  });
+  if (!timing.ok) return timing;
   const current = explicitLeg(booking, leg);
   if (current === "completed") return { ok: false, error: "This leg is already completed." };
   if (current === "cancelled") return { ok: false, error: "This leg is cancelled." };
@@ -171,6 +177,7 @@ export function applyCompleteLegPatch(booking: Record<string, unknown>, leg: Com
   };
   if (hasTimedReturn(booking)) patch.returnStatus = returnStatus;
   if (booking.customerStatus) patch.customerStatus = status;
+  if (text(booking.completionOverrideReason)) patch.completionOverrideReason = text(booking.completionOverrideReason);
   return {
     ok: true,
     patch,

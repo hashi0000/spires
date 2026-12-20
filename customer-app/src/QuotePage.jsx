@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { onAuthStateChanged } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db, functions, localCallableUrl } from "./firebase";
@@ -82,7 +83,7 @@ export default function QuotePage() {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    async function load(user) {
       setError("");
       try {
         if (token) {
@@ -96,7 +97,6 @@ export default function QuotePage() {
           if (!cancelled) setQuote(data.quote);
           return;
         }
-        const user = auth.currentUser;
         if (!user || !bookingId) {
           if (!cancelled) setError("Open the quote from your email link or sign in to your account.");
           return;
@@ -111,9 +111,18 @@ export default function QuotePage() {
         if (!cancelled) setError(err.message || "Could not open this quote.");
       }
     }
-    load();
+    if (token) {
+      load(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+    const stop = onAuthStateChanged(auth, (user) => {
+      load(user);
+    });
     return () => {
       cancelled = true;
+      stop();
     };
   }, [token, bookingId]);
 
@@ -248,9 +257,9 @@ export default function QuotePage() {
           {quote.luggage != null && quote.luggage !== "" ? <p><strong>Luggage</strong> {quote.luggage}</p> : null}
           <p><strong>Vehicle category</strong> {/executive/i.test(String(quote.vehicle || "")) ? "Executive Car" : String(quote.vehicle || "").includes("8") ? "8 Seater" : "Standard Car"}</p>
           {quote.airportCollection ? <p><strong>Flight and collection</strong> {quote.collectionArrangement === "fixed_time" ? "Fixed time collection" : "Flight monitored collection"}{quote.flightNumber ? ` · Flight ${quote.flightNumber}` : ""}{quote.collectionLocation ? ` · ${quote.collectionLocation}` : ""}</p> : null}
-          <p><strong>Total agreed fare</strong> {quote.finalFare}</p>
-          {quote.depositRequired ? <p><strong>Required deposit</strong> {quote.amountRequested}</p> : null}
-          <p><strong>Remaining balance</strong> {quote.remainingBalance}</p>
+          {(quote.paymentRows || []).length
+            ? quote.paymentRows.map((item) => <p key={item.label}><strong>{item.label}</strong> {item.value}</p>)
+            : <><p><strong>Total agreed fare</strong> {quote.fareLabel || quote.finalFare}</p><p><strong>Total outstanding balance</strong> {quote.remainingBalance}</p></>}
           <p><strong>Telephone number</strong> {quote.phoneMasked || "Not recorded"}</p>
           {!locked ? <p>{quote.terms}</p> : null}
           {quote.paymentUrl && !rejected && !disputed ? <p><a href={quote.paymentUrl} target="_blank" rel="noopener noreferrer">Pay securely</a></p> : null}
