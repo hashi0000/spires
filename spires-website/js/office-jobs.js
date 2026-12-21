@@ -51,7 +51,7 @@
   const pinScreen = document.getElementById("pin-screen");
   const appScreen = document.getElementById("app-screen");
   const pinForm = document.getElementById("pin-form");
-  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="driver">Driver, assigned trips only</option><option value="office">Office / existing family access</option><option value="owner">Office quotations</option></select><div id="owner-signin" hidden><label>Office email<input id="owner-email" type="email" autocomplete="username"></label><label>Office password<input id="owner-password" type="password" autocomplete="current-password"></label></div>');
+  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="office" selected>Family jobs</option><option value="driver">Driver, assigned trips only</option><option value="owner">Office quotations</option></select><p class="muted">Family phones use Family jobs and the shared PIN.</p><div id="owner-signin" hidden><label>Office email<input id="owner-email" type="email" autocomplete="username"></label><label>Office password<input id="owner-password" type="password" autocomplete="current-password"></label></div>');
   const pinInput = document.getElementById("pin-input");
   document.getElementById("access-kind").addEventListener("change", function () {
     const owner = this.value === "owner";
