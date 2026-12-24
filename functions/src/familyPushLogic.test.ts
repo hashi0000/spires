@@ -78,6 +78,103 @@ describe("family job push notices", () => {
     assert.equal(familyJobDueNotices(booking({ pickupTime: at, status: "cancelled" }), "booking-1", NOW).length, 0);
   });
 
+  it("reminds a date-only flight-monitored return from scheduled arrival, not a made-up pickup", () => {
+    const arrival = new Date(NOW + 60 * 60 * 1000);
+    const day = arrival.toISOString().slice(0, 10);
+    const landing = arrival.toISOString().slice(11, 16);
+    const due = familyJobDueNotices(booking({
+      pickupTime: "2026-11-10T09:00:00.000Z",
+      bookingType: "return",
+      returnTrip: true,
+      returnDate: day,
+      returnArrivalDate: day,
+      returnLandingTime: landing,
+      returnPickupTime: "",
+      returnAirportCollection: true,
+      returnCollectionArrangement: "flight_monitored",
+    }), "booking-1", NOW);
+    assert.equal(due.some((row) => row.title === "Return scheduled arrival in the next hour"), true);
+    assert.equal(due.some((row) => /verified landing/i.test(row.body) && !/not a verified landing/i.test(row.body)), false);
+  });
+
+  it("never treats Ben's flight-monitored return as a flexible collection", () => {
+    const ben = booking({
+      bookingNumber: "SPMXTALT3N6A752C01",
+      bookingType: "return",
+      returnTrip: true,
+      openReturn: true,
+      pickupTime: "2027-01-26T13:00:00.000Z",
+      returnDate: "2027-02-05",
+      returnArrivalDate: "2027-02-05",
+      returnPickupTime: "",
+      returnFlightNumber: "CX255",
+      returnLandingTime: "06:50",
+      returnAirportCollection: true,
+      returnCollectionArrangement: "flight_monitored",
+      returnPickupLocation: "Heathrow Terminal 3",
+      returnDestination: "Oxford",
+    });
+    const before = familyJobDueNotices(ben, "ben-return", Date.parse("2027-02-05T05:55:00.000Z"));
+    const after = familyJobDueNotices(ben, "ben-return", Date.parse("2027-02-05T07:10:00.000Z"));
+    const morning = familyJobDueNotices(ben, "ben-return", Date.parse("2027-02-05T08:10:00.000Z"));
+    assert.equal(before.some((row) => row.title === "Return scheduled arrival in the next hour"), true);
+    assert.equal(before.some((row) => /not a verified landing/.test(row.body)), true);
+    assert.equal(before.some((row) => /Collection time still to be confirmed/.test(row.title + row.body)), false);
+    assert.equal(after.length, 0);
+    assert.equal(morning.some((row) => /Collection time still to be confirmed/.test(row.title + row.body)), false);
+    assert.equal(morning.length, 0);
+  });
+
+  it("does not invent a pickup after scheduled arrival, verified landing, delay, or passenger progress", () => {
+    const base = booking({
+      bookingNumber: "SPMXTALT3N6A752C01",
+      bookingType: "return",
+      returnTrip: true,
+      openReturn: true,
+      pickupTime: "2027-01-26T13:00:00.000Z",
+      returnDate: "2027-02-05",
+      returnArrivalDate: "2027-02-05",
+      returnPickupTime: "",
+      returnFlightNumber: "CX255",
+      returnLandingTime: "06:50",
+      returnAirportCollection: true,
+      returnCollectionArrangement: "flight_monitored",
+    });
+    const delayed = familyJobDueNotices({ ...base, returnLandingTime: "07:40" }, "ben-return", Date.parse("2027-02-05T06:45:00.000Z"));
+    const verified = familyJobDueNotices({
+      ...base,
+      returnLandingStatus: "actual",
+      returnVerifiedLandingAt: "2027-02-05T07:02:00.000Z",
+    }, "ben-return", Date.parse("2027-02-05T05:55:00.000Z"));
+    const ready = familyJobDueNotices({ ...base, returnPassengerReadyAt: "2027-02-05T07:20:00.000Z" }, "ben-return", Date.parse("2027-02-05T05:55:00.000Z"));
+    const onboard = familyJobDueNotices({ ...base, returnPassengerOnboardAt: "2027-02-05T07:25:00.000Z" }, "ben-return", Date.parse("2027-02-05T08:10:00.000Z"));
+    assert.equal(delayed.some((row) => row.title === "Return scheduled arrival in the next hour"), true);
+    assert.equal(delayed.some((row) => /07:40/.test(row.body)), true);
+    assert.equal(delayed.some((row) => /verified landing/.test(row.body) && !/not a verified landing/.test(row.body)), false);
+    assert.equal(verified.length, 0);
+    assert.equal(ready.length, 0);
+    assert.equal(onboard.length, 0);
+    assert.equal(familyJobDueNotices({ ...base, status: "completed" }, "ben-return", Date.parse("2027-02-05T05:55:00.000Z")).length, 0);
+    assert.equal(familyJobDueNotices({ ...base, status: "cancelled" }, "ben-return", Date.parse("2027-02-05T05:55:00.000Z")).length, 0);
+    assert.equal(familyJobDueNotices({ ...base, returnStatus: "completed" }, "ben-return", Date.parse("2027-02-05T05:55:00.000Z")).length, 0);
+  });
+
+  it("still asks for confirmation on a genuine flexible return", () => {
+    const due = familyJobDueNotices(booking({
+      bookingNumber: "SPFLEX1",
+      bookingType: "return",
+      returnTrip: true,
+      openReturn: true,
+      pickupTime: "2027-01-10T09:00:00.000Z",
+      returnDate: "2027-01-12",
+      returnPickupTime: "",
+      returnPickupLocation: "Witney",
+      returnDestination: "Oxford",
+    }), "flex-return", Date.parse("2027-01-12T08:10:00.000Z"));
+    assert.equal(due.length, 1);
+    assert.equal(due[0].title, "Collection time still to be confirmed");
+  });
+
   it("keeps a real browser subscription and drops anything else", () => {
     const kept = familyPushSubscription({
       endpoint: "https://updates.push.services.mozilla.com/wpush/v2/abc",

@@ -1,3 +1,4 @@
+import { collectionMode } from "./bookings/collectionMode";
 import { agreedFarePence, depositAmountPence, effectiveReceivedPence } from "./paymentAmount";
 import { proposeTimedHireCharge } from "./timedHire";
 import { proposeWaitingCharge } from "./airportWaitingPolicy";
@@ -114,7 +115,9 @@ export function driverPaymentSummary(booking: Record<string, any>, leg: "outboun
   const methodKey = method.toLowerCase();
   const farePence = agreedFarePence(booking);
   const outstandingPence = Math.max(0, farePence - effectiveReceivedPence(booking));
-  const paid = farePence > 0 && outstandingPence <= 0;
+  const receivedKnown = booking.amountReceivedPence !== undefined && booking.amountReceivedPence !== null && String(booking.amountReceivedPence).trim() !== "";
+  const statusPaid = String(booking.paymentStatus || "").toLowerCase() === "paid";
+  const paid = farePence > 0 && (outstandingPence <= 0 || (statusPaid && !receivedKnown));
 
   const finish = (summary: Omit<DriverPaymentSummary, "lines">): DriverPaymentSummary => ({ ...summary, lines: paymentLines(booking, summary) });
 
@@ -212,22 +215,23 @@ export function driverBooking(booking: Record<string, any>, driverId: string, bo
   const output: Record<string, any> = { id: bookingId, assignedLegs: legs };
   const common = [
     "bookingNumber", "bookingType", "returnTrip", "openReturn", "status", "adminStatus", "revision",
-    "hirerName", "hirerPhone", "vehicleType", "rav4UpgradeStatus", "passengers", "luggage", "luggagePieces",
+    "hirerName", "passengerName", "hirerPhone", "vehicleType", "rav4UpgradeStatus", "passengers", "luggage", "luggagePieces",
+    "specialRequirements",
     "executiveAvailability", "waitingPolicyVersion", "paymentStatus", "paymentMethod",
     "amountReceivedPence", "outstandingPence", "actualFare", "additionalCharges", "timedHire",
     "dueOnOutbound", "dueOnReturn",
   ];
   const outbound = [
-    "dateTime", "pickupTime", "pickupLocation", "pickup", "destination", "stops", "driverId", "vehicleId",
-    "flightNumber", "terminal", "airportCollection", "flightDetailsToFollow", "pickupTimeToBeConfirmed",
+    "dateTime", "pickupTime", "arrivalDate", "pickupLocation", "pickup", "destination", "stops", "driverId", "vehicleId",
+    "flightNumber", "terminal", "landingTime", "airportCollection", "flightDetailsToFollow", "pickupTimeToBeConfirmed",
     "collectionArrangement", "collectionLocationKind",
     "collectionLocation", "assistanceNote", "landingStatus", "verifiedLandingAt", "verifiedLandingSource",
     "outboundStatus", "outboundCompletedAt", "outboundDriverReadyAt", "outboundPassengerReadyAt",
     "outboundPassengerOnboardAt", "outboundDepartedAt", "outboundJobStartedAt", "outboundPaymentOutcome",
   ];
   const returning = [
-    "returnDateTime", "returnPickupTime", "returnPickupLocation", "returnDestination", "returnStops",
-    "returnDriverId", "returnVehicleId", "returnFlightNumber", "returnTerminal", "returnAirportCollection",
+    "returnDateTime", "returnPickupTime", "returnDate", "returnArrivalDate", "returnPickupLocation", "returnDestination", "returnStops",
+    "returnDriverId", "returnVehicleId", "returnFlightNumber", "returnTerminal", "returnLandingTime", "returnAirportCollection",
     "returnFlightDetailsToFollow", "returnTimeToBeConfirmed",
     "returnCollectionArrangement", "returnCollectionLocationKind", "returnCollectionLocation",
     "returnAssistanceNote", "returnLandingStatus", "returnVerifiedLandingAt", "returnVerifiedLandingSource",
@@ -249,6 +253,7 @@ export function driverBooking(booking: Record<string, any>, driverId: string, bo
   for (const leg of legs) {
     output[leg + "ChargesFinalisedAt"] = booking[leg + "ChargesFinalisedAt"] || null;
     output[leg + "ExcludedMinutes"] = booking[leg + "ExcludedMinutes"] || 0;
+    output[leg === "return" ? "returnCollectionMode" : "collectionMode"] = collectionMode(booking, leg as "outbound" | "return");
     const summary = driverPaymentSummary(booking, leg as "outbound" | "return");
     output[leg + "PaymentSummary"] = summary;
     output[leg + "AmountToCollectPence"] = summary.amountToCollectPence;

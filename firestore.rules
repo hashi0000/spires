@@ -73,6 +73,18 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    function familyTimingWriteOk() {
+      let changed = familyChanged();
+      let outboundTiming = changed.hasAny([
+        'outboundDriverReadyAt', 'outboundPassengerReadyAt', 'outboundPassengerOnboardAt', 'outboundDepartedAt', 'outboundDelayCause'
+      ]);
+      let returnTiming = changed.hasAny([
+        'returnDriverReadyAt', 'returnPassengerReadyAt', 'returnPassengerOnboardAt', 'returnDepartedAt', 'returnDelayCause'
+      ]);
+      return (!outboundTiming || resource.data.get('outboundChargesFinalisedAt', '') == '')
+        && (!returnTiming || resource.data.get('returnChargesFinalisedAt', '') == '');
+    }
+
     function bookingHasReturn() {
       return resource.data.get('bookingType', '') == 'return'
         || resource.data.get('returnTrip', false) == true
@@ -177,6 +189,7 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.get('revision', 0) + 1
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(familyOperationalKeys())
         && familyStatusWriteOk()
+        && familyTimingWriteOk()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['actualFare'])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['customerStatus'])

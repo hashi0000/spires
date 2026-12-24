@@ -24,7 +24,9 @@ import { handleGuestBookingHttp } from "../bookings/guestHandlers";
 import { confirmationBlockReason } from "../bookings/guestRequest";
 import { guestPhonesMatch, GUEST_PHONE_INVALID_MESSAGE, requireGuestPhone } from "../bookings/guestPhone";
 import { leaveEnquiryQueue, restoreQuoteQueue } from "../bookings/enquiryQueueHandlers";
+import { collectionMode } from "../bookings/collectionMode";
 import { normaliseStops, openReturnSummary, routeSentence } from "../bookings/journeyStops";
+import { quotePublicJourney } from "./quotePublicJourney";
 import { onlineTermsAcceptance, CURRENT_BOOKING_TERMS } from "../terms/bookingTerms";
 import { paymentLinkAllowlist, validatePaymentLinkUrl } from "./paymentLink";
 import { nextReceivedPence, paymentPosition } from "./fareMath";
@@ -324,6 +326,20 @@ export async function enqueueConfirmationIfNeeded(
 function journeyLine(data: FirebaseFirestore.DocumentData, leg: "out" | "return"): string {
   const quote = (data.issuedQuote || {}) as Record<string, unknown>;
   if (leg === "return") {
+    const flightMonitored = collectionMode(data, "return") === "flight_monitored";
+    if (flightMonitored && !str(data.returnPickupTime)) {
+      const date = str(data.returnArrivalDate) || str(data.returnDate);
+      const flight = str(data.returnFlightNumber);
+      const landing = str(data.returnLandingTime);
+      const terminal = str(data.returnTerminal);
+      return [
+        date ? `Return on ${date}.` : "Return date not recorded.",
+        "Flight-monitored collection.",
+        flight ? `Flight ${flight}.` : "Flight number not recorded.",
+        terminal ? `Terminal ${terminal}.` : "",
+        landing ? `Scheduled arrival ${landing}.` : "",
+      ].filter(Boolean).join(" ");
+    }
     if (data.openReturn === true && !str(data.returnPickupTime)) return openReturnSummary(data);
     const stops = normaliseStops(data.returnStops, str(quote.returnPickupLocation) || str(data.returnPickupLocation), str(quote.returnDestination) || str(data.returnDestination));
     const when = str(quote.returnPickupTime) || str(data.returnPickupTime);
@@ -453,6 +469,8 @@ function journeyPatch(input: ReturnType<typeof readQuoteInput>, raw: Record<stri
     returnPickupLocation: bookingType === "return" ? str(raw.returnPickupLocation) : "",
     returnDestination: bookingType === "return" ? str(raw.returnDestination) : "",
     returnDateTime: bookingType === "return" ? str(raw.returnPickupTime) : "",
+    returnDate: bookingType === "return" ? (str(raw.returnDate) || str(booking.returnDate) || str(raw.returnPickupTime).slice(0, 10)) : "",
+    returnArrivalDate: bookingType === "return" ? (str(raw.returnArrivalDate) || str(booking.returnArrivalDate) || str(booking.returnDate)) : "",
     vehicleType: str(raw.vehicleType) || str(input.merged.vehicleType),
     flightNumber: str(raw.flightNumber ?? booking.flightNumber),
     returnFlightNumber: bookingType === "return" ? str(raw.returnFlightNumber ?? booking.returnFlightNumber) : "",
@@ -1576,12 +1594,7 @@ function publicView(data: FirebaseFirestore.DocumentData, id: string) {
     pickup: str(quote.pickup) || str(data.pickupLocation) || str(data.pickup),
     destination: str(quote.destination) || str(data.destination),
     dateTime: str(quote.dateTime) || str(data.dateTime),
-    returnPickupLocation: str(quote.returnPickupLocation) || str(data.returnPickupLocation),
-    returnDestination: str(quote.returnDestination) || str(data.returnDestination),
-    returnPickupTime: str(quote.returnPickupTime) || str(data.returnPickupTime),
-    openReturn: data.openReturn === true,
-    returnDate: str(data.returnDate),
-    returnNoticeNote: str(data.returnNoticeNote),
+    ...quotePublicJourney(data, quote),
     stops: normaliseStops(data.stops, str(data.pickupLocation) || str(data.pickup), str(data.destination)).map((stop) => ({
       type: stop.type,
       address: stop.address,
@@ -1617,6 +1630,8 @@ function publicView(data: FirebaseFirestore.DocumentData, id: string) {
     collectionArrangement: str(data.collectionArrangement),
     collectionLocation: str(data.collectionLocation),
     airportCollection: data.airportCollection === true,
+    landingTime: str(data.landingTime),
+    terminal: str(data.terminal),
     remainingBalance: formatPence(paymentDisplay(data).totalOutstandingPence),
     paymentRows: paymentDisplayRows(data),
     fareLabel: paymentDisplay(data).fareLabel,

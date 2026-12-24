@@ -1,15 +1,17 @@
 import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import * as functions from "firebase-functions/v1";
 import { requireDriver } from "./driverAccess";
 import { FAMILY_DEVICES } from "./familyJobsAuthLogic";
 import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, hasReturnLeg, tripCharge } from "./driverTripLogic";
+import { finalisedChargesBlock } from "./bookings/finalisedCharges";
 import { familyOperationalBooking } from "./familyJobsList";
 import { agreedFarePence, effectiveReceivedPence } from "./paymentAmount";
 import { paymentPosition } from "./quotes/fareMath";
 import { completionTimingDecision, legPickup } from "./bookings/completionTiming";
 
 const error = (code: functions.https.FunctionsErrorCode, message: string): never => { throw new functions.https.HttpsError(code, message); };
-const stamp = () => admin.firestore.FieldValue.serverTimestamp();
+const stamp = () => FieldValue.serverTimestamp();
 function serialise(value: any): any {
   if (value?.toDate) return value.toDate().toISOString();
   if (Array.isArray(value)) return value.map(serialise);
@@ -133,7 +135,8 @@ export const driverTripAction = functions.https.onCall(async (data, context) => 
     booking.completionOverrideReason = String(data.completionOverrideReason || "").trim().slice(0, 300);
     const action = String(data.action || "");
     if (["finalise", "payment"].includes(action) && booking.paymentStatus === "paid" && Number(booking.amountReceivedPence || 0) === 0 && agreedFarePence(booking) > 0) error("failed-precondition", "The office must review this older paid record before any further collection.");
-    if (booking[leg + "ChargesFinalisedAt"] && !["payment", "complete_closeout"].includes(action)) error("failed-precondition", "Charges are finalised. Ask the office to correct the timing record.");
+    const finalised = finalisedChargesBlock(booking, leg, action);
+    if (finalised) error("failed-precondition", finalised);
     const patch: Record<string, any> = {};
     const timingField = driverHubTimingField(action, leg);
     const reason = String(data.reason || "").trim().slice(0, 300);
@@ -272,7 +275,32 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
     if (booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted") error("failed-precondition", "Executive availability has not been accepted.");
     booking.completionOverrideReason = String(data.completionOverrideReason || "").trim().slice(0, 300);
     const action = String(data.action || "");
-    if (action !== "complete_closeout") error("invalid-argument", "Family Jobs supports complete closeout only.");
+    const finalised = finalisedChargesBlock(booking, leg, action);
+    if (finalised) error("failed-precondition", finalised);
+    const timingField = driverHubTimingField(action, leg);
+    const reason = String(data.reason || "").trim().slice(0, 300);
+    if (timingField || action === "job_started") {
+      const at = new Date(String(data.at || "")).getTime();
+      if (!Number.isFinite(at) || at > Date.now() + 60000) error("invalid-argument", "Enter a valid event time, not a future time.");
+      const value = new Date(at).toISOString();
+      const field = timingField || (leg + "JobStartedAt");
+      if (booking[field] && reason.length < 3) error("failed-precondition", "A correction needs a reason.");
+      const patch: Record<string, any> = { [field]: value, revision: Number(booking.revision || 0) + 1, updatedAt: stamp() };
+      if (action === "job_started") {
+        const prior = booking[leg + "Status"] || booking.status;
+        if (!["confirmed", "allocated", "in_progress"].includes(prior)) error("failed-precondition", "Only a confirmed or allocated trip can be marked Job Started.");
+        patch[leg + "Status"] = "in_progress";
+      }
+      tx.update(ref, patch);
+      tx.create(actionRef, { actorUid, familyDevice: true, action, leg, at: stamp(), reason, corrected: Boolean(booking[field]) });
+      tx.create(ref.collection("audit").doc(), {
+        actorUid, familyDevice: true, action: `family_${action}`, leg, eventAt: value, reason, at: stamp(),
+      });
+      const result = { ...booking, ...patch };
+      delete result.updatedAt;
+      return { booking: familyOperationalBooking(result, bookingId) };
+    }
+    if (action !== "complete_closeout") error("invalid-argument", "That Family Jobs action is not available.");
     const at = new Date(String(data.at || "")).getTime();
     if (!Number.isFinite(at) || at > Date.now() + 60000) error("invalid-argument", "Enter a valid event time, not a future time.");
     const outcome = String(data.paymentOutcome || "");
@@ -313,5 +341,5 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
 /** Invalidate each affected driver's private list without repeatedly reading every booking. */
 export async function touchDriverJobVersions(before: Record<string, any> | null, after: Record<string, any>): Promise<void> {
  const ids = new Set([before?.driverId,before?.returnDriverId,after.driverId,after.returnDriverId].filter(value => typeof value === 'string' && value && !value.includes('/')));
- await Promise.all([...ids].map(driverId => admin.firestore().collection('driverJobVersions').doc(driverId).set({version:admin.firestore.FieldValue.increment(1),updatedAt:stamp()},{merge:true})));
+ await Promise.all([...ids].map(driverId => admin.firestore().collection('driverJobVersions').doc(driverId).set({version:FieldValue.increment(1),updatedAt:stamp()},{merge:true})));
 }

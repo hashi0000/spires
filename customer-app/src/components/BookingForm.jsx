@@ -27,6 +27,7 @@ import LocationField from "./LocationField";
 import CotswoldsFields from "./CotswoldsFields";
 import JourneyAssistance from './JourneyAssistance';
 import { CURRENT_BOOKING_TERMS } from "../generatedDocuments/bookingTerms";
+import { formatLondon } from "../londonTime";
 
 const PAYMENT_OPTIONS = [
   { value: "cash", label: "Cash (pay driver)" },
@@ -581,7 +582,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
         reference: (result && result.data && (result.data.bookingNumber || result.data.bookingId)) || "",
         summary: [
           [formData.pickup, formData.destination].filter(Boolean).join(" to "),
-          formData.dateTime ? new Date(formData.dateTime).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "",
+          formData.dateTime ? formatLondon(formData.dateTime) : "",
           isReturn ? "Return journey" : "",
         ].filter(Boolean).join(". "),
         outstanding: gaps.join(" "),
@@ -1202,7 +1203,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
           >
             <div style={{ fontWeight: 600, marginBottom: "0.35rem" }}>Before you confirm</div>
             <p style={{ margin: "0 0 0.5rem" }}>
-              Agreed pickup time: {formData.dateTime ? new Date(formData.dateTime).toLocaleString("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) + " (UK)" : "Set your pickup date and time above"}.
+              Agreed pickup time: {formData.dateTime ? formatLondon(formData.dateTime, { day: "2-digit", month: "short" }) + " (UK)" : "Set your pickup date and time above"}.
             </p>
             <p style={{ margin: "0 0 0.5rem" }}>
               Please contact us as soon as possible to change a pickup time. Changes need driver availability and stay at the original time until we confirm the new time in writing. Allow 5 minutes after your confirmed pickup time before contacting us if your driver has not arrived. There is no charge while waiting for the driver.

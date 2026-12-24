@@ -90,6 +90,15 @@ await testEnv.withSecurityRulesDisabled(async (context) => {
     driverId: "driver-1",
     revision: 2,
   });
+  await setDoc(doc(db, "bookings/charges-finalised"), {
+    ...familyJob,
+    bookingNumber: "SP900014",
+    status: "allocated",
+    driverId: "driver-1",
+    outboundChargesFinalisedAt: "2026-12-24T10:00:00.000Z",
+    outboundDriverReadyAt: "2026-12-24T09:00:00.000Z",
+    revision: 1,
+  });
   await setDoc(doc(db, "drivers/driver-1"), { name: "Driver" });
   await setDoc(doc(db, "vehicles/vehicle-1"), { registration: "AB12 CDE" });
   await setDoc(doc(db, "stripePaymentClaims/pi_test"), { bookingId: "customer-job" });
@@ -156,9 +165,12 @@ await assertSucceeds(setDoc(doc(family, "bookings/family-new"), familyJob));
 await assertFails(setDoc(doc(family, "bookings/family-stale"), { ...familyJob, bookingNumber: "SP900004", revision: 0 }));
 await assertSucceeds(updateDoc(doc(family, "bookings/family-new"), { notes: "Terminal 5", revision: 2 }));
 await assertFails(updateDoc(doc(family, "bookings/family-new"), { notes: "Lost update", revision: 2 }));
-await assertFails(updateDoc(doc(family, "bookings/family-existing"), { actualFare: 45, revision: 2 }));
-await assertFails(updateDoc(doc(family, "bookings/family-existing"), { completionCorrectionReason: "Family cannot correct completion", revision: 2 }));
-await assertSucceeds(updateDoc(doc(staff, "bookings/family-existing"), { actualFare: 45, revision: 2 }));
+await assertSucceeds(updateDoc(doc(family, "bookings/family-existing"), { outboundDriverReadyAt: "2026-12-24T09:10:00.000Z", revision: 2 }));
+await assertFails(updateDoc(doc(family, "bookings/charges-finalised"), { outboundPassengerReadyAt: "2026-12-24T09:20:00.000Z", revision: 2 }));
+await assertSucceeds(updateDoc(doc(staff, "bookings/charges-finalised"), { outboundPassengerReadyAt: "2026-12-24T09:20:00.000Z", revision: 2 }));
+await assertFails(updateDoc(doc(family, "bookings/family-existing"), { actualFare: 45, revision: 3 }));
+await assertFails(updateDoc(doc(family, "bookings/family-existing"), { completionCorrectionReason: "Family cannot correct completion", revision: 3 }));
+await assertSucceeds(updateDoc(doc(staff, "bookings/family-existing"), { actualFare: 45, revision: 3 }));
 await assertFails(updateDoc(doc(family, "bookings/customer-job"), { actualFare: 1 }));
 await assertFails(updateDoc(doc(driver, "bookings/assigned-job"), { actualFare: 1, revision: 2 }));
 await assertFails(updateDoc(doc(driver, "bookings/assigned-job"), { status: "completed", revision: 2 }));

@@ -27,4 +27,11 @@ describe("completion timing", () => {
     const decision = completionTimingDecision({ when: "2026-12-20T12:30:00Z", now });
     assert.deepEqual(decision, { ok: true, early: false });
   });
+
+  it("uses a date-only journey date without inventing a pickup time", () => {
+    const future = completionTimingDecision({ when: "2027-02-05", now });
+    assert.equal(future.ok, false);
+    const today = completionTimingDecision({ when: "2026-12-20", now });
+    assert.deepEqual(today, { ok: true, early: false });
+  });
 });

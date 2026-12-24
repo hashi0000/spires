@@ -130,9 +130,12 @@ describe("journey legs", () => {
       returnPickupLocation: "London Heathrow Terminal 2",
       returnDestination: "10 Beech Crescent OX5 1DN",
     });
-    expect(hasTimedReturn(openReturn)).toBe(false);
-    expect(journeyLegs(openReturn, NOW)).toHaveLength(1);
-    expect(getUpcomingBookings([openReturn], NOW, { withinMs: WEEK_MS })).toHaveLength(1);
+    expect(hasTimedReturn(openReturn)).toBe(true);
+    expect(journeyLegs(openReturn, NOW)).toHaveLength(2);
+    expect(journeyLegs(openReturn, NOW)[1].timeRecorded).toBe(false);
+    expect(londonDayKey(journeyLegs(openReturn, NOW)[1].pickupAt)).toBe("2026-11-20");
+    expect(getUpcomingBookings([openReturn], NOW, { withinMs: WEEK_MS }).map((item) => item.leg)).toEqual(["outbound"]);
+    expect(legsForQuickView(openReturn, "upcoming", NOW).map((leg) => leg.leg)).toEqual(["outbound", "return"]);
   });
 
   test("respects the 7 day window and the London day boundary", () => {

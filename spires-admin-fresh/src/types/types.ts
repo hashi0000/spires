@@ -208,6 +208,10 @@ export interface ExtendedBooking extends Omit<Booking, 'actualFare' | 'depositAm
   collectionLocationKind?: string;
   collectionLocation?: string;
   arrivalDate?: string;
+  pickupTimeToBeConfirmed?: boolean;
+  flightDetailsException?: boolean;
+  flightDetailsToFollow?: boolean;
+  returnFlightDetailsToFollow?: boolean;
   fixedTimeAcknowledged?: boolean;
   precedingFlight?: boolean;
   travellingIndependently?: boolean;

@@ -140,11 +140,17 @@
     if (booking.bookingType === "return" || booking.returnTrip === true) return true;
     if (booking.openReturn === true) return true;
     if (textOf(booking, ["returnPickupLocation"]) && textOf(booking, ["returnDestination"])) return true;
-    return Boolean(booking.returnPickupTime || booking.returnDateTime);
+    return Boolean(booking.returnPickupTime || booking.returnDateTime || booking.returnDate || booking.returnArrivalDate);
   }
 
   function returnPickupDate(booking) {
-    return toDate(booking.returnPickupTime || booking.returnDateTime);
+    if (Hub() && Hub().journeyDay) {
+      const day = Hub().journeyDay(booking, "return");
+      const timed = booking.returnPickupTime || booking.returnDateTime;
+      if (timed && !/^\d{4}-\d{2}-\d{2}$/.test(String(timed))) return toDate(timed);
+      return day ? new Date(day + "T12:00:00.000Z") : null;
+    }
+    return toDate(booking.returnPickupTime || booking.returnDateTime || booking.returnDate);
   }
 
   function chargeFor(booking, leg) {
@@ -288,18 +294,17 @@
   }
 
   function ymd(d) {
-    const pad = (n) => String(n).padStart(2, "0");
-    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
   }
 
   function hm(d) {
-    const pad = (n) => String(n).padStart(2, "0");
-    return pad(d.getHours()) + ":" + pad(d.getMinutes());
+    return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
   }
 
   function fromDateAndTime(date, time) {
-    const parsed = new Date(date + "T" + time);
-    return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+    const london = window.SpiresLondonTime;
+    const iso = london && london.londonIso ? london.londonIso(date, time) : "";
+    return iso || new Date().toISOString();
   }
 
   function bookingNumber() {
@@ -340,7 +345,8 @@
 
   function openReturnMarkup(booking, job) {
     if (job.leg !== "return" || booking.openReturn !== true) return "";
-    const set = job.pickup ? " Pickup time now set." : " Return time to be confirmed.";
+    if (Hub().flightMonitoredLeg && Hub().flightMonitoredLeg(booking, "return")) return "";
+    const set = job.pickup && Hub().collectionDisplay(booking, "return").timeRecorded ? " Pickup time now set." : " Return time to be confirmed.";
     return '<p class="job-notes">Open return.' + set + " For a return pickup in Oxford, please give your driver at least 30 minutes' notice. For pickups outside Oxford, contact us to confirm the notice needed.</p>";
   }
 
@@ -390,13 +396,41 @@
     return common + '<path fill="currentColor" d="M5 15h1.1a2.2 2.2 0 014.2 0h3.4a2.2 2.2 0 014.2 0H19v-2l-1.5-4.2A2 2 0 0015.6 7.5H8.2a2 2 0 00-1.9 1.3L5 13v2zm2.2 1.5a1.2 1.2 0 110-2.4 1.2 1.2 0 010 2.4zm8.6 0a1.2 1.2 0 110-2.4 1.2 1.2 0 010 2.4z"/></svg>';
   }
 
-  function paymentMarkup(collect) {
-    const lines = collect && collect.lines;
+  function paymentMarkup(collect, compact) {
+    const lines = compact || (collect && collect.lines);
     if (!lines || !lines.length) {
       return '<p class="pay-line">' + escapeHtml((collect && (collect.title || collect.text)) || "") + "</p>";
     }
     return '<div class="pay-block">' + lines.map(function (line) {
-      return '<p class="pay-line' + (line.prominent ? " pay-prominent" : "") + '"><span>' + escapeHtml(line.label) + "</span> " + escapeHtml(line.value) + "</p>";
+      const tone = line.tone === "paid" ? " pay-paid" : (line.tone === "due" ? " pay-due" : "");
+      return '<p class="pay-line' + (line.prominent ? " pay-prominent" : "") + tone + '"><span>' + escapeHtml(line.label) + "</span> " + escapeHtml(line.value) + "</p>";
+    }).join("") + "</div>";
+  }
+
+  function flightMarkup(viewModel) {
+    const flight = viewModel.flight;
+    if (!flight) return "";
+    const day = viewModel.date || "";
+    const query = (flight.flightRecorded ? flight.flight : "") + " " + day;
+    const lookup = flight.flightRecorded
+      ? "https://www.flightradar24.com/data/flights/" + encodeURIComponent(String(flight.flight).replace(/\s+/g, "").toLowerCase())
+      : "";
+    return '<section class="flight-panel">' +
+      '<p class="flight-number">' + escapeHtml(flight.flightRecorded ? flight.flight : "Flight number not recorded") + "</p>" +
+      '<p>' + escapeHtml(flight.airport) + "</p>" +
+      '<p>' + escapeHtml(flight.terminalRecorded ? "Terminal " + flight.terminal : "Terminal not recorded") + "</p>" +
+      '<p>' + escapeHtml(flight.landingLabel || "Scheduled arrival not recorded") + "</p>" +
+      (flight.verified ? '<p>Verified landing recorded. Source: ' + escapeHtml(flight.verifiedSource || "recorded") + ".</p>" : '<p>Actual landing is not verified. Scheduled arrival is not a landing time.</p>') +
+      '<p>' + escapeHtml(flight.arrangement || "") + "</p>" +
+      (lookup ? '<a class="btn" href="' + lookup + '" target="_blank" rel="noreferrer">Track flight</a><p class="meta">External lookup for ' + escapeHtml(query.trim()) + ". This does not change the booking or verify the landing.</p>" : "") +
+      "</section>";
+  }
+
+  function instructionMarkup(viewModel) {
+    const notes = viewModel.instructions || [];
+    if (!notes.length) return "";
+    return '<div class="instruction-row">' + notes.map(function (note) {
+      return '<span class="badge badge-info">' + escapeHtml(note) + "</span>";
     }).join("") + "</div>";
   }
 
@@ -417,6 +451,9 @@
       '<p class="' + (prominent ? "next-time" : "job-time") + '"><strong>' + escapeHtml(viewModel.time) + "</strong></p>" +
       (viewModel.timeNote ? '<p class="time-note">' + escapeHtml(viewModel.timeNote) + "</p>" : "") +
       '<p class="next-remain' + (viewModel.overdue ? " is-overdue" : "") + '">' + escapeHtml(viewModel.remaining) + "</p>" +
+      flightMarkup(viewModel) +
+      (viewModel.waitingText ? '<p class="meta">' + escapeHtml(viewModel.waitingText) + "</p>" : "") +
+      instructionMarkup(viewModel) +
       '<p class="place place-pickup"><span>Pickup</span><span class="place-address">' + escapeHtml(viewModel.pickup) + "</span></p>" +
       '<p class="place place-dropoff"><span>Drop-off</span><span class="place-address">' + escapeHtml(viewModel.destination) + "</span></p>" +
       (viewModel.meetingInstructions ? '<p class="meta">Meeting: ' + escapeHtml(viewModel.meetingInstructions) + "</p>" : "") +
@@ -427,7 +464,7 @@
       '<p class="meta">' + escapeHtml(viewModel.passengers) + " · " + escapeHtml(viewModel.luggage) +
       (viewModel.extraStops ? " · " + escapeHtml(viewModel.extraStops) : "") + "</p>" +
       identityMarkup(viewModel) +
-      paymentMarkup(viewModel.collect) +
+      paymentMarkup(viewModel.collect, viewModel.cardPay) +
       '<p class="meta">' + escapeHtml(viewModel.allocation.label) + "</p>" +
       badgeMarkup(viewModel.badges) +
       (viewModel.warning ? '<p class="warning">' + escapeHtml(viewModel.warning) + "</p>" : "") +
@@ -442,11 +479,7 @@
     paintDriverFilter();
     const now = nowFn();
     const upcoming = loaded ? Hub().nextJourney(bookings, now, driverFilter) : null;
-    const rows = loaded
-      ? Hub().selectJobs(bookings, view, now, driverFilter).filter(function (job) {
-        return !(upcoming && job.booking.id === upcoming.booking.id && job.leg === upcoming.leg);
-      })
-      : [];
+    const rows = loaded ? Hub().selectJobs(bookings, view, now, driverFilter) : [];
     nextJobEl.hidden = false;
     nextJobEl.innerHTML = "";
     if (!loaded) {
@@ -455,6 +488,7 @@
       nextJobEl.innerHTML = '<div class="empty"><strong>' + escapeHtml(Hub().nextTitle(driverFilter)) + '</strong><p>No unfinished journey matches this driver.</p></div>';
     } else {
       const heroModel = Hub().presentJob(upcoming, lists(), now);
+      heroModel.waitingText = waitingStatusText(upcoming.booking, upcoming);
       const hero = document.createElement("article");
       hero.className = "next-card vehicle-edge-" + ((heroModel.vehicle && heroModel.vehicle.code) || "unknown");
       hero.innerHTML = cardBody(heroModel, true);
@@ -466,6 +500,12 @@
       hero.appendChild(open);
       nextJobEl.appendChild(hero);
     }
+    ["today", "tomorrow"].forEach(function (name) {
+      const tab = document.querySelector('[data-view="' + name + '"]');
+      if (!tab) return;
+      const count = Hub().selectJobs(bookings, name, now, driverFilter).length;
+      tab.textContent = (name === "today" ? "Today" : "Tomorrow") + " (" + count + ")";
+    });
     const groups = Hub().groupJobs(rows, now);
     jobList.innerHTML = "";
     groups.forEach(function (group) {
@@ -476,6 +516,7 @@
       section.appendChild(heading);
       group.jobs.forEach(function (job) {
         const model = Hub().presentJob(job, lists(), now);
+        model.waitingText = waitingStatusText(job.booking, job);
         const button = document.createElement("button");
         button.type = "button";
         button.className = "job-card vehicle-edge-" + ((model.vehicle && model.vehicle.code) || "unknown");
@@ -490,6 +531,7 @@
       tomorrow: "No jobs tomorrow.",
       upcoming: "No other upcoming jobs.",
       completed: "No completed jobs.",
+      attention: "No confirmed journeys need office attention.",
     };
     emptyEl.textContent = !upcoming && rows.length === 0 ? "No jobs in this view." : (emptyCopy[view] || "No jobs in this view.");
     show(loadingEl, !loaded);
@@ -586,7 +628,7 @@
       "<p><strong>" + escapeHtml(booking.bookingNumber || booking.id) + "</strong></p>" +
       "<p>" + escapeHtml(booking.hirerName || booking.name || "") + " · " + escapeHtml(booking.hirerPhone || booking.phone || "") + " · " + escapeHtml(booking.hirerEmail || booking.email || "") + "</p>" +
       "<p>Outbound: " + escapeHtml(booking.pickupTime || booking.dateTime || "") + " · " + escapeHtml(booking.pickupLocation || "") + " to " + escapeHtml(booking.destination || "") + "</p>" +
-      (booking.bookingType === "return" || booking.returnTrip ? "<p>Return: " + escapeHtml(booking.returnPickupTime || booking.returnDateTime || "") + " · " + escapeHtml(booking.returnPickupLocation || "") + " to " + escapeHtml(booking.returnDestination || "") + "</p>" : "<p>One way</p>") +
+      (booking.bookingType === "return" || booking.returnTrip ? "<p>Return: " + escapeHtml(booking.returnPickupTime || booking.returnDateTime || booking.returnDate || booking.returnArrivalDate || "Date not recorded") + (booking.returnFlightNumber ? " · Flight " + escapeHtml(booking.returnFlightNumber) : "") + " · " + escapeHtml(booking.returnPickupLocation || "") + " to " + escapeHtml(booking.returnDestination || "") + "</p>" : "<p>One way</p>") +
       "<p>Stops: " + escapeHtml(stopText(booking.stops)) + "</p>" +
       (booking.returnStops ? "<p>Return stops: " + escapeHtml(stopText(booking.returnStops)) + "</p>" : "") +
       "<p>Passengers: " + escapeHtml(booking.passengers || "Not recorded") + " · Luggage: " + escapeHtml(booking.luggage || booking.luggagePieces || "Not recorded") + "</p>" +
@@ -813,6 +855,35 @@
     editingId = null;
   }
 
+  function waitingStatusText(booking, job) {
+    const policy = window.SpiresCollection;
+    if (!policy || !booking) return "";
+    const leg = job && job.leg === "return" ? "return" : "outbound";
+    const prefix = leg === "return" ? "return" : "outbound";
+    const arrangement = leg === "return" ? booking.returnCollectionArrangement : booking.collectionArrangement;
+    const airport = leg === "return" ? booking.returnAirportCollection : booking.airportCollection;
+    if (!airport && arrangement !== "fixed_time" && arrangement !== "flight_monitored") return "";
+    const proposal = policy.proposeWaitingCharge({
+      waitingPolicyVersion: booking.waitingPolicyVersion,
+      collectionArrangement: arrangement,
+      collectionLocationKind: leg === "return" ? booking.returnCollectionLocationKind : booking.collectionLocationKind,
+      landingStatus: leg === "return" ? booking.returnLandingStatus : booking.landingStatus,
+      verifiedLandingAt: leg === "return" ? booking.returnVerifiedLandingAt : booking.verifiedLandingAt,
+      bookedCollectionAt: leg === "return" ? (booking.returnPickupTime || booking.returnDateTime) : (booking.pickupTime || booking.dateTime),
+      driverReadyAt: booking[prefix + "DriverReadyAt"],
+      passengerReadyAt: booking[prefix + "PassengerReadyAt"],
+    });
+    if (booking[prefix + "PassengerReadyAt"]) return "Waiting timer stopped when the passenger was ready. The agreed fare is unchanged. " + proposal.preview;
+    if (booking[prefix + "PassengerOnboardAt"] || booking[prefix + "DepartedAt"]) {
+      return "Passenger movement was recorded. The waiting charge still uses the passenger-ready time in the booking terms. The agreed fare is unchanged. " + proposal.preview;
+    }
+    if (proposal.status !== "needs_verification" && proposal.includedUntil) {
+      const remain = new Date(proposal.includedUntil).getTime() - nowFn();
+      if (remain > 0) return "Included waiting remaining about " + Math.ceil(remain / 60000) + " minutes. " + proposal.preview;
+    }
+    return proposal.preview;
+  }
+
   function waitingMarkup(booking, job) {
     const policy = window.SpiresCollection;
     if (!policy) return "";
@@ -846,13 +917,17 @@
       [prefix + "PassengerOnboardAt", "Passenger onboard"],
       [prefix + "DepartedAt", "Waiting ended"],
     ];
+    const waitingText = waitingStatusText(booking, job);
     return (location ? "<p>Collection point: " + escapeHtml(location) + "</p>" : "") +
       (assistance ? "<p>Assistance requested, subject to confirmation: " + escapeHtml(assistance) + "</p>" : "") +
-      "<p>" + escapeHtml(proposal.preview) + "</p>" +
+      "<p>" + escapeHtml(waitingText) + "</p>" +
       (hire ? "<p" + (hire.warning ? ' class="warning"' : "") + ">" + escapeHtml(hire.preview) + "</p>" : "") +
       '<div class="actions">' + marks.map(function (row) {
         if (booking[row[0]]) {
-          return '<p class="action-done">' + escapeHtml(row[1]) + " recorded</p>";
+          const when = booking[row[0]].toDate ? booking[row[0]].toDate() : new Date(booking[row[0]]);
+          const stamp = Number.isNaN(when.getTime()) ? "" : " · " + when.toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" });
+          const actor = /PassengerReadyAt$/.test(row[0]) ? " by the driver" : "";
+          return '<p class="action-recorded">' + escapeHtml(row[1]) + " recorded" + actor + escapeHtml(stamp) + "</p>";
         }
         return '<button type="button" class="btn" data-waiting="' + row[0] + '">' + row[1] + "</button>";
       }).join("") + "</div>";
@@ -866,37 +941,71 @@
     return "Update";
   }
 
+  function waitingAction(field) {
+    if (/DriverReadyAt$/.test(field)) return "driver_ready";
+    if (/PassengerReadyAt$/.test(field)) return "passenger_ready";
+    if (/PassengerOnboardAt$/.test(field)) return "onboard";
+    if (/DepartedAt$/.test(field)) return "departed";
+    if (/JobStartedAt$/.test(field)) return "job_started";
+    return "";
+  }
+
   async function saveWaitingMark(booking, job, field, button) {
     if (saving || !field) return;
     const err = document.getElementById("detail-error");
-    if (booking[field]) {
-      setError(err, waitingLabel(field) + " is already recorded. Ask the office to correct the time.");
+    const legName = job && job.leg === "return" ? "return" : "outbound";
+    if (booking[legName + "ChargesFinalisedAt"]) {
+      setError(err, "Charges are finalised. Ask the office to correct the timing record.");
       return;
     }
+    const correcting = Boolean(booking[field]);
+    let reason = "";
+    if (correcting) {
+      reason = window.prompt("This time is already recorded. Enter the reason for correcting it.") || "";
+      if (reason.trim().length < 3) {
+        setError(err, "A correction needs a reason. Nothing was changed.");
+        return;
+      }
+    }
     saving = true;
-    const buttons = sheetCard.querySelectorAll("[data-waiting]");
+    const buttons = document.querySelectorAll("[data-waiting]");
     const previous = button ? button.textContent : "";
     buttons.forEach(function (row) { row.disabled = true; });
     if (button) button.textContent = "Saving…";
     try {
-      const revision = Number(booking.revision || 0) + 1;
       const when = new Date().toISOString();
-      if (!preview && db) {
+      const leg = job && job.leg === "return" ? "return" : "outbound";
+      let next = Object.assign({}, booking, { [field]: when, revision: Number(booking.revision || 0) + 1 });
+      if (!preview && !isOfficeUser()) {
+        const action = waitingAction(field);
+        if (!action) throw new Error("That action is not available.");
+        const call = firebase.app().functions("us-central1").httpsCallable("familyTripAction");
+        const result = (await call({
+          bookingId: booking.id,
+          leg: leg,
+          action: action,
+          at: when,
+          reason: reason,
+          expectedRevision: Number(booking.revision || 0),
+          requestId: (crypto.randomUUID && crypto.randomUUID()) || ("fam-" + Date.now() + "-" + Math.random().toString(16).slice(2)),
+        })).data;
+        if (!result || !result.booking) throw new Error("The time was not saved.");
+        next = Object.assign({ id: booking.id }, result.booking);
+      } else if (!preview && db) {
         await db.collection("bookings").doc(booking.id).update({
-          [field]: firebase.firestore.FieldValue.serverTimestamp(),
-          revision: revision,
+          [field]: when,
+          revision: Number(booking.revision || 0) + 1,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         });
       }
-      const next = Object.assign({}, booking, { revision: revision });
-      next[field] = when;
       replaceBooking(next);
-      statusEl.textContent = waitingLabel(field) + " recorded. No customer message is sent from this action.";
+      const actor = /PassengerReadyAt$/.test(field) ? " Recorded by the driver." : "";
+      statusEl.textContent = waitingLabel(field) + " recorded at " + new Date(next[field] || when).toLocaleString("en-GB", { timeZone: "Europe/London" }) + "." + actor + " No customer message is sent from this action.";
       statusEl.className = "ok";
       show(statusEl, true);
       openDetail(Object.assign({}, job, { booking: next }));
     } catch (error) {
-      setError(err, "Could not save this time. The trip is unchanged. Try again.");
+      setError(err, (error && error.message) || "Could not save this time. The trip is unchanged. Try again.");
       buttons.forEach(function (row) { row.disabled = false; });
       if (button) button.textContent = previous;
     } finally {
@@ -1647,6 +1756,8 @@
   function showApp(on) {
     show(pinScreen, !on);
     show(appScreen, on);
+    const attention = document.getElementById("attention-view");
+    if (attention) attention.hidden = !on || !isOfficeUser();
   }
 
   pinForm.addEventListener("submit", async (event) => {
@@ -1678,6 +1789,7 @@
   });
 
   function setView(next) {
+    if (next === "attention" && !isOfficeUser()) next = "upcoming";
     view = next;
     document.querySelectorAll("[data-view]").forEach((row) => {
       const active = row.getAttribute("data-view") === view;

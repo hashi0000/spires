@@ -4,9 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "../js/office-jobs-present.js");
+const dir = path.dirname(fileURLToPath(import.meta.url));
 const context = { globalThis: {} };
-vm.runInNewContext(fs.readFileSync(file, "utf8"), context);
+vm.runInNewContext(fs.readFileSync(path.join(dir, "../js/london-time.js"), "utf8"), context);
+vm.runInNewContext(fs.readFileSync(path.join(dir, "../js/office-jobs-present.js"), "utf8"), context);
 const hub = context.globalThis.SpiresDriverHub;
 const sample = hub.previewBundle();
 const now = sample.now;
@@ -285,5 +286,90 @@ assert.equal(hub.canMarkCompleted(futureJob, "outbound"), false);
 assert.equal(hub.completionUpdate(futureJob, "outbound", "sam").ok, false);
 assert.match(hub.completionTiming(futureJob, "outbound", new Date("2026-12-20T15:00:00Z"), "").error, /future date/);
 assert.equal(hub.completionTiming(oneWay, "outbound", new Date("2026-12-20T15:00:00Z"), "").ok, true);
+
+const ben = {
+  id: "VgGN5YBJk0fMMEZxiwXx",
+  bookingNumber: "SPMXTALT3N6A752C01",
+  status: "confirmed",
+  bookingType: "return",
+  returnTrip: true,
+  openReturn: true,
+  hirerName: "Ben",
+  vehicleType: "standard",
+  pickupTime: "2027-01-26T13:00:00.000Z",
+  dateTime: "2026-12-18T18:24:00.000Z",
+  pickupLocation: "69 Waterford Road, Witney, OX28 1GD",
+  destination: "Heathrow Terminal 3",
+  returnDate: "2027-02-05",
+  returnArrivalDate: "2027-02-05",
+  returnPickupTime: "",
+  returnDateTime: "",
+  returnPickupLocation: "Heathrow Terminal 3",
+  returnDestination: "69 Waterford Road, Witney, OX28 1GD",
+  returnFlightNumber: "CX255",
+  returnTerminal: "3",
+  returnLandingTime: "06:50",
+  returnAirportCollection: true,
+  returnCollectionArrangement: "flight_monitored",
+  returnCollectionMode: "flight_monitored",
+  actualFare: 212,
+  paymentStatus: "paid",
+  amountReceivedPence: 21200,
+  paymentMethod: "bank transfer",
+};
+const benNow = new Date("2026-12-24T10:00:00Z");
+const benJobs = hub.expandJobs(ben);
+assert.equal(benJobs.length, 2);
+assert.equal(benJobs.filter((row) => row.leg === "outbound").length, 1);
+assert.equal(benJobs.filter((row) => row.leg === "return").length, 1);
+const benOut = hub.presentJob(benJobs[0], lists, benNow);
+const benRet = hub.presentJob(benJobs[1], lists, benNow);
+assert.match(benOut.date, /26 January 2027/);
+assert.match(benRet.date, /5 February 2027/);
+assert.equal(benRet.date.includes("Date not recorded"), false);
+assert.equal(benRet.time, "Pickup after 06:50 scheduled arrival");
+assert.match(benRet.timeNote, /not a verified landing/);
+assert.equal(benJobs[1].pickup.toISOString(), "2027-02-05T06:50:00.000Z");
+assert.equal(benRet.time.includes("Collection time to be confirmed"), false);
+assert.equal(benRet.flight.flight, "CX255");
+assert.equal(benRet.flight.terminalRecorded, true);
+assert.match(benRet.flight.landingLabel, /06:50/);
+assert.equal(benRet.flight.verified, "");
+assert.equal(benRet.cardPay.some((line) => line.label === "Fully paid"), true);
+assert.equal(benRet.cardPay.some((line) => line.label === "Deposit required"), false);
+assert.equal(benRet.flight.landing, "06:50");
+assert.equal(benRet.flight.terminal, "3");
+assert.equal(benRet.collect.kind, "paid");
+assert.equal(benOut.collect.kind, "paid");
+assert.equal(benRet.collect.lines.some((line) => /212/.test(line.value) && /outstanding|due|collect/i.test(line.label) && line.value !== "£212.00"), false);
+assert.equal(benOut.collect.lines.find((line) => line.label === "Total agreed fare").value, "£212.00");
+assert.equal(benRet.collect.lines.find((line) => line.label === "Fully paid").value, "No payment to collect");
+assert.equal(hub.selectJobs([ben, ben], "upcoming", benNow, "").length, 2);
+assert.equal(hub.groupJobs(hub.selectJobs([ben], "upcoming", benNow, ""), benNow).some((group) => group.label === "Time not recorded"), false);
+assert.equal(hub.completionTiming(ben, "return", benNow, "").ok, false);
+assert.match(hub.completionTiming(ben, "return", benNow, "").error, /future date/);
+
+const amended = { ...ben, revision: 7, returnFlightNumber: "CX255" };
+assert.equal(hub.expandJobs(amended).length, 2);
+assert.equal(hub.selectJobs([ben, amended], "upcoming", benNow, "").filter((row) => row.booking.bookingNumber === "SPMXTALT3N6A752C01").length, 2);
+
+const flexible = {
+  id: "flex",
+  status: "confirmed",
+  bookingType: "return",
+  openReturn: true,
+  pickupTime: "2027-01-10T09:00:00.000Z",
+  pickupLocation: "Oxford",
+  destination: "Witney",
+  returnDate: "2027-01-12",
+  returnPickupLocation: "Witney",
+  returnDestination: "Oxford",
+  actualFare: 80,
+  amountReceivedPence: 0,
+};
+const flexReturn = hub.presentJob(hub.expandJobs(flexible)[1], lists, benNow);
+assert.match(flexReturn.date, /12 January 2027/);
+assert.equal(flexReturn.time, "Collection time to be confirmed");
+assert.equal(flexReturn.flight, null);
 
 console.log("driver hub presentation ok");

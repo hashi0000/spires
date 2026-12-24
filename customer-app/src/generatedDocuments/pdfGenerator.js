@@ -320,7 +320,8 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
     const leftX = PAGE_MARGIN;
     const rightX = PAGE_MARGIN + colW + colGap;
     const outboundTime = booking.pickupTime || booking.dateTime;
-    const returnTime = booking.returnPickupTime || booking.returnDateTime;
+    const returnTime = booking.returnPickupTime || booking.returnDateTime || booking.returnArrivalDate || booking.returnDate;
+    const flightMonitoredReturn = booking.returnAirportCollection === true && booking.returnCollectionArrangement !== "fixed_time";
     const isReturn = isReturnBooking(booking);
     const fareRaw = typeof booking.actualFare === "number" ? booking.actualFare : Number(booking.actualFare);
     const hasFare = Number.isFinite(fareRaw);
@@ -380,8 +381,12 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
         if (isReturn) {
             cy = journeyBlock(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Outbound Journey", outboundTime, booking.pickupLocation || booking.pickup || "", booking.destination || "", booking.airportCollection === true, booking.flightNumber, booking.stops);
             cy += 8;
-            cy = journeyBlock(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Return Journey", booking.openReturn === true && !returnTime ? "" : returnTime, booking.returnPickupLocation || "", booking.returnDestination || "", booking.returnAirportCollection === true, booking.returnFlightNumber, booking.returnStops);
-            if (booking.openReturn === true) {
+            cy = journeyBlock(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Return Journey", booking.openReturn === true && !flightMonitoredReturn && !(booking.returnPickupTime || booking.returnDateTime) ? (booking.returnDate || "") : returnTime, booking.returnPickupLocation || "", booking.returnDestination || "", booking.returnAirportCollection === true, booking.returnFlightNumber, booking.returnStops);
+            if (flightMonitoredReturn) {
+                cy += 6;
+                doc.font("InterRegular").fontSize(9).fillColor(SLATE).text(`Flight-monitored collection${booking.returnDate || booking.returnArrivalDate ? ` on ${booking.returnArrivalDate || booking.returnDate}` : ""}${booking.returnFlightNumber ? `. Flight ${booking.returnFlightNumber}` : ""}${booking.returnLandingTime ? `. Scheduled arrival ${booking.returnLandingTime}` : ""}${booking.returnTerminal ? `. Terminal ${booking.returnTerminal}` : ""}.`, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
+                cy = doc.y + 4;
+            } else if (booking.openReturn === true) {
                 cy += 6;
                 doc.font("InterRegular").fontSize(9).fillColor(SLATE).text(booking.returnPickupTime
                     ? `Open return. Pickup time now set for ${booking.returnPickupTime}. For a return pickup in Oxford, please give your driver at least 30 minutes' notice. For pickups outside Oxford, contact us to confirm the notice needed. ${booking.returnNoticeNote || ""}`

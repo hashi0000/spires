@@ -1,4 +1,5 @@
 import * as admin from "firebase-admin";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import * as functions from "firebase-functions/v1";
 import {
   FAMILY_DEVICES,
@@ -49,7 +50,7 @@ async function assertNotRateLimited(ip: string): Promise<void> {
 
 async function recordUnlockAttempt(ip: string, success: boolean): Promise<void> {
   const ref = admin.firestore().collection(FAMILY_UNLOCK_ATTEMPTS).doc(attemptDocId(ip));
-  const now = admin.firestore.Timestamp.now();
+  const now = Timestamp.now();
   if (success) {
     await ref.delete().catch(() => undefined);
     return;
@@ -94,11 +95,11 @@ export const unlockFamilyJobs = functions
   await recordUnlockAttempt(ip, true);
 
   const deviceId = newFamilyDeviceId();
-  const expiresAt = admin.firestore.Timestamp.fromMillis(Date.now() + FAMILY_DEVICE_TTL_MS);
+  const expiresAt = Timestamp.fromMillis(Date.now() + FAMILY_DEVICE_TTL_MS);
   await admin.firestore().collection(FAMILY_DEVICES).doc(deviceId).set({
     enabled: true,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    lastSeenAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
+    lastSeenAt: FieldValue.serverTimestamp(),
     expiresAt,
     userAgent: String(data?.userAgent || "").slice(0, 180),
   });

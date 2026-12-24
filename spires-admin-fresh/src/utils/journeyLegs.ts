@@ -20,6 +20,7 @@ export interface JourneyLeg {
   leg: JourneyLegName;
   label: "Outbound" | "Return";
   pickupAt: Date | null;
+  timeRecorded: boolean;
   pickupLocation: string;
   destination: string;
   status: JourneyLegStatus;
@@ -56,8 +57,8 @@ const LEG_STATUSES = new Set<JourneyLegStatus>([
 
 export function londonDayKey(value?: string | Date | null): string {
   if (!value) return "";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
+  const date = value instanceof Date ? value : parseWhen(String(value));
+  if (!date || Number.isNaN(date.getTime())) return "";
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/London",
     year: "numeric",
@@ -72,10 +73,35 @@ export function shiftLondonDay(day: string, days: number): string {
   return next.toISOString().slice(0, 10);
 }
 
+function dateOnly(value?: string | null): string {
+  const raw = String(value || "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+}
+
 function parseWhen(value?: string | null): Date | null {
   if (!value) return null;
+  const day = dateOnly(value);
+  if (day) {
+    const noon = new Date(day + "T12:00:00.000Z");
+    return Number.isNaN(noon.getTime()) ? null : noon;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(value)) && !/[zZ]|[+-]\d{2}:\d{2}$/.test(String(value))) {
+    const local = String(value).slice(0, 16);
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const guessed = Date.parse(`${local}:00.000Z`);
+    if (Number.isNaN(guessed)) return null;
+    const shown = Object.fromEntries(parts.formatToParts(new Date(guessed)).map((part) => [part.type, part.value]));
+    const shownMs = Date.UTC(Number(shown.year), Number(shown.month) - 1, Number(shown.day), Number(shown.hour), Number(shown.minute));
+    const corrected = guessed - (shownMs - guessed);
+    return new Date(corrected);
+  }
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function timedWhen(value?: string | null): Date | null {
+  if (!value || dateOnly(value)) return null;
+  return parseWhen(value);
 }
 
 export function readLegStatus(value: unknown): JourneyLegStatus | null {
@@ -89,6 +115,8 @@ export function readLegStatus(value: unknown): JourneyLegStatus | null {
 type TimedReturnFields = {
   returnPickupTime?: string | null;
   returnDateTime?: string | null;
+  returnDate?: string | null;
+  returnArrivalDate?: string | null;
   openReturn?: boolean;
   bookingType?: string | null;
   returnTrip?: boolean;
@@ -97,11 +125,9 @@ type TimedReturnFields = {
 };
 
 export function hasTimedReturn(booking: TimedReturnFields): boolean {
-  const timed = Boolean(booking.returnPickupTime || booking.returnDateTime);
-  if (!timed) return false;
-  if (booking.openReturn === true && !booking.returnPickupTime && !booking.returnDateTime) return false;
-  if (booking.bookingType === "return" || booking.returnTrip === true) return true;
-  return Boolean(booking.returnPickupLocation || booking.returnDestination);
+  if (booking.bookingType === "return" || booking.returnTrip === true || booking.openReturn === true) return true;
+  if (booking.returnPickupTime || booking.returnDateTime || booking.returnDate || booking.returnArrivalDate) return true;
+  return Boolean(booking.returnPickupLocation && booking.returnDestination);
 }
 
 function overallStatus(booking: LegBooking): JourneyLegStatus {
@@ -120,7 +146,8 @@ export function journeyLegs(booking: Booking, now: Date = new Date()): JourneyLe
   const outbound: JourneyLeg = {
     leg: "outbound",
     label: "Outbound",
-    pickupAt: parseWhen(row.pickupTime || row.dateTime),
+    pickupAt: timedWhen(row.pickupTime) || timedWhen(row.dateTime) || parseWhen((row as { arrivalDate?: string }).arrivalDate || dateOnly(row.pickupTime) || dateOnly(row.dateTime)),
+    timeRecorded: Boolean(timedWhen(row.pickupTime) || timedWhen(row.dateTime)),
     pickupLocation: text(row.pickupLocation),
     destination: text(row.destination),
     status: explicitOutbound || overall,
@@ -130,7 +157,8 @@ export function journeyLegs(booking: Booking, now: Date = new Date()): JourneyLe
   };
   if (!hasTimedReturn(row)) return [outbound];
 
-  const returnAt = parseWhen(row.returnPickupTime || row.returnDateTime);
+  const returnTimed = timedWhen(row.returnPickupTime) || timedWhen(row.returnDateTime);
+  const returnAt = returnTimed || parseWhen((row as { returnArrivalDate?: string }).returnArrivalDate || (row as { returnDate?: string }).returnDate);
   const explicitReturn = readLegStatus(row.returnStatus);
   const explicitReturnDriver = text(row.returnDriverId);
   let returnStatus = explicitReturn || overall;
@@ -157,6 +185,7 @@ export function journeyLegs(booking: Booking, now: Date = new Date()): JourneyLe
       leg: "return",
       label: "Return",
       pickupAt: returnAt,
+      timeRecorded: Boolean(returnTimed),
       pickupLocation: text(row.returnPickupLocation) || text(row.destination),
       destination: text(row.returnDestination) || text(row.pickupLocation),
       status: returnStatus,

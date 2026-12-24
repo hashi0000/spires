@@ -4,6 +4,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db, functions, localCallableUrl } from "./firebase";
+import { formatLondon } from "./londonTime";
 
 const QUOTE_API = localCallableUrl("quotePublic");
 const acceptQuote = httpsCallable(functions, "acceptQuote");
@@ -11,16 +12,7 @@ const rejectQuote = httpsCallable(functions, "rejectQuote");
 
 function formatWhen(value) {
   if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/London",
-  });
+  return formatLondon(value) || String(value);
 }
 
 function moneyFromBooking(data) {
@@ -41,7 +33,13 @@ function moneyFromBooking(data) {
     returnDestination: quote.returnDestination || data.returnDestination || "",
     returnPickupTime: quote.returnPickupTime || data.returnPickupTime || "",
     openReturn: data.openReturn === true,
-    returnDate: data.returnDate || "",
+    returnDate: data.returnDate || data.returnArrivalDate || "",
+    returnFlightNumber: data.returnFlightNumber || "",
+    returnLandingTime: data.returnLandingTime || "",
+    returnTerminal: data.returnTerminal || "",
+    returnAirportCollection: data.returnAirportCollection === true,
+    returnCollectionArrangement: data.returnCollectionArrangement || "",
+    returnCollectionMode: data.returnCollectionMode || "",
     bookingType: quote.bookingType || data.bookingType || "",
     passengers: data.passengers || "",
     luggage: data.luggage,
@@ -225,7 +223,9 @@ export default function QuotePage() {
   const disputed = quote?.status === "disputed";
   const locked = quote?.accepted || rejected || disputed || quote?.status === "cancelled";
   const returnLine = quote?.bookingType === "return"
-    ? (quote.openReturn ? `Open return${quote.returnDate ? ` on ${quote.returnDate}` : ""}` : `Return: ${quote.returnPickupLocation} to ${quote.returnDestination} ${formatWhen(quote.returnPickupTime) || ""}`)
+    ? ((quote.returnCollectionMode === "flight_monitored" || (!quote.returnCollectionMode && quote.returnAirportCollection && quote.returnCollectionArrangement !== "fixed_time"))
+      ? `Return: ${quote.returnPickupLocation} to ${quote.returnDestination}${quote.returnDate ? ` on ${quote.returnDate}` : ""}. Flight-monitored collection${quote.returnFlightNumber ? `. Flight ${quote.returnFlightNumber}` : ""}${quote.returnLandingTime ? `. Scheduled arrival ${quote.returnLandingTime}` : ""}${quote.returnTerminal ? `. Terminal ${quote.returnTerminal}` : ""}.`
+      : (quote.returnCollectionMode === "flexible" || quote.openReturn) ? `Open return${quote.returnDate ? ` on ${quote.returnDate}` : ""}` : `Return: ${quote.returnPickupLocation} to ${quote.returnDestination} ${formatWhen(quote.returnPickupTime) || quote.returnDate || ""}`)
     : "";
 
   return (

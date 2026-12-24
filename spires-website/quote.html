@@ -32,6 +32,7 @@
     </div>
   </main>
   <script src="/js/payment-display.js?v=2"></script>
+  <script src="/js/london-time.js?v=1"></script>
   <script>
     var api = (location.hostname === "127.0.0.1" || location.hostname === "localhost")
       ? "http://127.0.0.1:5001/demo-spires/us-central1/quotePublic"
@@ -67,6 +68,9 @@
 
     function when(value) {
       if (!value) return "";
+      if (window.SpiresLondonTime && window.SpiresLondonTime.formatLondon) {
+        return window.SpiresLondonTime.formatLondon(value) || String(value);
+      }
       var date = new Date(value);
       if (isNaN(date.getTime())) return String(value);
       return date.toLocaleString("en-GB", {
@@ -99,9 +103,17 @@
       var locked = cancelled || rejected || disputed || quote.accepted;
       var returnLine = "";
       if (quote.bookingType === "return") {
-        returnLine = quote.openReturn
+        var returnMode = quote.returnCollectionMode || (quote.returnAirportCollection && quote.returnCollectionArrangement !== "fixed_time" ? "flight_monitored" : (quote.openReturn ? "flexible" : ""));
+        returnLine = returnMode === "flight_monitored"
+          ? ((quote.returnPickupLocation || "") + " to " + (quote.returnDestination || "")
+            + (quote.returnDate ? " · " + quote.returnDate : "")
+            + " · Flight-monitored collection"
+            + (quote.returnFlightNumber ? " · Flight " + quote.returnFlightNumber : "")
+            + (quote.returnLandingTime ? " · Scheduled arrival " + quote.returnLandingTime : "")
+            + (quote.returnTerminal ? " · Terminal " + quote.returnTerminal : ""))
+          : returnMode === "flexible" || quote.openReturn
           ? "Open return" + (quote.returnDate ? " on " + quote.returnDate : "")
-          : (quote.returnPickupLocation || "") + " to " + (quote.returnDestination || "") + (quote.returnPickupTime ? " · " + when(quote.returnPickupTime) : "");
+          : (quote.returnPickupLocation || "") + " to " + (quote.returnDestination || "") + (quote.returnPickupTime ? " · " + when(quote.returnPickupTime) : (quote.returnDate ? " · " + quote.returnDate : ""));
       }
       var collection = quote.airportCollection
         ? ((quote.collectionArrangement === "fixed_time" ? "Fixed time collection" : "Flight monitored collection")

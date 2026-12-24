@@ -29,7 +29,7 @@ import { JobsSelectionBar, selectedRowsFromKeys } from './JobsSelectionBar';
 import { jobSelectionKey, resolveJobCardLeg } from '../utils/jobCardActions';
 import { bookingNextAction } from '../utils/bookingNextAction';
 
-type QuickView = 'all' | 'today' | 'tomorrow' | 'upcoming' | 'past' | 'unassigned' | 'awaiting_payment' | 'unanswered';
+type QuickView = 'all' | 'today' | 'tomorrow' | 'upcoming' | 'past' | 'unassigned' | 'awaiting_payment' | 'unanswered' | 'needs_attention';
 const FILTER_KEY = 'spires_admin_booking_filters';
 const SCROLL_KEY = 'spires_admin_bookings_scroll';
 
@@ -48,11 +48,25 @@ function missingCount(count: number, reason: string): string {
   return count === 1 ? `1 completed job has ${reason}.` : `${count} completed jobs have ${reason}.`;
 }
 
-function londonWhen(value?: string | Date | null): string {
-  if (!value) return 'Time not recorded';
+function londonWhen(value?: string | Date | null, timeRecorded = true): string {
+  if (!value) return 'Date not recorded';
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Time not recorded';
+  if (Number.isNaN(date.getTime())) return 'Date not recorded';
+  if (!timeRecorded) {
+    return date.toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  }
   return date.toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+function bookingNeedsAttention(booking: Booking): boolean {
+  const ext = booking as ExtendedBooking;
+  const confirmed = ['confirmed', 'allocated'].includes(String(booking.status || ''));
+  if (!confirmed) return false;
+  if (!booking.pickupTime && !booking.dateTime && !(ext as { arrivalDate?: string }).arrivalDate) return true;
+  if ((booking.bookingType === 'return' || ext.returnTrip) && !ext.returnPickupTime && !ext.returnDateTime && !ext.returnDate && !(ext as { returnArrivalDate?: string }).returnArrivalDate) return true;
+  if (ext.returnAirportCollection && ext.returnCollectionArrangement !== 'fixed_time' && !ext.returnFlightNumber) return true;
+  if (booking.paymentStatus === 'paid' && !(Number(booking.amountReceivedPence) > 0) && Number(booking.actualFare) > 0) return true;
+  return false;
 }
 
 function paymentLabel(booking: Booking): string {
@@ -328,6 +342,7 @@ const Bookings: React.FC<BookingsProps> = ({
         if (quickView === 'awaiting_payment') {
           return booking.paymentStatus === 'pending' || booking.paymentStatus === 'partial' || booking.quoteAcceptanceSubstatus === 'awaiting_payment';
         }
+        if (quickView === 'needs_attention') return bookingNeedsAttention(booking);
         return true;
       });
     }
@@ -745,6 +760,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
     { id: 'past', label: 'Past' },
     { id: 'unassigned', label: 'Unassigned' },
     { id: 'awaiting_payment', label: 'Awaiting payment' },
+    { id: 'needs_attention', label: 'Needs attention' },
     { id: 'unanswered', label: 'Unanswered' },
     { id: 'all', label: 'All bookings' },
   ];
@@ -973,6 +989,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                     const driverId = leg ? leg.driverId : (booking.driverId || '');
                     const driver = drivers.find(d => d.id === driverId);
                     const when = leg?.pickupAt || booking.pickupTime || booking.dateTime;
+                    const timeRecorded = leg ? leg.timeRecorded !== false : Boolean(booking.pickupTime || booking.dateTime);
                     const routeFrom = leg?.pickupLocation || booking.pickupLocation;
                     const routeTo = leg?.destination || booking.destination;
                     const rowKey = `${booking.id || booking.bookingNumber}-${leg?.leg || 'booking'}`;
@@ -999,7 +1016,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                         <td>
                           <input className="booking-select" type="checkbox" aria-label={`Select ${booking.bookingNumber}${leg?.leg === 'return' ? ' return' : ''}`} checked={Boolean(selectionKey && selectedKeys.includes(selectionKey))} onChange={() => selectionKey && toggleSelected(selectionKey)} />
                         </td>
-                        <td>{londonWhen(when)}</td>
+                        <td>{londonWhen(when, timeRecorded)}</td>
                         <td>
                           <button type="button" className="booking-customer booking-customer-link" onClick={() => openBooking(booking)} aria-label={`Open booking for ${booking.hirerName}`}>{booking.hirerName}</button>
                           <div className="booking-ref">{booking.bookingNumber}{leg?.leg === 'return' ? ' · Return' : ''}</div>
@@ -1023,7 +1040,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                             <div className="booking-legs">
                               <p><span>Outbound</span> {londonWhen(booking.pickupTime)}</p>
                               <p>{booking.pickupLocation} → {booking.destination}</p>
-                              <p><span>Return</span> {ext.openReturn ? openReturnSummary(ext) : londonWhen(ext.returnPickupTime)}</p>
+                              <p><span>Return</span> {ext.returnAirportCollection && ext.returnCollectionArrangement !== 'fixed_time' ? `${londonWhen(ext.returnArrivalDate || ext.returnDate || ext.returnPickupTime, Boolean(ext.returnPickupTime))} · Flight-monitored${ext.returnFlightNumber ? ` · ${ext.returnFlightNumber}` : ''}${ext.returnLandingTime ? ` · ${ext.returnLandingTime}` : ''}` : ext.openReturn ? openReturnSummary(ext) : londonWhen(ext.returnPickupTime || ext.returnDate)}</p>
                               <p>{ext.returnPickupLocation || 'Pickup not recorded'} → {ext.returnDestination || 'Destination not recorded'}</p>
                               {extraStopsNeedAgreement(hasExtraStops(normaliseStops(ext.returnStops, ext.returnPickupLocation, ext.returnDestination)), (ext as { returnExtraStopsIncludedInFare?: boolean }).returnExtraStopsIncludedInFare === true) ? <p>{describeStops(normaliseStops(ext.returnStops, ext.returnPickupLocation, ext.returnDestination))}. Extra stops. Agree the fare.</p> : null}
                               <p>Included in the booking total.</p>

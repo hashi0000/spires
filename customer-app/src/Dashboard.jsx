@@ -15,6 +15,7 @@ import {
 } from "./bankDetails";
 import { formatVehicleTypeLabel, vehicleClassExamples } from "./vehicleTypes";
 import { airportWaitingTextForBooking } from "./airportWaitingPolicy";
+import { formatLondon } from "./londonTime";
 import "./styles.css";
 
 function portalPaymentRows(booking) {
@@ -275,14 +276,7 @@ export default function Dashboard() {
     
     // Handle string dateTime
     if (typeof dateTime === "string") {
-      const date = new Date(dateTime);
-      return date.toLocaleString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
+      return formatLondon(dateTime, { day: "2-digit", month: "short" }) || dateTime;
     }
     
     return dateTime;
@@ -535,11 +529,13 @@ export default function Dashboard() {
                           {Array.isArray(booking.returnStops) && booking.returnStops.length > 2
                             ? ` · ${booking.returnStops.map((stop, index) => `${index + 1}. ${stop.type === "dropoff" ? "Drop off" : "Pickup"}: ${stop.address}${stop.notes ? ` (${stop.notes})` : ""}`).join("; ")}. Extra stops. Agree the fare.`
                             : ""}
-                          {booking.openReturn
+                          {(booking.returnCollectionMode === "flight_monitored" || (!booking.returnCollectionMode && booking.returnAirportCollection && booking.returnCollectionArrangement !== "fixed_time"))
+                            ? ` · ${booking.returnArrivalDate || booking.returnDate || "Date not recorded"}. Flight-monitored collection${booking.returnFlightNumber ? `. Flight ${booking.returnFlightNumber}` : ""}${booking.returnLandingTime ? `. Scheduled arrival ${booking.returnLandingTime}` : ""}${booking.returnTerminal ? `. Terminal ${booking.returnTerminal}` : ""}.`
+                            : booking.openReturn
                             ? ` · Open return${booking.returnDate ? ` on ${booking.returnDate}` : ""}. ${booking.returnPickupTime || booking.returnDateTime ? `Pickup time now set for ${formatDateTime(booking.returnPickupTime || booking.returnDateTime)}.` : "Return time to be confirmed."}`
                             : (booking.returnPickupTime || booking.returnDateTime
                             ? ` · ${formatDateTime(booking.returnPickupTime || booking.returnDateTime)}`
-                            : "")}
+                            : (booking.returnDate ? ` · ${booking.returnDate}` : ""))}
                         </span>
                       </div>
                     </>

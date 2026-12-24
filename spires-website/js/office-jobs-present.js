@@ -13,9 +13,86 @@
 
   function toDate(value) {
     if (!value) return null;
+    if (root.SpiresLondonTime && root.SpiresLondonTime.parseJourneyInstant) {
+      return root.SpiresLondonTime.parseJourneyInstant(value);
+    }
     if (typeof value.toDate === "function") return value.toDate();
     const parsed = new Date(value);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function dateOnly(value) {
+    const raw = text(value);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    return "";
+  }
+
+  function londonDayKey(value) {
+    const only = dateOnly(value);
+    if (only) return only;
+    const date = toDate(value);
+    if (!date) return "";
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/London",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  }
+
+  function dayInstant(day) {
+    if (!day) return null;
+    const parsed = new Date(day + "T12:00:00.000Z");
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function timedPickup(booking, leg) {
+    const raw = leg === "return"
+      ? (booking.returnPickupTime || booking.returnDateTime)
+      : (booking.pickupTime || booking.dateTime);
+    if (!raw || dateOnly(raw)) return null;
+    return toDate(raw);
+  }
+
+  function journeyDay(booking, leg) {
+    if (leg === "return") {
+      return dateOnly(booking.returnArrivalDate)
+        || dateOnly(booking.returnDate)
+        || londonDayKey(booking.returnPickupTime)
+        || londonDayKey(booking.returnDateTime)
+        || "";
+    }
+    return dateOnly(booking.arrivalDate)
+      || londonDayKey(booking.pickupTime)
+      || londonDayKey(booking.dateTime)
+      || "";
+  }
+
+  function flightMonitoredLeg(booking, leg) {
+    const mode = text(leg === "return" ? booking.returnCollectionMode : booking.collectionMode);
+    if (mode === "flight_monitored") return true;
+    if (mode === "fixed_time" || mode === "flexible") return false;
+    const airport = leg === "return" ? booking.returnAirportCollection === true : booking.airportCollection === true;
+    const arrangement = leg === "return" ? booking.returnCollectionArrangement : booking.collectionArrangement;
+    const kind = leg === "return" ? booking.returnCollectionLocationKind : booking.collectionLocationKind;
+    if (airport && arrangement !== "fixed_time" && kind !== "hotel") return true;
+    const flight = leg === "return" ? text(booking.returnFlightNumber) : text(booking.flightNumber);
+    const landing = leg === "return" ? text(booking.returnLandingTime) : text(booking.landingTime);
+    return Boolean(flight && landing && airport);
+  }
+
+  function scheduledArrivalInstant(booking, leg) {
+    const day = journeyDay(booking, leg);
+    const landing = text(leg === "return" ? booking.returnLandingTime : booking.landingTime);
+    if (!day || !/^\d{2}:\d{2}$/.test(landing)) return null;
+    if (root.SpiresLondonTime && root.SpiresLondonTime.parseJourneyInstant) {
+      return root.SpiresLondonTime.parseJourneyInstant(day + "T" + landing);
+    }
+    return toDate(day + "T" + landing);
+  }
+
+  function sortInstant(booking, leg) {
+    return timedPickup(booking, leg) || (flightMonitoredLeg(booking, leg) ? scheduledArrivalInstant(booking, leg) : null) || dayInstant(journeyDay(booking, leg));
   }
 
   function isCancelled(booking) {
@@ -77,20 +154,26 @@
   }
 
   function completionTiming(booking, leg, now, reason) {
-    const when = leg === "return" ? (booking.returnPickupTime || booking.returnDateTime) : (booking.pickupTime || booking.dateTime);
-    const instant = when ? new Date(when) : null;
-    if (!instant || Number.isNaN(instant.getTime())) {
-      return { ok: false, error: "A pickup time is required before this journey can be marked completed." };
-    }
+    const pickup = timedPickup(booking, leg);
+    const day = journeyDay(booking, leg);
     const current = londonParts(now || new Date());
-    const pickup = londonParts(instant);
-    if (pickup.ymd > current.ymd) {
+    if (!pickup && !day) {
+      return { ok: false, error: "A journey date is required before this journey can be marked completed." };
+    }
+    if (!pickup) {
+      if (day > current.ymd) {
+        return { ok: false, error: "This journey is scheduled for a future date and cannot be marked completed." };
+      }
+      return { ok: true, early: false };
+    }
+    const when = londonParts(pickup);
+    if (when.ymd > current.ymd) {
       return { ok: false, error: "This journey is scheduled for a future date and cannot be marked completed." };
     }
-    if (pickup.ymd === current.ymd && pickup.minutes > current.minutes && String(reason || "").trim().length < 3) {
+    if (when.ymd === current.ymd && when.minutes > current.minutes && String(reason || "").trim().length < 3) {
       return { ok: false, early: true, error: "The pickup time has not arrived. Record a reason before completing this journey." };
     }
-    return { ok: true, early: pickup.ymd === current.ymd && pickup.minutes > current.minutes };
+    return { ok: true, early: when.ymd === current.ymd && when.minutes > current.minutes };
   }
 
   function canMarkCompleted(booking, leg) {
@@ -232,26 +315,29 @@
 
   function collectionDisplay(booking, leg) {
     const ret = leg === "return";
-    const pickup = pickupOf(booking, leg);
-    const arrangement = ret ? booking.returnCollectionArrangement : booking.collectionArrangement;
-    const kind = ret ? booking.returnCollectionLocationKind : booking.collectionLocationKind;
-    const airport = ret ? booking.returnAirportCollection === true : booking.airportCollection === true;
-    const flightMonitored = airport && arrangement !== "fixed_time" && kind !== "hotel";
+    const pickup = timedPickup(booking, leg);
+    const day = journeyDay(booking, leg);
+    const flightMonitored = flightMonitoredLeg(booking, leg);
     const unconfirmed = ret
-      ? booking.returnTimeToBeConfirmed === true || (booking.openReturn === true && !pickup)
-      : booking.pickupTimeToBeConfirmed === true;
+      ? !flightMonitored && (booking.returnTimeToBeConfirmed === true || booking.openReturn === true) && !pickup
+      : booking.pickupTimeToBeConfirmed === true && !pickup;
     const flightFollow = ret ? booking.returnFlightDetailsToFollow === true : booking.flightDetailsToFollow === true;
+    const landing = ret ? text(booking.returnLandingTime) : text(booking.landingTime);
     let time = pickup ? clockLabel(pickup) : "Time not recorded";
     let note = "";
-    if (!pickup && unconfirmed && !flightMonitored) time = "Collection time to be confirmed";
+    if (!pickup && flightMonitored && landing) time = "Pickup after " + landing + " scheduled arrival";
     else if (!pickup && flightMonitored) time = "Flight-monitored collection";
+    else if (!pickup && unconfirmed) time = "Collection time to be confirmed";
     else if (pickup && flightMonitored) note = "Flight-monitored collection";
     if (flightFollow) note = note ? note + ". Flight details to follow" : "Flight details to follow";
+    if (flightMonitored && landing) note = note ? note + ". Scheduled arrival " + landing + ", not a verified landing" : "Scheduled arrival " + landing + ", not a verified landing";
     return {
       time: time,
       note: note,
-      date: pickup ? dateLabel(pickup) : "Date not recorded",
+      date: day ? dateLabel(dayInstant(day)) : "Date not recorded",
       flightMonitored: flightMonitored,
+      day: day,
+      timeRecorded: Boolean(pickup),
     };
   }
 
@@ -280,8 +366,26 @@
   }
 
   function pickupOf(booking, leg) {
-    if (leg === "return") return toDate(booking.returnPickupTime || booking.returnDateTime);
-    return toDate(booking.pickupTime || booking.dateTime);
+    return sortInstant(booking, leg);
+  }
+
+  function missingOperational(booking, leg) {
+    const missing = [];
+    if (!journeyDay(booking, leg)) missing.push("journey date");
+    const pickup = leg === "return" ? textOf(booking, ["returnPickupLocation"]) : textOf(booking, ["pickupLocation", "pickup"]);
+    const destination = leg === "return" ? textOf(booking, ["returnDestination"]) : textOf(booking, ["destination"]);
+    if (!pickup) missing.push("pickup address");
+    if (!destination) missing.push("destination");
+    if (flightMonitoredLeg(booking, leg)) {
+      const flight = leg === "return" ? text(booking.returnFlightNumber) : text(booking.flightNumber);
+      const landing = leg === "return" ? text(booking.returnLandingTime) : text(booking.landingTime);
+      if (!flight) missing.push("flight number");
+      if (!landing) missing.push("scheduled arrival time");
+    }
+    if (booking.paymentStatus === "paid" && !(Number(booking.amountReceivedPence) > 0) && Number(booking.actualFare) > 0) {
+      missing.push("recorded payment amount");
+    }
+    return missing;
   }
 
   function expandJobs(booking) {
@@ -311,10 +415,21 @@
     return jobs;
   }
 
+  function uniqueJobs(jobs) {
+    const seen = {};
+    return jobs.filter(function (job) {
+      const key = String((job.booking && job.booking.id) || "") + ":" + job.leg;
+      if (seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+  }
+
   function inView(job, view, now) {
     const done = legCompleted(job.booking, job.leg);
     if (view === "completed") return done;
     if (done) return false;
+    if (view === "attention") return missingOperational(job.booking, job.leg).length > 0;
     const today = startOfDay(now);
     const tomorrow = addDays(today, 1);
     if (!job.pickup) return view === "upcoming";
@@ -407,12 +522,13 @@
     if (summary.kind === "paid") {
       const requiredPaid = depositRequiredPence(booking);
       const receivedPaid = depositReceivedPence(booking);
+      const receivedKnown = booking.amountReceivedPence !== undefined && booking.amountReceivedPence !== null && String(booking.amountReceivedPence).trim() !== "";
       lines.push({ label: "Deposit required", value: requiredPaid > 0 ? moneyLabel(requiredPaid) : "No deposit required" });
       lines.push({ label: "Deposit received", value: moneyLabel(receivedPaid) });
-      lines.push({ label: "Amount paid", value: moneyLabel(effectiveReceivedPence(booking)) });
+      lines.push({ label: "Amount paid", value: receivedKnown ? moneyLabel(effectiveReceivedPence(booking)) : "Paid, amount not recorded" });
       lines.push({ label: "Amount currently due", value: moneyLabel(0) });
-      lines.push({ label: "Total outstanding balance", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
-      lines.push({ label: "Balance after required deposit", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
+      lines.push({ label: "Total outstanding balance", value: receivedKnown ? moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) : "No payment to collect" });
+      lines.push({ label: "Balance after required deposit", value: receivedKnown ? moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) : "No payment to collect" });
       lines.push(summary.outstandingPence > 0
         ? { label: "Balance to collect", value: "No payment to collect on this leg", prominent: true }
         : { label: "Fully paid", value: "No payment to collect", prominent: true });
@@ -471,7 +587,9 @@
     const methodKey = method.toLowerCase();
     const farePence = agreedFarePence(booking);
     const outstandingPence = Math.max(0, farePence - effectiveReceivedPence(booking));
-    const paid = farePence > 0 && outstandingPence <= 0;
+    const receivedKnown = booking.amountReceivedPence !== undefined && booking.amountReceivedPence !== null && String(booking.amountReceivedPence).trim() !== "";
+    const statusPaid = String(booking.paymentStatus || "").toLowerCase() === "paid";
+    const paid = farePence > 0 && (outstandingPence <= 0 || (statusPaid && !receivedKnown));
     function finish(summary) {
       summary.lines = paymentLines(booking, summary);
       return summary;
@@ -565,7 +683,53 @@
   }
 
   function collectInstruction(booking, leg) {
+    const attached = booking && booking[leg + "PaymentSummary"];
+    if (attached && attached.kind && Array.isArray(attached.lines)) return attached;
     return paymentSummary(booking, leg);
+  }
+
+  function cardPayment(booking, summary) {
+    const fare = agreedFarePence(booking);
+    const lines = [];
+    lines.push({ label: "Total agreed fare", value: fare > 0 ? moneyLabel(fare) : "Fare not set" });
+    if (summary.kind === "account") {
+      lines.push({ label: "Account booking", value: "No payment to collect", prominent: true, tone: "paid" });
+      return lines;
+    }
+    const required = depositRequiredPence(booking);
+    if (required > 0) {
+      const receivedDeposit = depositReceivedPence(booking);
+      lines.push({ label: "Deposit", value: receivedDeposit >= required ? "Deposit paid" : "Deposit outstanding", tone: receivedDeposit >= required ? "paid" : "due" });
+    }
+    const receivedKnown = booking.amountReceivedPence !== undefined && booking.amountReceivedPence !== null && String(booking.amountReceivedPence).trim() !== "";
+    lines.push({ label: "Total paid", value: receivedKnown ? moneyLabel(effectiveReceivedPence(booking)) : (summary.kind === "paid" ? "Paid, amount not recorded" : moneyLabel(0)) });
+    const due = summary.kind === "paid" || summary.kind === "account" ? 0 : (summary.amountToCollectPence == null ? null : summary.amountToCollectPence);
+    lines.push({
+      label: summary.kind === "paid" ? "Fully paid" : (due == null ? "Amount currently due" : "Amount currently due"),
+      value: summary.kind === "paid" ? "No payment to collect" : (due == null ? "Check with the office" : moneyLabel(due)),
+      prominent: true,
+      tone: summary.kind === "paid" ? "paid" : "due",
+    });
+    if (summary.outstandingPence > 0 && due != null && summary.outstandingPence !== due) {
+      lines.push({ label: "Total outstanding balance", value: moneyLabel(summary.outstandingPence), tone: "due" });
+    }
+    if (summary.paymentMethod) lines.push({ label: "Payment method", value: summary.paymentMethod });
+    return lines;
+  }
+
+  function operationalNotes(booking, leg) {
+    const notes = [];
+    const special = text(booking.specialRequirements) + " " + text(booking.notes);
+    const assistance = leg === "return" ? text(booking.returnAssistanceNote) : text(booking.assistanceNote);
+    if (/child seat|booster/i.test(special)) notes.push("Child or booster seat");
+    if (/meet and greet|meet-and-greet/i.test(special)) notes.push("Meet and greet");
+    if (assistance || /wheelchair|mobility|assistance/i.test(special)) notes.push("Special assistance");
+    if (/oversized|extra luggage|large case/i.test(special)) notes.push("Additional luggage");
+    if (flightMonitoredLeg(booking, leg)) notes.push("Flight-monitored collection");
+    else if ((leg === "return" ? booking.returnCollectionArrangement : booking.collectionArrangement) === "fixed_time") notes.push("Fixed-time collection");
+    const stops = leg === "return" ? booking.returnStops : booking.stops;
+    if (Array.isArray(stops) && stops.length > 2) notes.push("Multiple stops");
+    return notes;
   }
 
   function preservedLegStatus(explicit, hasDriver, overall) {
@@ -638,8 +802,7 @@
     const driver = text(driverId);
     const vehicle = text(vehicleId);
     if (!driver && !vehicle) return "";
-    const when = leg === "return" ? (booking.returnPickupTime || booking.returnDateTime) : (booking.pickupTime || booking.dateTime);
-    const at = toDate(when);
+    const at = timedPickup(booking, leg);
     if (!at) return "";
     const windowMs = 90 * 60 * 1000;
     const others = rows || [];
@@ -647,14 +810,14 @@
       const other = others[i];
       if (!other || other.id === booking.id || other.status === "cancelled") continue;
       const points = [{
-        at: other.pickupTime || other.dateTime,
+        at: timedPickup(other, "outbound"),
         driver: other.driverId,
         vehicle: other.vehicleId,
         status: other.outboundStatus || other.status,
       }];
       if (hasReturn(other)) {
         points.push({
-          at: other.returnPickupTime || other.returnDateTime,
+          at: timedPickup(other, "return"),
           driver: other.returnDriverId,
           vehicle: other.returnVehicleId,
           status: other.returnStatus || other.status,
@@ -663,7 +826,7 @@
       for (let p = 0; p < points.length; p += 1) {
         const point = points[p];
         if (point.status === "cancelled" || point.status === "completed") continue;
-        const time = toDate(point.at);
+        const time = point.at instanceof Date ? point.at : toDate(point.at);
         if (!time || Math.abs(time.getTime() - at.getTime()) > windowMs) continue;
         if (driver && text(point.driver) === driver) return "That driver is already allocated to another journey within 90 minutes.";
         if (vehicle && text(point.vehicle) === vehicle) return "That vehicle is already allocated to another journey within 90 minutes.";
@@ -676,17 +839,33 @@
     return leg === "return" ? booking.returnAirportCollection === true : booking.airportCollection === true;
   }
 
+  function airportAddress(value) {
+    return /\b(heathrow|gatwick|luton|stansted|birmingham airport|london city|bristol airport|lhr|lgw|ltn|stn|bhx|lcy|brs|terminal)\b/i.test(text(value));
+  }
+
   function flightForLeg(booking, leg) {
-    if (!collecting(booking, leg)) return null;
-    const flight = leg === "return" ? text(booking.returnFlightNumber) : text(booking.flightNumber);
-    const terminal = leg === "return" ? text(booking.returnTerminal) : text(booking.terminal);
-    const landing = text(leg === "return"
-      ? (booking.returnLandingTime || booking.returnScheduledLanding || "")
-      : (booking.landingTime || booking.scheduledLanding || ""));
+    const ret = leg === "return";
+    const flight = ret ? text(booking.returnFlightNumber) : text(booking.flightNumber);
+    const terminal = ret ? text(booking.returnTerminal) : text(booking.terminal);
+    const landing = text(ret ? (booking.returnLandingTime || booking.returnScheduledLanding || "") : (booking.landingTime || booking.scheduledLanding || ""));
+    const pickup = ret ? text(booking.returnPickupLocation) : textOf(booking, ["pickupLocation", "pickup"]);
+    const arrangement = ret ? text(booking.returnCollectionArrangement) : text(booking.collectionArrangement);
+    const collection = collecting(booking, leg) || arrangement === "flight_monitored" || arrangement === "fixed_time" || (flight && airportAddress(pickup));
+    if (!collection) return null;
+    const verified = ret ? booking.returnVerifiedLandingAt : booking.verifiedLandingAt;
+    const verifiedStatus = ret ? text(booking.returnLandingStatus) : text(booking.landingStatus);
+    const verifiedSource = ret ? text(booking.returnVerifiedLandingSource) : text(booking.verifiedLandingSource);
     return {
       flight: flight || "Flight not recorded",
+      flightRecorded: Boolean(flight),
       terminal: terminal || "Terminal not recorded",
+      terminalRecorded: Boolean(terminal),
       landing: landing,
+      landingLabel: landing ? "Scheduled arrival " + landing : "Scheduled arrival not recorded",
+      verified: verifiedStatus === "actual" && verified ? String(verified) : "",
+      verifiedSource: verifiedSource,
+      arrangement: flightMonitoredLeg(booking, leg) ? "Flight-monitored collection" : (arrangement === "fixed_time" ? "Fixed-time collection" : "Airport collection"),
+      airport: pickup || "Airport not recorded",
     };
   }
 
@@ -842,25 +1021,31 @@
     const vague = vagueCollection(booking, job.leg);
     const unresolved = pickupUnresolved(job.pickupLocation) || !job.pickupRecorded;
     const done = legCompleted(booking, job.leg);
-    const lateMinutes = job.pickup ? Math.round((now.getTime() - job.pickup.getTime()) / 60000) : 0;
-    const overdue = !done && lateMinutes > 1 && lateMinutes <= 360 && job.pickup >= startOfDay(now);
+    const timed = timedPickup(booking, job.leg);
+    const lateMinutes = timed ? Math.round((now.getTime() - timed.getTime()) / 60000) : 0;
+    const overdue = !done && timed && lateMinutes > 1 && lateMinutes <= 360 && timed >= startOfDay(now);
+    const missing = missingOperational(booking, job.leg);
     const badges = [];
     if (!driverId) badges.push({ code: "info", text: "Unassigned" });
     if (!registrationLine) badges.push({ code: "attention", text: "No vehicle recorded" });
     if (unresolved) badges.push({ code: "attention", text: "Pickup details missing" });
+    if (missing.length) badges.push({ code: "attention", text: "Needs office attention" });
     let warning = "";
     if (overdue) warning = "Overdue. This job is not completed.";
     else if (allocation(booking, job.leg, named).code === "awaiting") warning = "Awaiting availability confirmation. No car is allocated.";
     else if (conflict) warning = conflict;
+    else if (missing.length) warning = "Needs office attention: " + missing.join(", ") + ".";
     else if (vague) warning = "Collection point is not specific. Confirm it with the office.";
     else if (unresolved) warning = "Pickup details are not specific.";
+    const pickupLabel = timed ? clockLabel(timed) : collectionDisplay(booking, job.leg).time;
     const landingNote = flight
       ? (flight.landing
-        ? "Scheduled landing " + flight.landing + ". Driver pickup is " + clockLabel(job.pickup) + "."
+        ? "Scheduled arrival " + flight.landing + ". " + (timed ? "Driver pickup is " + pickupLabel + "." : "Pickup is after that scheduled arrival.")
         : (landingMention(notes.map(function (row) { return row.text; }).join(" "))
-          ? "Notes mention landing (" + landingMention(notes.map(function (row) { return row.text; }).join(" ")) + "). Driver pickup is " + clockLabel(job.pickup) + "."
+          ? "Notes mention landing (" + landingMention(notes.map(function (row) { return row.text; }).join(" ")) + "). " + (timed ? "Driver pickup is " + pickupLabel + "." : "Flight-monitored collection.")
           : "Scheduled landing is not recorded."))
       : "";
+    const verified = job.leg === "return" ? booking.returnVerifiedLandingAt : booking.verifiedLandingAt;
     const extra = (function () {
       const stops = job.leg === "return" ? booking.returnStops : booking.stops;
       if (!Array.isArray(stops) || stops.length < 3) return "";
@@ -877,7 +1062,10 @@
       time: when.time,
       date: when.date,
       timeNote: when.note,
-      remaining: done ? "Completed" : timePhrase(job.pickup, now),
+      remaining: done ? "Completed" : (timed ? timePhrase(timed, now) : (when.day ? "Journey date recorded" : "Journey date not recorded")),
+      missing: missing,
+      needsAttention: missing.length > 0,
+      verifiedLanding: verified ? String(verified) : "",
       overdue: overdue,
       pickup: job.pickupRecorded ? job.pickupLocation : "Pickup not recorded",
       destination: job.destinationRecorded ? job.destination : (job.destination || "Drop off not recorded"),
@@ -899,8 +1087,10 @@
       legLabel: hasReturn(booking) ? (job.leg === "return" ? "Return" : "Outbound") : "",
       extraStops: extra,
       flight: flight,
-      landingNote: landingNote,
+      landingNote: verified ? (landingNote ? landingNote + " Verified landing recorded." : "Verified landing recorded.") : landingNote,
       collect: collectInstruction(booking, job.leg),
+      cardPay: cardPayment(booking, collectInstruction(booking, job.leg)),
+      instructions: operationalNotes(booking, job.leg),
       stops: stopRows,
       meetingInstructions: meetingInstructions,
       mapLink: mapLinkForJob(job),
@@ -913,10 +1103,10 @@
   }
 
   function selectJobs(bookings, view, now, driverFilter) {
-    return bookings
+    return uniqueJobs(bookings
       .filter(function (row) { return !isCancelled(row); })
       .flatMap(expandJobs)
-      .filter(function (job) { return matchesDriver(job, driverFilter) && inView(job, view, now); })
+      .filter(function (job) { return matchesDriver(job, driverFilter) && inView(job, view, now); }))
       .sort(function (a, b) {
         const diff = (a.pickup ? a.pickup.getTime() : 0) - (b.pickup ? b.pickup.getTime() : 0);
         return view === "completed" ? -diff : diff;
@@ -924,15 +1114,16 @@
   }
 
   function nextJourney(bookings, now, driverFilter) {
-    return bookings
+    return uniqueJobs(bookings
       .filter(function (row) { return !isCancelled(row); })
-      .flatMap(expandJobs)
+      .flatMap(expandJobs))
       .filter(function (job) {
         return matchesDriver(job, driverFilter)
           && !legCompleted(job.booking, job.leg)
           && job.pickup
-          && job.pickup >= startOfDay(now)
-          && job.pickup.getTime() >= now.getTime() - 6 * 60 * 60 * 1000
+          && (timedPickup(job.booking, job.leg)
+            ? (job.pickup >= startOfDay(now) && job.pickup.getTime() >= now.getTime() - 6 * 60 * 60 * 1000)
+            : journeyDay(job.booking, job.leg) >= londonDayKey(now))
           && !(job.booking.vehicleType === "executive" && job.booking.executiveAvailability !== "accepted");
       })
       .sort(function (a, b) { return (a.pickup ? a.pickup.getTime() : 0) - (b.pickup ? b.pickup.getTime() : 0); })[0] || null;
@@ -947,10 +1138,11 @@
   function groupJobs(jobs, now) {
     const groups = [];
     jobs.forEach(function (job) {
-      const key = job.pickup ? startOfDay(job.pickup).toISOString() : "none";
+      const day = journeyDay(job.booking, job.leg);
+      const key = day || "none";
       let group = groups.find(function (row) { return row.key === key; });
       if (!group) {
-        group = { key: key, label: dayHeading(job.pickup, now), jobs: [] };
+        group = { key: key, label: dayHeading(day ? dayInstant(day) : null, now), jobs: [] };
         groups.push(group);
       }
       group.jobs.push(job);
@@ -1211,5 +1403,10 @@
     collectionDisplay: collectionDisplay,
     dateLabel: dateLabel,
     clockLabel: clockLabel,
+    journeyDay: journeyDay,
+    missingOperational: missingOperational,
+    flightMonitoredLeg: flightMonitoredLeg,
+    cardPayment: cardPayment,
+    operationalNotes: operationalNotes,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

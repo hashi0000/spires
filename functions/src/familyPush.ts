@@ -126,13 +126,16 @@ export const scheduledFamilyJobPush = functions
     const now = Date.now();
     const lower = new Date(now + 40 * 60 * 1000).toISOString();
     const upper = new Date(now + 80 * 60 * 1000).toISOString();
-    const [byPickup, byDate, byReturn] = await Promise.all([
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const [byPickup, byDate, byReturn, byReturnDate, byArrivalDate] = await Promise.all([
       db.collection("bookings").where("pickupTime", ">", lower).where("pickupTime", "<", upper).get(),
       db.collection("bookings").where("dateTime", ">", lower).where("dateTime", "<", upper).get(),
       db.collection("bookings").where("returnPickupTime", ">", lower).where("returnPickupTime", "<", upper).get(),
+      db.collection("bookings").where("returnDate", "==", today).get(),
+      db.collection("bookings").where("returnArrivalDate", "==", today).get(),
     ]);
     const seen = new Set<string>();
-    for (const snap of [...byPickup.docs, ...byDate.docs, ...byReturn.docs]) {
+    for (const snap of [...byPickup.docs, ...byDate.docs, ...byReturn.docs, ...byReturnDate.docs, ...byArrivalDate.docs]) {
       if (seen.has(snap.id)) continue;
       seen.add(snap.id);
       for (const notice of familyJobDueNotices(snap.data(), snap.id, now)) {

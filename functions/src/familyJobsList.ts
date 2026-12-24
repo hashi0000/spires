@@ -2,15 +2,27 @@ import * as admin from "firebase-admin";
 import * as functions from "firebase-functions/v1";
 import { FAMILY_DEVICES } from "./familyJobsAuthLogic";
 import { driverPaymentSummary, hasReturnLeg } from "./driverTripLogic";
+import { collectionMode } from "./bookings/collectionMode";
 import { paymentDisplayRows } from "./bookings/paymentDisplay";
 
 const OPERATIONAL_KEYS = [
   "bookingNumber", "bookingType", "returnTrip", "openReturn", "status", "adminStatus", "customerStatus",
   "revision", "source", "hirerName", "hirerPhone", "vehicleType", "passengers", "luggage", "luggagePieces",
   "dateTime", "pickupTime", "pickupLocation", "pickup", "destination", "stops", "driverId", "vehicleId",
-  "returnDateTime", "returnPickupTime", "returnPickupLocation", "returnDestination", "returnStops",
+  "returnDateTime", "returnPickupTime", "returnDate", "returnArrivalDate", "arrivalDate",
+  "returnPickupLocation", "returnDestination", "returnStops",
   "returnDriverId", "returnVehicleId", "flightNumber", "returnFlightNumber", "notes",
+  "terminal", "returnTerminal", "landingTime", "returnLandingTime",
+  "airportCollection", "returnAirportCollection", "collectionArrangement", "returnCollectionArrangement",
+  "collectionLocationKind", "returnCollectionLocationKind", "collectionLocation", "returnCollectionLocation",
+  "pickupTimeToBeConfirmed", "returnTimeToBeConfirmed", "flightDetailsToFollow", "returnFlightDetailsToFollow",
+  "verifiedLandingAt", "returnVerifiedLandingAt", "paymentEntries",
   "outboundStatus", "returnStatus", "outboundCompletedAt", "returnCompletedAt",
+  "outboundDriverReadyAt", "outboundPassengerReadyAt", "outboundPassengerOnboardAt", "outboundDepartedAt", "outboundJobStartedAt",
+  "returnDriverReadyAt", "returnPassengerReadyAt", "returnPassengerOnboardAt", "returnDepartedAt", "returnJobStartedAt",
+  "landingStatus", "returnLandingStatus", "verifiedLandingSource", "returnVerifiedLandingSource",
+  "specialRequirements", "assistanceNote", "returnAssistanceNote", "passengerName",
+  "outboundChargesFinalisedAt", "returnChargesFinalisedAt",
   "paymentStatus", "paymentMethod", "amountReceivedPence", "actualFare", "depositRequired", "depositAmount",
   "depositStatus", "depositWaived", "dueOnOutbound", "dueOnReturn", "additionalCharges",
   "previousDriverId", "previousReturnDriverId", "previousVehicleId", "previousReturnVehicleId",
@@ -43,6 +55,8 @@ export function familyOperationalBooking(booking: Record<string, any>, bookingId
   output.paymentRows = paymentDisplayRows(booking);
   output.outboundPaymentSummary = driverPaymentSummary(booking, "outbound");
   output.returnPaymentSummary = hasReturnLeg(booking) ? driverPaymentSummary(booking, "return") : null;
+  output.collectionMode = collectionMode(booking, "outbound");
+  output.returnCollectionMode = collectionMode(booking, "return");
   return output;
 }
 

@@ -6,7 +6,12 @@
   const money = pence => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(Number(pence || 0) / 100);
   const date = value => value ? new Date(value).toLocaleString("en-GB", { timeZone: "Europe/London" }) : "Not recorded";
   const field = (booking, leg, name) => booking[leg === "return" ? "return" + name[0].toUpperCase() + name.slice(1) : name];
-  const legTime = (booking, leg) => field(booking, leg, "pickupTime") || field(booking, leg, "dateTime");
+  const dateOnly = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || "").trim()) ? String(value).trim() : "";
+  const legTime = (booking, leg) => {
+    const timed = field(booking, leg, "pickupTime") || field(booking, leg, "dateTime");
+    if (timed && !dateOnly(timed)) return timed;
+    return dateOnly(leg === "return" ? (booking.returnArrivalDate || booking.returnDate) : (booking.arrivalDate || timed)) || "";
+  };
   const londonDay = value => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
   const eventNow = () => {
     const value = new Date();
@@ -58,7 +63,7 @@
       if (["completed", "cancelled"].includes(state)) return false;
       const at = legTime(booking, leg);
       if (!at) return view === "upcoming";
-      const day = londonDay(at);
+      const day = dateOnly(at) || londonDay(at);
       return view === "today" ? day === today : view === "tomorrow" ? day === tomorrow : day >= today;
     }).sort((a, b) => new Date(legTime(a.booking, a.leg) || 0) - new Date(legTime(b.booking, b.leg) || 0));
     document.getElementById("job-list").innerHTML = filtered.map(({ booking, leg }) => jobCard(booking, leg)).join("");
@@ -112,8 +117,13 @@
 
   function completionTiming(booking, leg, reason) {
     const when = legTime(booking, leg);
+    if (dateOnly(when)) {
+      const today = londonDay(Date.now());
+      if (when > today) return { ok: false, error: "This journey is scheduled for a future date and cannot be marked completed." };
+      return { ok: true, early: false };
+    }
     const instant = when ? new Date(when) : null;
-    if (!instant || Number.isNaN(instant.getTime())) return { ok: false, error: "A pickup time is required before this journey can be marked completed." };
+    if (!instant || Number.isNaN(instant.getTime())) return { ok: false, error: "A journey date is required before this journey can be marked completed." };
     const parts = function (now) {
       const bits = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
       const read = function (type) { return (bits.find(function (part) { return part.type === type; }) || {}).value || ""; };
@@ -226,6 +236,14 @@
       '<p class="leg-label">' + legName + "</p>" +
       '<p class="job-time"><strong>' + esc(when.time) + "</strong></p>" +
       (when.note ? '<p class="time-note">' + esc(when.note) + "</p>" : "") +
+      (function () {
+        const flight = hubApi().flightForLeg ? hubApi().flightForLeg(booking, leg) : null;
+        if (!flight) return "";
+        const lookup = flight.flightRecorded ? "https://www.flightradar24.com/data/flights/" + encodeURIComponent(String(flight.flight).replace(/\s+/g, "").toLowerCase()) : "";
+        return '<section class="flight-panel"><p class="flight-number">' + esc(flight.flight) + "</p><p>" + esc(flight.terminalRecorded ? "Terminal " + flight.terminal : "Terminal not recorded") + "</p><p>" + esc(flight.landingLabel || "") + "</p><p>" + esc(flight.arrangement || "") + "</p>" +
+          (flight.verified ? "<p>Verified landing recorded.</p>" : "<p>Actual landing is not verified.</p>") +
+          (lookup ? '<a class="btn" href="' + lookup + '" target="_blank" rel="noreferrer">Track flight</a>' : "") + "</section>";
+      })() +
       '<p class="place place-pickup"><span>Pickup</span><span class="place-address">' + esc(field(booking, leg, "pickupLocation") || "Pickup not recorded") + "</span></p>" +
       '<p class="place place-dropoff"><span>Drop-off</span><span class="place-address">' + esc(field(booking, leg, "destination") || "Drop-off not recorded") + "</span></p>" +
       '<div class="badge-row"><span class="vehicle-badge vehicle-' + esc(vehicle.code) + '">' + esc(vehicle.label) + '</span><span class="status-badge status-' + esc(String(legStatus || "confirmed")) + '">' + esc(readable) + "</span></div>" +

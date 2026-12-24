@@ -26,11 +26,9 @@ function storedStatus(value: unknown): string {
 }
 
 export function hasTimedReturn(data: Record<string, unknown>): boolean {
-  const timed = Boolean(text(data.returnPickupTime) || text(data.returnDateTime));
-  if (!timed) return false;
-  if (data.openReturn === true && !text(data.returnPickupTime) && !text(data.returnDateTime)) return false;
-  if (data.bookingType === "return" || data.returnTrip === true) return true;
-  return Boolean(text(data.returnPickupLocation) || text(data.returnDestination));
+  if (data.bookingType === "return" || data.returnTrip === true || data.openReturn === true) return true;
+  if (text(data.returnPickupTime) || text(data.returnDateTime) || text(data.returnDate) || text(data.returnArrivalDate)) return true;
+  return Boolean(text(data.returnPickupLocation) && text(data.returnDestination));
 }
 
 /** Which return, if any, can send a reminder. This does not change the booking. */

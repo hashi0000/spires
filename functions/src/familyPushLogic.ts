@@ -1,4 +1,6 @@
 import { createHash } from "crypto";
+import { collectionMode } from "./bookings/collectionMode";
+import { londonWallTimeToUtcMs, londonYmd, parseJourneyInstant } from "./londonTime";
 
 export const FAMILY_PUSH_SENT = "familyPushSent";
 export const FAMILY_PUSH_URL = "/office-jobs";
@@ -68,11 +70,56 @@ function completed(data: Row): boolean {
 }
 
 function pickupMs(data: Row): number | null {
-  return millis(data?.pickupTime) || millis(data?.dateTime);
+  const timed = parseJourneyInstant(data?.pickupTime) || parseJourneyInstant(data?.dateTime);
+  return timed ? timed.getTime() : null;
 }
 
 function returnMs(data: Row): number | null {
-  return millis(data?.returnPickupTime) || millis(data?.returnDateTime);
+  const timed = parseJourneyInstant(data?.returnPickupTime) || parseJourneyInstant(data?.returnDateTime);
+  return timed ? timed.getTime() : null;
+}
+
+function clock(value: unknown): string {
+  const raw = text(value);
+  return /^\d{2}:\d{2}$/.test(raw) ? raw : "";
+}
+
+function scheduledArrivalMs(data: Row, leg: "outbound" | "return"): number | null {
+  const day = text(leg === "return" ? (data?.returnArrivalDate || data?.returnDate) : data?.arrivalDate);
+  const landing = clock(leg === "return" ? data?.returnLandingTime : data?.landingTime);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !landing) return null;
+  return londonWallTimeToUtcMs(`${day}T${landing}`);
+}
+
+function flightMonitored(data: Row, leg: "outbound" | "return"): boolean {
+  return collectionMode(data || {}, leg) === "flight_monitored";
+}
+
+function verifiedLanding(data: Row, leg: "outbound" | "return"): boolean {
+  const status = text(leg === "return" ? data?.returnLandingStatus : data?.landingStatus);
+  const at = leg === "return" ? data?.returnVerifiedLandingAt : data?.verifiedLandingAt;
+  return status === "actual" && Boolean(at);
+}
+
+function collectionUnderway(data: Row, leg: "outbound" | "return"): boolean {
+  return Boolean(
+    data?.[leg + "PassengerReadyAt"]
+    || data?.[leg + "PassengerOnboardAt"]
+    || data?.[leg + "CompletedAt"]
+    || text(data?.[leg + "Status"]) === "completed"
+    || text(data?.[leg + "Status"]) === "cancelled"
+  );
+}
+
+function flexibleDay(data: Row, leg: "outbound" | "return"): string {
+  if (flightMonitored(data, leg) || collectionUnderway(data, leg)) return "";
+  if (leg === "return") {
+    if (returnMs(data) != null) return "";
+    const flexible = data?.openReturn === true || data?.returnTimeToBeConfirmed === true;
+    return flexible ? text(data?.returnDate || data?.returnArrivalDate) : "";
+  }
+  if (pickupMs(data) != null && data?.pickupTimeToBeConfirmed !== true) return "";
+  return data?.pickupTimeToBeConfirmed === true ? text(data?.arrivalDate) || londonYmd(pickupMs(data) || Date.now()) : "";
 }
 
 function route(from: unknown, to: unknown): string {
@@ -177,20 +224,45 @@ function dueLeg(input: {
   at: number | null;
   routeText: string;
   now: number;
+  kind?: "pickup" | "arrival" | "flexible";
 }): FamilyPushNotice | null {
   if (input.at == null) return null;
-  const until = input.at - input.now;
-  if (until < DUE_FROM_MS || until > DUE_UNTIL_MS) return null;
-  const title = input.leg === "return" ? "Return in the next hour" : "Pickup in the next hour";
+  const kind = input.kind || "pickup";
+  if (kind !== "flexible") {
+    const until = input.at - input.now;
+    if (until < DUE_FROM_MS || until > DUE_UNTIL_MS) return null;
+  }
+  const title = kind === "arrival"
+    ? (input.leg === "return" ? "Return scheduled arrival in the next hour" : "Scheduled arrival in the next hour")
+    : kind === "flexible"
+      ? "Collection time still to be confirmed"
+      : (input.leg === "return" ? "Return in the next hour" : "Pickup in the next hour");
+  const detail = kind === "arrival" ? "Scheduled arrival, not a verified landing" : title;
   return notice({
     bookingId: input.bookingId,
     bookingNumber: input.bookingNumber,
     title,
-    detail: title,
+    detail,
     whenMs: input.at,
     routeText: input.routeText,
     tag: `due-${input.bookingId}-${input.leg}`,
-    dedupe: `due:${input.bookingId}:${input.leg}:${input.at}`,
+    dedupe: `due:${kind}:${input.bookingId}:${input.leg}:${kind === "flexible" ? londonYmd(input.now) : input.at}`,
+  });
+}
+
+function flexibleNotice(data: Row, bookingId: string, leg: "outbound" | "return", now: number): FamilyPushNotice | null {
+  const day = flexibleDay(data, leg);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day !== londonYmd(now)) return null;
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
+  if (hour !== 8) return null;
+  return dueLeg({
+    bookingId,
+    bookingNumber: text(data?.bookingNumber) || "Job",
+    leg,
+    at: now,
+    routeText: leg === "return" ? returnRoute(data) : outboundRoute(data),
+    now,
+    kind: "flexible",
   });
 }
 
@@ -199,12 +271,30 @@ export function familyJobDueNotices(data: Row, bookingId: string, now: number): 
   if (!data || ignored(bookingId, data) || cancelled(data) || completed(data)) return [];
   if (!ACTIVE.has(text(data.status))) return [];
   const number = text(data.bookingNumber) || "Job";
-  const notices = [
-    dueLeg({ bookingId, bookingNumber: number, leg: "outbound", at: pickupMs(data), routeText: outboundRoute(data), now }),
-  ];
-  const ret = returnMs(data);
-  if (ret != null && text(data.returnStatus) !== "completed" && text(data.returnStatus) !== "cancelled") {
-    notices.push(dueLeg({ bookingId, bookingNumber: number, leg: "return", at: ret, routeText: returnRoute(data), now }));
+  const notices: Array<FamilyPushNotice | null> = [];
+  if (!collectionUnderway(data, "outbound")) {
+    const outboundPickup = data?.pickupTimeToBeConfirmed === true ? null : pickupMs(data);
+    if (outboundPickup != null) {
+      notices.push(dueLeg({ bookingId, bookingNumber: number, leg: "outbound", at: outboundPickup, routeText: outboundRoute(data), now }));
+    } else if (flightMonitored(data, "outbound")) {
+      if (!verifiedLanding(data, "outbound")) {
+        notices.push(dueLeg({ bookingId, bookingNumber: number, leg: "outbound", at: scheduledArrivalMs(data, "outbound"), routeText: outboundRoute(data), now, kind: "arrival" }));
+      }
+    } else {
+      notices.push(flexibleNotice(data, bookingId, "outbound", now));
+    }
+  }
+  if (text(data.returnStatus) !== "completed" && text(data.returnStatus) !== "cancelled" && !collectionUnderway(data, "return")) {
+    const ret = returnMs(data);
+    if (ret != null) {
+      notices.push(dueLeg({ bookingId, bookingNumber: number, leg: "return", at: ret, routeText: returnRoute(data), now }));
+    } else if (flightMonitored(data, "return")) {
+      if (!verifiedLanding(data, "return")) {
+        notices.push(dueLeg({ bookingId, bookingNumber: number, leg: "return", at: scheduledArrivalMs(data, "return"), routeText: returnRoute(data), now, kind: "arrival" }));
+      }
+    } else if (text(data.returnDate) || text(data.returnArrivalDate) || data?.returnTrip === true || data?.bookingType === "return") {
+      notices.push(flexibleNotice(data, bookingId, "return", now));
+    }
   }
   return notices.filter((row): row is FamilyPushNotice => Boolean(row));
 }

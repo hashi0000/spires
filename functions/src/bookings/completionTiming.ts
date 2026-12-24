@@ -43,9 +43,14 @@ export function completionTimingDecision(input: {
   now?: Date;
   overrideReason?: unknown;
 }): CompletionDecision {
-  const instant = journeyInstant(input.when);
-  if (!instant) return { ok: false, error: "A pickup time is required before this journey can be marked completed." };
+  const day = dateOnly(input.when);
   const now = londonParts(input.now || new Date());
+  if (day) {
+    if (day > now.ymd) return { ok: false, error: "This journey is scheduled for a future date and cannot be marked completed." };
+    return { ok: true, early: false };
+  }
+  const instant = journeyInstant(input.when);
+  if (!instant) return { ok: false, error: "A journey date is required before this journey can be marked completed." };
   const pickup = londonParts(instant);
   if (pickup.ymd > now.ymd) {
     return { ok: false, error: "This journey is scheduled for a future date and cannot be marked completed." };
@@ -59,7 +64,30 @@ export function completionTimingDecision(input: {
   return { ok: true, early: false };
 }
 
-export function legPickup(booking: { pickupTime?: unknown; dateTime?: unknown; returnPickupTime?: unknown; returnDateTime?: unknown }, leg: "outbound" | "return"): unknown {
-  if (leg === "return") return booking.returnPickupTime || booking.returnDateTime || "";
-  return booking.pickupTime || booking.dateTime || "";
+function dateOnly(value: unknown): string {
+  const raw = String(value || "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+}
+
+function timedValue(value: unknown): unknown {
+  if (!value || dateOnly(value)) return "";
+  return value;
+}
+
+export function legPickup(
+  booking: {
+    pickupTime?: unknown;
+    dateTime?: unknown;
+    arrivalDate?: unknown;
+    returnPickupTime?: unknown;
+    returnDateTime?: unknown;
+    returnDate?: unknown;
+    returnArrivalDate?: unknown;
+  },
+  leg: "outbound" | "return"
+): unknown {
+  if (leg === "return") {
+    return timedValue(booking.returnPickupTime) || timedValue(booking.returnDateTime) || dateOnly(booking.returnArrivalDate) || dateOnly(booking.returnDate) || "";
+  }
+  return timedValue(booking.pickupTime) || timedValue(booking.dateTime) || dateOnly(booking.arrivalDate) || dateOnly(booking.pickupTime) || dateOnly(booking.dateTime) || "";
 }
