@@ -699,7 +699,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
             <div style={{ fontWeight: 600, marginBottom: '0.75rem', color: '#14532d' }}>
               {isReturn ? 'Outbound journey *' : 'Journey *'}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="journey-grid">
               <div>
                 <label style={labelStyle}>Date *</label>
                 <input
@@ -866,7 +866,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
                 <label><input type="radio" name="open-return" checked={!formData.openReturn} onChange={() => setFormData({ ...formData, openReturn: false })} /> Set return pickup time</label>
                 <label><input type="radio" name="open-return" checked={formData.openReturn} onChange={() => setFormData({ ...formData, openReturn: true, returnDate: formData.returnDate || ret.date, returnPickupTime: "" })} /> Return time to be confirmed</label>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+              <div className="journey-grid">
                 <div>
                   <label style={labelStyle}>Date *</label>
                   <input
@@ -980,7 +980,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
           )}
 
           <div style={{ fontWeight: 600, color: '#0b1c3d' }}>Passengers and luggage</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div className="journey-grid">
             <div>
               <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#0b1c3d' }}>
                 Number of Passengers *

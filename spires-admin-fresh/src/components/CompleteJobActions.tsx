@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import type { Booking } from "../types/types";
 import { auth, functions } from "../utils/firebase";
 import { getCallableErrorMessage } from "../utils/callableErrorMessage";
-import { completeActionPlan } from "../utils/completeAction";
+import { completeActionPlan, completeActionVisible } from "../utils/completeAction";
 import { completionPrompt } from "../utils/completionTiming";
 import { poundsFromPence, type JobCardLeg } from "../utils/jobCardActions";
 import { httpsCallable } from "firebase/functions";
@@ -24,11 +24,7 @@ export function CompleteJobActions({ booking, leg = "outbound", compact = false,
   const journey = leg === "return" ? "return" : "outbound";
 
   if (!booking.id) return null;
-  const status = String(booking.status || "");
-  if (status === "cancelled" || status === "completed") {
-    if (leg === "return" && String((booking as any).returnStatus || "") === "completed") return null;
-    if (leg !== "return" && status === "completed") return null;
-  }
+  if (!completeActionVisible(booking as unknown as Record<string, unknown>, leg)) return null;
 
   const run = async (mode: "complete_and_record" | "complete_only", options: {
     confirmChangedAmount?: boolean;

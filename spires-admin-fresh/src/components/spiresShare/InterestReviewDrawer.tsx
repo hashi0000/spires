@@ -61,7 +61,7 @@ export function InterestReviewDrawer({
       </section>
       <section className="share-ops-section share-ops-actions">
         {enough ? <button type="button" className="btn btn-primary" onClick={onPropose}>Review and propose</button> : null}
-        <button type="button" className="btn btn-danger btn-sm" disabled={busyKey === `close-${group.id}` || group.status === "CONVERTED_TO_JOURNEY"} onClick={onCloseGroup}>Close interest group</button>
+        <button type="button" className="btn btn-danger btn-sm" disabled={busyKey === `close-${group.id}` || group.status === "CONVERTED_TO_JOURNEY"} onClick={() => { if (!window.confirm("Close this interest group? Customers will no longer be able to join it.")) return; onCloseGroup(); }}>Close interest group</button>
       </section>
     </Drawer>
   );

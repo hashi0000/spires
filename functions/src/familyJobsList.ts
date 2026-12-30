@@ -1,6 +1,6 @@
 import * as admin from "firebase-admin";
 import * as functions from "firebase-functions/v1";
-import { FAMILY_DEVICES } from "./familyJobsAuthLogic";
+import { FAMILY_DEVICES, familyDeviceActive } from "./familyJobsAuthLogic";
 import { driverPaymentSummary, hasReturnLeg } from "./driverTripLogic";
 import { collectionMode } from "./bookings/collectionMode";
 import { paymentDisplayRows } from "./bookings/paymentDisplay";
@@ -66,7 +66,7 @@ export const listFamilyJobs = functions.https.onCall(async (_data, context) => {
     throw new functions.https.HttpsError("permission-denied", "Family Jobs access required.");
   }
   const device = (await admin.firestore().collection(FAMILY_DEVICES).doc(auth.uid).get()).data();
-  if (!device || device.enabled === false) {
+  if (!familyDeviceActive(device)) {
     throw new functions.https.HttpsError("permission-denied", "Sign in again with the Family Jobs code.");
   }
   const snap = await admin.firestore().collection("bookings").orderBy("createdAt", "desc").get();

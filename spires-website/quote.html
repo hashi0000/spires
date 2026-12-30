@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Review and confirm booking | Spires Taxis</title>
+  <title>Review your quote | Spires Taxis</title>
   <meta name="robots" content="noindex">
   <link rel="stylesheet" href="/css/style.css">
   <style>
-    .quote-review { max-width: 40rem; }
+    .quote-review { max-width: 40rem; overflow-wrap: anywhere; }
     .quote-review h1 { color: #002147; }
     .quote-review .section__eyebrow { color: #b8956a; }
     .quote-review .card { border-color: #e4e9ef; }
@@ -26,7 +26,7 @@
   <main id="main-content" class="section">
     <div class="container quote-review">
       <p class="section__eyebrow">Spires Taxis</p>
-      <h1>Review and confirm booking</h1>
+      <h1>Review your quote</h1>
       <p id="quote-status">Loading quote…</p>
       <article id="quote-card" class="card" hidden></article>
     </div>
@@ -144,7 +144,7 @@
           '<label class="choice"><input id="journey-confirm" type="checkbox"> <span>I confirm that I have requested this journey and that the booking details shown above are correct.</span></label>' +
           '<label class="choice"><input id="terms-confirm" type="checkbox"> <span>I accept the quoted fare and agree to the booking terms, waiting charges and cancellation policy.</span></label>' +
           '<div class="actions">' +
-          '<button type="submit" class="btn btn--primary" id="confirm-booking">Confirm My Booking</button>' +
+          '<button type="submit" class="btn btn--primary" id="confirm-booking">Accept quote</button>' +
           '<button type="button" class="btn btn--ghost" id="reject-quote">Decline quote</button>' +
           "</div>" +
           '<p id="quote-form-status" hidden></p>' +
@@ -169,7 +169,7 @@
         row("Vehicle category", quote.vehicle) +
         (collection ? row("Flight and collection", collection) : "") +
         (quote.paymentRows || []).map(function (item) { return row(item.label, item.value); }).join("") +
-        (!(quote.paymentRows || []).length ? row("Total agreed fare", quote.fareLabel || quote.finalFare) + row("Total outstanding balance", quote.remainingBalance || "") : "") +
+        (!(quote.paymentRows || []).length ? row("Total agreed fare", quote.fareLabel || quote.finalFare) + row("Balance due", quote.remainingBalance || "") : "") +
         row("Telephone number", quote.phoneMasked || "Not recorded") +
         (locked ? "" : "<p>" + esc(quote.terms) + "</p>") +
         (quote.paymentUrl && !rejected && !disputed ? '<p><a class="btn btn--primary" href="' + esc(quote.paymentUrl) + '" target="_blank" rel="noopener noreferrer">Pay securely</a></p>' : "") +

@@ -8,6 +8,7 @@ import { commitQuickLegStatus, commitQuickPayment } from "../utils/quickBookingW
 import type { JourneyLegName, JourneyLegStatus } from "../utils/journeyLegs";
 import { hasTimedReturn } from "../utils/journeyLegs";
 import { CompleteJobActions } from "./CompleteJobActions";
+import { completeActionVisible } from "../utils/completeAction";
 
 const STATUS_OPTIONS: { value: JourneyLegStatus; label: string }[] = [
   { value: "pending", label: "Pending" },
@@ -111,9 +112,7 @@ export function JobCardStatusControls({
     }
   };
 
-  const canComplete = !["completed", "cancelled"].includes(String(
-    leg === "return" ? (booking as any).returnStatus || booking.status : booking.status || ""
-  ));
+  const canComplete = completeActionVisible(booking as unknown as Record<string, unknown>, leg);
 
   return (
     <div className="job-card-badges" ref={rootRef}>

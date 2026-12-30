@@ -286,11 +286,6 @@ export type RoutePerformanceReport = {
   periodSpendNote: string;
 };
 
-function agreedFarePence(booking: AdvertisingBookingInput): number | null {
-  const money = bookingMoney(booking);
-  return money.totalPence > 0 ? money.totalPence : null;
-}
-
 function moneyParts(booking: AdvertisingBookingInput): { receivedPence: number; outstandingPence: number | null; farePence: number | null } {
   const money = bookingMoney(booking);
   const farePence = money.totalPence > 0 ? money.totalPence : null;

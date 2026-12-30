@@ -20,6 +20,7 @@ import { buildAccountingSummary } from '../utils/accountingSummary';
 import { applyBulkJobUpdates } from '../utils/applyBulkJobUpdates';
 import { bookingTotalLabel, extraStopsNeedAgreement, legacyPaidWithoutAmount } from '../utils/bookingOps';
 import { generateBookingConfirmationPdfBlob } from '../utils/pdfGenerator';
+import { resolveCustomerDocument } from '../generatedDocuments/documentType';
 import { blobToRawBase64 } from '../utils/blobToBase64';
 import { getCallableErrorMessage } from '../utils/callableErrorMessage';
 import JourneyStatsCard from './JourneyStatsCard';
@@ -149,12 +150,14 @@ function EnquiryQueueActions({ booking }: { booking: Booking }) {
 const sendDriverReminderManualCallable = httpsCallable(functions, 'sendDriverReminderManual');
 const sendBookingPdfToCustomerCallable = httpsCallable(functions, 'sendBookingPdfToCustomer');
 
-const resolvePdfTypeForEmail = (
-  booking: Booking
-): 'booking_confirmation' | 'payment_receipt' | 'payment_request' => {
-  if (booking.paymentStatus === 'paid') return 'payment_receipt';
-  if (booking.status === 'completed') return 'payment_request';
-  return 'booking_confirmation';
+const resolvePdfTypeForEmail = (booking: Booking) => resolveCustomerDocument(booking).type;
+
+const customerPdfActionLabel = (booking: Booking) => {
+  const resolved = resolveCustomerDocument(booking);
+  if (resolved.type === 'payment_receipt' || resolved.type === 'payment') return 'Email receipt';
+  if (resolved.type === 'payment_request' || resolved.type === 'quote_accepted_payment') return 'Email payment request';
+  if (resolved.confirmed) return 'Email confirmation';
+  return `Email ${resolved.title.toLowerCase()}`;
 };
 
 interface BookingsProps {
@@ -184,6 +187,7 @@ const Bookings: React.FC<BookingsProps> = ({
 }) => {
   const [sendingDriverReminderId, setSendingDriverReminderId] = useState<string | null>(null);
   const [sendingCustomerPdfId, setSendingCustomerPdfId] = useState<string | null>(null);
+  const [importingCsv, setImportingCsv] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -252,13 +256,13 @@ const Bookings: React.FC<BookingsProps> = ({
     if (node && typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver((entries) => {
         const width = entries[0]?.contentRect.width ?? 0;
-        if (width > 0) setCompactList(width < 1250);
+        if (width > 0) setCompactList(width < 900);
       });
       observer.observe(node);
       return () => observer.disconnect();
     }
     if (typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia('(max-width: 1450px)');
+    const media = window.matchMedia('(max-width: 899px)');
     const apply = () => setCompactList(media.matches);
     apply();
     media.addEventListener?.('change', apply);
@@ -333,11 +337,14 @@ const Bookings: React.FC<BookingsProps> = ({
       filtered = filtered.filter((booking) => (booking as { awaitingStaffResponse?: boolean }).awaitingStaffResponse === true);
     } else if (quickView !== 'all') {
       filtered = filtered.filter((booking) => {
-        const day = londonDay(booking.pickupTime || booking.dateTime);
         if (quickView === 'today') return legsForQuickView(booking, 'today', now).length > 0;
         if (quickView === 'tomorrow') return legsForQuickView(booking, 'tomorrow', now).length > 0;
         if (quickView === 'upcoming') return isPendingIncomingRequest(booking) || legsForQuickView(booking, 'upcoming', now).length > 0;
-        if (quickView === 'past') return day !== '' && day < today;
+        if (quickView === 'past') {
+          const legs = journeyLegs(booking, now);
+          const days = legs.map((leg) => londonDay(leg.pickupAt)).filter(Boolean);
+          return days.length > 0 && days.every((legDay) => legDay < today);
+        }
         if (quickView === 'unassigned') return legsForQuickView(booking, 'unassigned', now).length > 0;
         if (quickView === 'awaiting_payment') {
           return booking.paymentStatus === 'pending' || booking.paymentStatus === 'partial' || booking.quoteAcceptanceSubstatus === 'awaiting_payment';
@@ -451,7 +458,13 @@ const Bookings: React.FC<BookingsProps> = ({
 
   const handleImportCSV = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file || importingCsv) return;
+    if (!window.confirm('Import this CSV? Existing booking references will be updated. This cannot be undone from this screen.')) {
+      event.target.value = '';
+      return;
+    }
+    setImportingCsv(true);
+    try {
     const text = await file.text();
     const lines = text.split('\n');
     const dataLines = lines.slice(1).filter(line => line.trim());
@@ -523,6 +536,10 @@ const Bookings: React.FC<BookingsProps> = ({
         }
         const driver = drivers.find(d => d.name === driverName);
         const vehicle = vehicles.find(v => v.registration === vehicleReg);
+        if (!bookingNumber || !hirerName) {
+          errors.push(`Row ${i + 2}: Booking reference and customer name are required.`);
+          continue;
+        }
         const existingBooking = bookings.find(b => b.bookingNumber === bookingNumber);
         const bookingData = {
           ...(existingBooking || {}),
@@ -550,6 +567,9 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
       alert(`Import successful!\nNew bookings: ${importCount}\nUpdated: ${updateCount}`);
     }
     event.target.value = '';
+    } finally {
+      setImportingCsv(false);
+    }
   };
 
   const clearFilters = () => {
@@ -795,10 +815,10 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
             <button onClick={exportAnalysis} className="btn btn-secondary btn-sm" type="button">
               Analysis export
             </button>
-            <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+            <label className="btn btn-secondary btn-sm" style={{ cursor: importingCsv ? 'wait' : 'pointer' }}>
               <Plus className="h-4 w-4" />
-              Import CSV
-              <input type="file" accept=".csv" onChange={handleImportCSV} className="hidden" />
+              {importingCsv ? 'Importing…' : 'Import CSV'}
+              <input type="file" accept=".csv" onChange={handleImportCSV} className="hidden" disabled={importingCsv} />
             </label>
             <button onClick={() => setShowFilters(!showFilters)} className="btn btn-secondary btn-sm">
               <Filter className="h-4 w-4" />
@@ -980,7 +1000,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                 </thead>
                 <tbody>
                   {shownRows.map(({ booking, leg }, rowIndex) => {
-                    const vehicle = vehicles.find(v => v.id === booking.vehicleId);
+                    const vehicle = vehicles.find(v => v.id === (leg?.vehicleId || booking.vehicleId));
                     const ext = booking as ExtendedBooking;
                     const receivedPence = Number(booking.amountReceivedPence || 0);
                     const balancePence = bookingMoney(booking).outstandingPence;
@@ -995,7 +1015,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                     const rowKey = `${booking.id || booking.bookingNumber}-${leg?.leg || 'booking'}`;
                     const nextAction = (() => {
                       if (shownStatus !== 'cancelled' && shownStatus !== 'completed' && !driverId) return 'Assign driver';
-                      const action = bookingNextAction(booking);
+                      const action = bookingNextAction(booking, leg?.leg === 'return' ? 'return' : 'outbound');
                       return action.label === 'Done' || action.code === 'none' ? 'Open booking' : action.label;
                     })();
                     const routeOpen = openRouteId === rowKey;
@@ -1078,7 +1098,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                                 <button type="button" onClick={() => onCreateReturnBooking(booking)} className="btn btn-secondary btn-sm" aria-label="Add return journey to this booking"><ArrowLeftRight className="h-4 w-4" /> Add return</button>
                                 <button type="button" onClick={() => onDuplicateBooking(booking)} className="btn btn-secondary btn-sm"> <Copy className="h-4 w-4" /> Duplicate</button>
                                 <button type="button" onClick={() => onGeneratePDF(booking)} className="btn btn-success btn-sm"><Download className="h-4 w-4" /> Download PDF</button>
-                                <button type="button" onClick={() => void handleSendCustomerPdf(booking)} className="btn btn-success btn-sm" disabled={sendingCustomerPdfId === booking.id}><Send className="h-4 w-4" />{sendingCustomerPdfId === booking.id ? 'Sending…' : booking.paymentStatus === 'paid' ? 'Email receipt' : booking.status === 'completed' ? 'Email payment request' : 'Email confirmation'}</button>
+                                <button type="button" onClick={() => void handleSendCustomerPdf(booking)} className="btn btn-success btn-sm" disabled={sendingCustomerPdfId === booking.id}><Send className="h-4 w-4" />{sendingCustomerPdfId === booking.id ? 'Sending…' : customerPdfActionLabel(booking)}</button>
                                 <button type="button" onClick={() => onDeleteBooking(booking.id!, booking.bookingNumber)} className="btn btn-danger btn-sm"> <Trash2 className="h-4 w-4" /> Delete</button>
                               </div>
                             </details>
@@ -1156,7 +1176,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
                           <button type="button" onClick={() => onCreateReturnBooking(booking)} className="btn btn-secondary btn-sm" aria-label="Add return journey to this booking">Add return</button>
                           <button type="button" onClick={() => onDuplicateBooking(booking)} className="btn btn-secondary btn-sm">Duplicate</button>
                           <button type="button" onClick={() => onGeneratePDF(booking)} className="btn btn-success btn-sm">Download PDF</button>
-                          <button type="button" onClick={() => void handleSendCustomerPdf(booking)} className="btn btn-success btn-sm">{booking.paymentStatus === 'paid' ? 'Email receipt' : booking.status === 'completed' ? 'Email payment request' : 'Email confirmation'}</button>
+                          <button type="button" onClick={() => void handleSendCustomerPdf(booking)} className="btn btn-success btn-sm">{customerPdfActionLabel(booking)}</button>
                           <button type="button" onClick={() => onDeleteBooking(booking.id!, booking.bookingNumber)} className="btn btn-danger btn-sm">Delete</button>
                         </div>
                       </details>

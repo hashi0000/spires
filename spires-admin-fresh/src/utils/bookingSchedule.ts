@@ -110,12 +110,16 @@ export function formatTimeUntil(pickupAt: Date, now: Date): string {
   return days === 1 ? 'in 1 day' : `in ${days} days`;
 }
 
-export function formatPickupDisplay(pickupAt: Date): string {
+export function formatPickupDisplay(pickupAt: Date, now: Date = new Date()): string {
+  const yearOf = (value: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric' }).format(value);
+  const includeYear = yearOf(pickupAt) !== yearOf(now);
   return pickupAt.toLocaleString('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
+    ...(includeYear ? { year: 'numeric' as const } : {}),
     hour: '2-digit',
-    minute: '2-digit'
+    minute: '2-digit',
+    timeZone: 'Europe/London',
   });
 }

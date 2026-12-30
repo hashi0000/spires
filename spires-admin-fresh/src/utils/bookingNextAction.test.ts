@@ -26,6 +26,16 @@ describe("bookingNextAction", () => {
     expect(bookingNextAction(booking({ status: "confirmed", actualFare: 120 })).label).toBe("Assign driver");
   });
 
+  it("uses the return driver when planning the return leg", () => {
+    expect(bookingNextAction(booking({
+      status: "allocated",
+      actualFare: 120,
+      driverId: "",
+      returnDriverId: "",
+      bookingType: "return",
+    } as Partial<Booking>), "return").label).toBe("Assign driver");
+  });
+
   it("asks to mark account jobs invoiced after completion without marking paid", () => {
     const action = bookingNextAction(
       booking({

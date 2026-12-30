@@ -133,6 +133,10 @@ const FamilyJobs: React.FC<Props> = ({
   };
 
   const openEdit = (booking: Booking) => {
+    if (isCompletedJob(booking)) {
+      setError("Completed jobs can only be corrected by the office.");
+      return;
+    }
     setEditing(booking);
     setSelected(booking);
     setDraft(draftFromBooking(booking));
@@ -178,6 +182,11 @@ const FamilyJobs: React.FC<Props> = ({
     setError("");
     try {
       if (editing?.id) {
+        if (isCompletedJob(editing)) {
+          setError("Completed jobs can only be corrected by the office.");
+          setBusy(false);
+          return;
+        }
         const payload = buildFamilyUpdatePayload(editing, draft, pickupIso, actor);
         if (!draft.driverId.trim()) payload.driverId = deleteField();
         payload.updatedAt = serverTimestamp();
@@ -416,10 +425,12 @@ const FamilyJobs: React.FC<Props> = ({
                   WhatsApp
                 </a>
               ) : null}
+              {!isCompletedJob(liveSelected) ? (
               <button type="button" className="btn" onClick={() => openEdit(liveSelected)}>
                 Edit
               </button>
-              {liveSelected.status !== "cancelled" ? (
+              ) : null}
+              {liveSelected.status !== "cancelled" && !isCompletedJob(liveSelected) ? (
                 confirmCancel ? (
                   <div className="family-jobs-confirm">
                     <p>Cancel this job for everyone? It stays on the record.</p>

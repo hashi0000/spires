@@ -163,6 +163,18 @@ service cloud.firestore {
         );
     }
 
+    function familyCompletedJourneyLocked() {
+      return resource.data.status != 'completed'
+        || !familyChanged().hasAny([
+          'bookingNumber', 'dateTime', 'pickupTime', 'pickupLocation', 'destination',
+          'hirerName', 'hirerPhone', 'hirerAddress', 'bookingMethod', 'bookingType',
+          'vehicleType', 'flightNumber', 'notes', 'source',
+          'driverId', 'vehicleId', 'returnDriverId', 'returnVehicleId', 'allocatedTime',
+          'actualFare', 'cancelledAt', 'cancelledByEmail', 'cancelledByUid',
+          'previousDriverId', 'previousReturnDriverId', 'previousVehicleId', 'previousReturnVehicleId'
+        ]);
+    }
+
     match /bookings/{bookingId} {
       // Office accounts keep the full booking record. Family PIN sessions use listFamilyJobs.
       allow read: if isStaff();
@@ -190,6 +202,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(familyOperationalKeys())
         && familyStatusWriteOk()
         && familyTimingWriteOk()
+        && familyCompletedJourneyLocked()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['actualFare'])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['customerStatus'])

@@ -20,13 +20,21 @@ import {
 import { confirmationTermsParagraph } from "./terms/bookingTerms";
 import { emailJourneyText } from "./bookings/journeyStops";
 import { heardAboutLabel } from "./bookings/guestRequest";
+import { resolveCustomerDocument } from "./documentType";
 
 type EmailDocType =
   | "confirmation"
   | "booking_confirmation"
   | "payment"
   | "payment_receipt"
-  | "payment_request";
+  | "payment_request"
+  | "quote_request"
+  | "quote"
+  | "quote_accepted_payment"
+  | "quote_accepted"
+  | "cancelled"
+  | "quote_rejected"
+  | "disputed";
 
 function internationalBrand(booking: { brand?: unknown } | null | undefined): boolean {
   return booking?.brand === "spires_international";
@@ -80,6 +88,18 @@ const getIntroCopy = (type: EmailDocType, booking: any) => {
       return internationalBrand(booking)
         ? `<p>This is a payment request for your booking with Spires International, operated by Spires Taxis Ltd. Please arrange payment for the fare shown in the attached document. Paying does not allocate a driver.</p>${bankNote}${depositNote}`
         : `<p>This is a payment request for your booking with Spires Taxis. Please arrange payment for the fare amount shown in the attached document.</p>${bankNote}${depositNote}`;
+    case "quote_request":
+      return `<p>We have received your quote request. The attached document is not a booking confirmation.</p>`;
+    case "quote":
+      return `<p>Your quotation is attached. Please review it before accepting. This is not a booking confirmation.</p>`;
+    case "quote_accepted_payment":
+      return `<p>Your quote has been accepted. Payment is still required before the journey can be confirmed.</p>${bankNote}${depositNote}`;
+    case "quote_accepted":
+      return `<p>Your quote has been accepted. The journey is not confirmed until any outstanding requirement is complete.</p>`;
+    case "cancelled":
+    case "quote_rejected":
+    case "disputed":
+      return `<p>The attached document records the current status of this journey. It is not a booking confirmation.</p>`;
     default: {
       const collectionNote = !internationalBrand(booking) && bookingHasAirportCollection(booking)
         ? `<p style="margin-top:12px;padding:12px;border:1px solid #e8e4da;background:#fbfaf7;border-radius:8px;white-space:pre-line;">${escapeHtml(
@@ -127,10 +147,23 @@ export async function sendBookingReceipt(
       );
     }
 
+    const requested = type;
+    const resolved = resolveCustomerDocument(normalized, type);
+    if (
+      (requested === "confirmation" || requested === "booking_confirmation") &&
+      resolved.type !== "booking_confirmation" &&
+      resolved.type !== "confirmation"
+    ) {
+      const message = `Refusing to send a confirmation for booking ${normalized.bookingNumber || bookingId || ""} because the journey is not confirmed.`;
+      if (options?.throwOnError) throw new Error(message);
+      functions.logger.warn(message);
+      return;
+    }
+    type = resolved.type as EmailDocType;
     const pdfBuffer = await generateBookingPDF(normalized, type);
-    const subject = getSubjectLine(type, normalized.bookingNumber, normalized);
+    const subject = resolved.subject;
     const introCopy = getIntroCopy(type, normalized);
-    const filenamePrefix = getFilenamePrefix(type);
+    const filenamePrefix = resolved.filenamePrefix;
     const journey = emailJourneyText(normalized);
 
     const html = `
@@ -141,8 +174,11 @@ export async function sendBookingReceipt(
         <p>
           <a href="tel:07776897772">07776 897772</a><br>
           <a href="mailto:bookings@spires-taxis.com">bookings@spires-taxis.com</a><br>
-          <a href="https://www.spires-taxis.com">www.spires-taxis.com</a><br>
-          <a href="https://uk.trustpilot.com/evaluate/spires-taxis.com">Leave a review on Trustpilot</a>
+          <a href="https://www.spires-taxis.com">www.spires-taxis.com</a>${
+            resolved.showReviewInvite
+              ? `<br>\n          <a href="https://uk.trustpilot.com/evaluate/spires-taxis.com">Leave a review on Trustpilot</a>`
+              : ""
+          }
         </p>
       </div>`;
 

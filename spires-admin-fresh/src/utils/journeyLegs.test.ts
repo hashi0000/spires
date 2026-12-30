@@ -246,12 +246,53 @@ describe("journey legs", () => {
     expect(journeyLegs({ ...row, ...undone.patch }, NOW).find((leg) => leg.leg === "return")?.status).toBe("allocated");
   });
 
-  test("does not assume a past return was completed", () => {
-    const row = legacyReturn({ returnPickupTime: "2026-11-01T19:05:00Z", returnDateTime: "2026-11-01T19:05:00Z" });
+  test("does not assume a past unpaid return was completed", () => {
+    const row = legacyReturn({
+      paymentStatus: "pending",
+      amountReceivedPence: 0,
+      returnPickupTime: "2026-11-01T19:05:00Z",
+      returnDateTime: "2026-11-01T19:05:00Z",
+    });
     const ret = journeyLegs(row, NOW).find((leg) => leg.leg === "return");
     expect(ret?.status).toBe("needs_review");
     expect(getUpcomingBookings([row], NOW, { withinMs: WEEK_MS })).toEqual([]);
     expect(returnsToReview([row], NOW, WEEK_MS)).toHaveLength(1);
     expect(applyRequestedLegStatus(row, { ...row, notes: "Called the customer" }).status).toBe("completed");
+  });
+
+  test("treats a historical completed and paid return as completed when return fields are missing", () => {
+    const row = legacyReturn({
+      paymentStatus: "paid",
+      returnPickupTime: "2026-01-06T19:05:00Z",
+      returnDateTime: "2026-01-06T19:05:00Z",
+    });
+    const ret = journeyLegs(row, NOW).find((leg) => leg.leg === "return");
+    expect(ret?.status).toBe("completed");
+    expect(ret?.needsReview).toBe(false);
+    expect(returnsToReview([row], NOW, WEEK_MS)).toEqual([]);
+    expect(proposedLegacyReturnCorrection(row, NOW)).toBeNull();
+  });
+
+  test("keeps a future incomplete return on a completed outbound", () => {
+    const row = legacyReturn();
+    expect(journeyLegs(row, NOW).find((leg) => leg.leg === "return")?.status).toBe("needs_review");
+  });
+
+  test("keeps historical unassigned journeys out of the operational unassigned view", () => {
+    const historical = booking({
+      status: "confirmed",
+      pickupTime: "2026-01-06T09:00:00Z",
+      dateTime: "2026-01-06T09:00:00Z",
+      driverId: "",
+    });
+    const upcoming = booking({
+      id: "soon",
+      status: "confirmed",
+      pickupTime: "2026-11-14T09:00:00Z",
+      dateTime: "2026-11-14T09:00:00Z",
+      driverId: "",
+    });
+    expect(legsForQuickView(historical, "unassigned", NOW)).toEqual([]);
+    expect(legsForQuickView(upcoming, "unassigned", NOW).map((leg) => leg.leg)).toEqual(["outbound"]);
   });
 });

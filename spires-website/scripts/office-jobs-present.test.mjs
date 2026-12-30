@@ -196,6 +196,7 @@ const cancelled = { ...oneWay, id: "cx", status: "cancelled", customerStatus: "c
 const unassigned = { ...oneWay, id: "open", driverId: "" };
 
 assert.equal(hub.canMarkCompleted(oneWay, "outbound"), true);
+assert.equal(hub.canMarkCompleted({ ...oneWay, outboundStatus: "in_progress", status: "allocated" }, "outbound"), true);
 assert.equal(hub.presentJob(hub.expandJobs(oneWay)[0], lists, now).statusLabel, "Confirmed");
 assert.equal(hub.canMarkCompleted(cancelled, "outbound"), false);
 assert.equal(hub.canMarkCompleted(unassigned, "outbound"), false);
@@ -371,5 +372,9 @@ const flexReturn = hub.presentJob(hub.expandJobs(flexible)[1], lists, benNow);
 assert.match(flexReturn.date, /12 January 2027/);
 assert.equal(flexReturn.time, "Collection time to be confirmed");
 assert.equal(flexReturn.flight, null);
+
+const stopsJob = sample.bookings.find((row) => row.bookingNumber === "SYN-STOPS");
+assert.equal(hub.collectInstruction(stopsJob, "outbound").lines.find((row) => row.label === "Total outstanding balance").value, "Fare Not Set");
+assert.equal(hub.collectInstruction(stopsJob, "outbound").lines.find((row) => row.label === "Balance after required deposit").value, "Fare Not Set");
 
 console.log("driver hub presentation ok");

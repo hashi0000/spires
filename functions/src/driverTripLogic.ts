@@ -97,9 +97,10 @@ function paymentLines(booking: Record<string, any>, summary: Omit<DriverPaymentS
     lines.push({ label: "Deposit received", value: moneyLabel(received) });
   }
   lines.push({ label: "Amount paid", value: moneyLabel(effectiveReceivedPence(booking)) });
-  lines.push({ label: "Total outstanding balance", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
+  const fareMissingLabel = String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set";
+  lines.push({ label: "Total outstanding balance", value: fare > 0 ? moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) : fareMissingLabel });
   const depositStillDue = Math.max(0, required - received);
-  lines.push({ label: "Balance after required deposit", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking) - depositStillDue)) });
+  lines.push({ label: "Balance after required deposit", value: fare > 0 ? moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking) - depositStillDue)) : fareMissingLabel });
   if (summary.kind === "office" || summary.amountToCollectPence == null) {
     lines.push({ label: "Amount currently due", value: fare > 0 ? "Check with the office" : (String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set") });
     return lines;

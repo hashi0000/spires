@@ -78,7 +78,7 @@ export function JourneyDrawer({
           <button type="button" className="btn btn-sm" disabled={busyKey === `pub-${jid}`} onClick={() => run(`pub-${jid}`, async () => { await adminAction({ action: journey.customerVisible ? "unpublish-journey" : "publish-journey", journeyId: jid }); })}>
             {journey.customerVisible ? "Hide from customers" : "Make available to customers"}
           </button>
-          <button type="button" className="btn btn-danger btn-sm" disabled={busyKey === `cancel-${jid}`} onClick={() => run(`cancel-${jid}`, async () => { await adminAction({ action: "cancel", journeyId: jid }); })}>Cancel journey</button>
+          <button type="button" className="btn btn-danger btn-sm" disabled={busyKey === `cancel-${jid}`} onClick={() => { if (!window.confirm("Cancel this Share journey? Customers will no longer be able to book it.")) return; run(`cancel-${jid}`, async () => { await adminAction({ action: "cancel", journeyId: jid }); }); }}>Cancel journey</button>
         </div>
       </section>
       {journey.journeyType === "EVENT" ? (

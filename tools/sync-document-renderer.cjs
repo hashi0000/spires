@@ -5,12 +5,12 @@ const root = path.resolve(__dirname, '..');
 const ts = require(path.join(root, 'functions/node_modules/typescript'));
 const sourceRoot = path.join(root, 'functions/src');
 const vendor = path.join(root, 'functions/node_modules/pdfkit/js/pdfkit.standalone.js');
-const files = { 'pdfGenerator.ts': 'pdfGenerator', 'invoicePdfGenerator.ts': 'invoicePdfGenerator', 'bankDetails.ts': 'bankDetails', 'airportWaitingPolicy.ts': 'airportWaitingPolicy', 'vehicleTypes.ts': 'vehicleTypes', 'terms/bookingTerms.ts': 'bookingTerms', 'timedHire.ts': 'timedHire', 'paymentAmount.ts': 'paymentAmount', 'rav4Upgrade.ts': 'rav4Upgrade' };
+const files = { 'pdfGenerator.ts': 'pdfGenerator', 'invoicePdfGenerator.ts': 'invoicePdfGenerator', 'bankDetails.ts': 'bankDetails', 'airportWaitingPolicy.ts': 'airportWaitingPolicy', 'vehicleTypes.ts': 'vehicleTypes', 'terms/bookingTerms.ts': 'bookingTerms', 'timedHire.ts': 'timedHire', 'paymentAmount.ts': 'paymentAmount', 'rav4Upgrade.ts': 'rav4Upgrade', 'londonTime.ts': 'londonTime', 'bookings/journeyStatus.ts': 'journeyStatus', 'documentType.ts': 'documentType' };
 for (const app of ['spires-admin-fresh', 'customer-app']) {
   const output = path.join(root, app, 'src/generatedDocuments');
   fs.mkdirSync(output, { recursive: true });
   for (const [file, name] of Object.entries(files)) {
-    let source = fs.readFileSync(path.join(sourceRoot, file), 'utf8').replaceAll('./terms/bookingTerms', './bookingTerms');
+    let source = fs.readFileSync(path.join(sourceRoot, file), 'utf8').replaceAll('./terms/bookingTerms', './bookingTerms').replaceAll('./bookings/journeyStatus', './journeyStatus');
     if (file === 'pdfGenerator.ts' || file === 'invoicePdfGenerator.ts') {
       source = source.replace(/import PDFDocument from ["']pdfkit["'];/, 'import PDFDocument from "./pdfkitDocument";');
       source = source.replace(/return Buffer\.concat\((buffers|chunks)\);/, (_match, name) => 'const result = new Uint8Array(' + name + '.reduce((sum, chunk) => sum + chunk.length, 0)); let offset = 0; for (const chunk of ' + name + ') { result.set(chunk, offset); offset += chunk.length; } return result;');

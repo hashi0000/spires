@@ -8,6 +8,7 @@ import { useDrivers, useVehicles, useBookings } from './hooks/useFirebase';
 import { useBookingDesktopReminders } from './hooks/useBookingDesktopReminders';
 import { usePendingBookingAlerts } from './hooks/usePendingBookingAlerts';
 import { generateBookingConfirmationPDF } from './utils/pdfGenerator';
+import { resolveCustomerDocument } from './generatedDocuments/documentType';
 import { isPendingIncomingRequest } from './utils/bookingMapper';
 import { countUpcomingWithinMs } from './utils/bookingSchedule';
 import { buildCustomerSuggestionsFromBookings } from './utils/customerSuggestions';
@@ -438,24 +439,10 @@ const App: React.FC = () => {
     setShowBookingModal(true);
   };
 
-  const resolvePdfType = (
-    booking: Booking
-  ): "booking_confirmation" | "payment_receipt" | "payment_request" => {
-    if (booking.paymentStatus === "paid") {
-      return "payment_receipt";
-    }
-
-    if (booking.status === "completed") {
-      return "payment_request";
-    }
-
-    return "booking_confirmation";
-  };
-
   const handleGeneratePDF = (booking: Booking) => {
     const driver = driversHook.drivers.find(d => d.id === booking.driverId);
     const vehicle = vehiclesHook.vehicles.find(v => v.id === booking.vehicleId);
-    const documentType = resolvePdfType(booking);
+    const documentType = resolveCustomerDocument(booking).type;
     generateBookingConfirmationPDF(booking, driver, vehicle, documentType);
   };
 
@@ -648,7 +635,7 @@ const App: React.FC = () => {
         Licensed private hire operator, Oxford City Council. Private hire operator number 55.
       </footer>
       </div>
-      {showDriverModal && (<DriverModal isOpen={showDriverModal} onClose={closeDriverModal} onSubmit={editingItem ? handleUpdateDriver : handleAddDriver} editingDriver={editingItem} />)}
+      {showDriverModal && (<DriverModal isOpen={showDriverModal} onClose={closeDriverModal} onSubmit={editingItem ? handleUpdateDriver : handleAddDriver} editingDriver={editingItem} vehicles={vehiclesHook.vehicles} />)}
       {showVehicleModal && (<VehicleModal isOpen={showVehicleModal} onClose={closeVehicleModal} onSubmit={editingItem ? handleUpdateVehicle : handleAddVehicle} editingVehicle={editingItem} />)}
       {showBookingModal && (
         <BookingModal

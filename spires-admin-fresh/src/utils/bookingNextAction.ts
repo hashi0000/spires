@@ -22,7 +22,7 @@ function isAccountJob(booking: Booking): boolean {
 }
 
 /** One obvious next step for office dispatch. */
-export function bookingNextAction(booking: Booking): BookingNextAction {
+export function bookingNextAction(booking: Booking, leg: "outbound" | "return" = "outbound"): BookingNextAction {
   const status = effectiveWorkflowStatus(booking);
   if (status === "cancelled") return { code: "none", label: "Cancelled" };
   if (status === "disputed") return { code: "review", label: "Review dispute" };
@@ -38,11 +38,14 @@ export function bookingNextAction(booking: Booking): BookingNextAction {
     if (status === "pending") return { code: "confirm", label: "Confirm booking" };
     return { code: "review", label: "Awaiting customer" };
   }
-  if ((status === "confirmed" || status === "allocated") && !booking.driverId) {
+  const assignedDriver = leg === "return"
+    ? String((booking as Booking & { returnDriverId?: string }).returnDriverId || booking.driverId || "")
+    : String(booking.driverId || "");
+  if ((status === "confirmed" || status === "allocated") && !assignedDriver) {
     return { code: "assign_driver", label: "Assign driver" };
   }
   if (status === "allocated" || status === "confirmed") {
-    const plan = completeActionPlan(booking as unknown as Record<string, unknown>, "outbound");
+    const plan = completeActionPlan(booking as unknown as Record<string, unknown>, leg);
     if (plan.mode === "complete_and_record") {
       return { code: "complete", label: plan.primaryLabel };
     }

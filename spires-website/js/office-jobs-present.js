@@ -180,7 +180,7 @@
     if (!booking || isCancelled(booking)) return false;
     if (booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted") return false;
     const status = explicitLegStatus(booking, leg);
-    if (status !== "confirmed" && status !== "allocated") return false;
+    if (status !== "confirmed" && status !== "allocated" && status !== "in_progress") return false;
     if (!driverIdFor(booking, leg)) return false;
     const timing = completionTiming(booking, leg, new Date(), "");
     return timing.ok === true || timing.early === true;
@@ -430,13 +430,15 @@
     if (view === "completed") return done;
     if (done) return false;
     if (view === "attention") return missingOperational(job.booking, job.leg).length > 0;
-    const today = startOfDay(now);
-    const tomorrow = addDays(today, 1);
-    if (!job.pickup) return view === "upcoming";
-    if (job.pickup < today) return false;
-    if (view === "today") return job.pickup >= today && job.pickup < tomorrow;
-    if (view === "tomorrow") return job.pickup >= tomorrow && job.pickup < addDays(tomorrow, 1);
-    return job.pickup >= today;
+    const today = londonDayKey(now);
+    const tomorrowDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const tomorrow = londonDayKey(tomorrowDate);
+    const day = job.pickup ? londonDayKey(job.pickup) : "";
+    if (!day) return view === "upcoming";
+    if (day < today) return false;
+    if (view === "today") return day === today;
+    if (view === "tomorrow") return day === tomorrow;
+    return day >= today;
   }
 
   function matchesDriver(job, driverFilter) {
@@ -542,9 +544,10 @@
       lines.push({ label: "Deposit received", value: moneyLabel(received) });
     }
     lines.push({ label: "Amount paid", value: moneyLabel(effectiveReceivedPence(booking)) });
-    lines.push({ label: "Total outstanding balance", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) });
+    const fareMissingLabel = String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set";
+    lines.push({ label: "Total outstanding balance", value: fare > 0 ? moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking))) : fareMissingLabel });
     const depositStillDue = Math.max(0, required - received);
-    lines.push({ label: "Balance after required deposit", value: moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking) - depositStillDue)) });
+    lines.push({ label: "Balance after required deposit", value: fare > 0 ? moneyLabel(Math.max(0, fare - effectiveReceivedPence(booking) - depositStillDue)) : fareMissingLabel });
     if (summary.kind === "office" || summary.amountToCollectPence == null) {
       lines.push({ label: "Amount currently due", value: fare > 0 ? "Check with the office" : (String(booking.status || "") === "pending" || booking.guestRequest === true ? "Awaiting Quotation" : "Fare Not Set") });
       return lines;

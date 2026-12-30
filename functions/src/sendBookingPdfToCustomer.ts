@@ -4,68 +4,69 @@ import { getTransporter, mailFrom, reminderConfigOk, escapeHtml } from "./driver
 import { confirmationTermsParagraph } from "./terms/bookingTerms";
 import { isQuoteAdmin } from "./quotes/quoteWorkflow";
 import { emailJourneyText } from "./bookings/journeyStops";
+import { resolveCustomerDocument, type CustomerDocumentType, type ResolvedCustomerDocument } from "./documentType";
+import { generateBookingPDF } from "./pdfGenerator";
 
-type EmailDocType =
-  | "confirmation"
-  | "booking_confirmation"
-  | "payment"
-  | "payment_receipt"
-  | "payment_request";
+type EmailDocType = CustomerDocumentType;
 
-const getSubjectLine = (type: EmailDocType, bookingNumber?: string) => {
-  switch (type) {
-    case "payment":
-    case "payment_receipt":
-      return "Your Spires Taxis Payment Receipt";
-    case "payment_request":
-      return `Payment Request - Spires Taxis Booking ${bookingNumber || ""}`.trim();
-    default:
-      return "Your Spires Taxis Booking Confirmation";
-  }
-};
-
-const getIntroCopy = (type: EmailDocType) => {
+const getIntroCopy = (type: EmailDocType, confirmed: boolean) => {
   switch (type) {
     case "payment":
     case "payment_receipt":
       return `<p>We've received your payment. Your receipt is attached below.</p>`;
     case "payment_request":
-      return `<p>This is a payment request for your booking with Spires Taxis. Please arrange payment for the fare amount shown in the attached document.</p>`;
+    case "quote_accepted_payment":
+      return `<p>This is a payment request for your booking with Spires Taxis. Please arrange payment for the fare amount shown in the attached document. This does not confirm the journey.</p>`;
+    case "quote_request":
+      return `<p>We have received your quote request. The attached document is not a booking confirmation.</p>`;
+    case "quote":
+      return `<p>Your quotation is attached. Please review it before accepting. This is not a booking confirmation.</p>`;
+    case "quote_accepted":
+      return `<p>Your quote has been accepted. The journey is not confirmed until any outstanding requirement is complete.</p>`;
+    case "cancelled":
+    case "quote_rejected":
+    case "disputed":
+      return `<p>The attached document records the current status of this journey. It is not a booking confirmation.</p>`;
     default:
-      return `<p>Thank you for booking with Spires Taxis. Your booking details are attached below.</p>`;
+      return confirmed
+        ? `<p>Thank you for booking with Spires Taxis. Your booking details are attached below.</p>`
+        : `<p>Your journey details are attached. This is not a booking confirmation.</p>`;
   }
 };
 
-const getFilenamePrefix = (type: EmailDocType) => {
-  switch (type) {
-    case "payment":
-    case "payment_receipt":
-      return "Payment_Receipt";
-    case "payment_request":
-      return "Payment_Request";
-    default:
-      return "Booking_Confirmation";
+export function staffPdfEmailGate(
+  auth: { token?: { email?: unknown } } | null | undefined,
+  bookingId: string
+): { ok: true } | { ok: false; code: "unauthenticated" | "permission-denied" | "invalid-argument"; message: string } {
+  if (!auth) return { ok: false, code: "unauthenticated", message: "Sign in required." };
+  if (!isQuoteAdmin(String(auth.token?.email || ""))) {
+    return { ok: false, code: "permission-denied", message: "Staff authorisation is required." };
   }
-};
+  if (!bookingId) return { ok: false, code: "invalid-argument", message: "bookingId is required." };
+  return { ok: true };
+}
 
-const ALLOWED_TYPES: EmailDocType[] = [
-  "confirmation",
-  "booking_confirmation",
-  "payment",
-  "payment_receipt",
-  "payment_request",
-];
-
-/** Keep under ~10 MiB callable request limit after base64 expansion (~4/3×). */
-const MAX_INLINE_PDF_BYTES = 4 * 1024 * 1024;
-
-function resolveStorageBucket(): string {
-  const opts = admin.app().options as { storageBucket?: string };
-  if (opts.storageBucket && typeof opts.storageBucket === "string") {
-    return opts.storageBucket;
-  }
-  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "";
-  return project ? `${project}.appspot.com` : "";
+export async function staffCustomerPdfPayload(
+  booking: Record<string, unknown>,
+  requestedType?: string
+): Promise<{
+  resolved: ResolvedCustomerDocument;
+  pdfBuffer: Buffer;
+  filename: string;
+  bookingNumber: string;
+  hirerName: string;
+}> {
+  const resolved = resolveCustomerDocument(booking, requestedType);
+  const bookingNumber = String(booking.bookingNumber || "").trim() || "Spires";
+  const hirerName = String(booking.hirerName || "").trim() || "Customer";
+  const pdfBuffer = await generateBookingPDF(booking, (requestedType || resolved.type) as CustomerDocumentType);
+  return {
+    resolved,
+    pdfBuffer,
+    filename: `${resolved.filenamePrefix}_${bookingNumber}.pdf`,
+    bookingNumber,
+    hirerName,
+  };
 }
 
 async function sendMailWithPdf(params: {
@@ -76,11 +77,13 @@ async function sendMailWithPdf(params: {
   hirerName: string;
   termsParagraph?: string;
   journeyText?: string;
+  subject: string;
+  filename: string;
+  confirmed: boolean;
+  showReviewInvite: boolean;
 }): Promise<void> {
-  const { pdfBuffer, toEmail, pdfType, bookingNumber, hirerName, termsParagraph, journeyText } = params;
-  const subject = getSubjectLine(pdfType, bookingNumber);
-  const introCopy = getIntroCopy(pdfType);
-  const filenamePrefix = getFilenamePrefix(pdfType);
+  const { pdfBuffer, toEmail, pdfType, bookingNumber, hirerName, termsParagraph, journeyText, subject, filename, confirmed, showReviewInvite } = params;
+  const introCopy = getIntroCopy(pdfType, confirmed);
 
   const html = `
       <div style="font-family:sans-serif;font-size:16px;color:#333;">
@@ -92,8 +95,11 @@ async function sendMailWithPdf(params: {
         <p>
           📱 <a href="tel:07776897772">07776 897772</a><br>
           📧 <a href="mailto:bookings@spires-taxis.com">bookings@spires-taxis.com</a><br>
-          🌐 <a href="https://www.spires-taxis.com">www.spires-taxis.com</a><br>
-          ⭐ <a href="https://uk.trustpilot.com/evaluate/spires-taxis.com">Leave a review on Trustpilot</a>
+          🌐 <a href="https://www.spires-taxis.com">www.spires-taxis.com</a>${
+            showReviewInvite
+              ? `<br>\n          ⭐ <a href="https://uk.trustpilot.com/evaluate/spires-taxis.com">Leave a review on Trustpilot</a>`
+              : ""
+          }
         </p>
       </div>`;
 
@@ -104,7 +110,7 @@ async function sendMailWithPdf(params: {
     html,
     attachments: [
       {
-        filename: `${filenamePrefix}_${bookingNumber}.pdf`,
+        filename,
         content: pdfBuffer,
         contentType: "application/pdf",
       },
@@ -113,13 +119,15 @@ async function sendMailWithPdf(params: {
 }
 
 /**
- * Authenticated staff: email a booking PDF.
- * Prefer **pdfBase64** from the admin app (same styled PDF as in the browser) — no Storage rules required.
- * Optional **storagePath** fallback for very large files uploaded by the same user.
+ * Authenticated staff: email a booking PDF generated from the stored booking.
+ * Older clients may still supply pdfBase64; those bytes are ignored so the
+ * subject, body, PDF and filename stay aligned with the server document.
  */
 export const sendBookingPdfToCustomer = functions.https.onCall(async (data, context) => {
-  if (!context.auth) {
-    throw new functions.https.HttpsError("unauthenticated", "Sign in required.");
+  const bookingId = typeof data?.bookingId === "string" ? data.bookingId.trim() : "";
+  const gate = staffPdfEmailGate(context.auth, bookingId);
+  if (!gate.ok) {
+    throw new functions.https.HttpsError(gate.code, gate.message);
   }
 
   if (!reminderConfigOk()) {
@@ -134,103 +142,31 @@ export const sendBookingPdfToCustomer = functions.https.onCall(async (data, cont
     throw new functions.https.HttpsError("invalid-argument", "toEmail is required.");
   }
 
-  let pdfType = (data?.pdfType as EmailDocType) || "booking_confirmation";
-  if (!ALLOWED_TYPES.includes(pdfType)) {
-    pdfType = "booking_confirmation";
+  const snap = await admin.firestore().collection("bookings").doc(bookingId).get();
+  if (!snap.exists) {
+    throw new functions.https.HttpsError("not-found", "Booking not found.");
   }
+  const booking = { ...(snap.data() || {}) } as Record<string, unknown>;
+  const requestedType = typeof data?.pdfType === "string" ? data.pdfType : "";
+  const payload = await staffCustomerPdfPayload(booking, requestedType);
+  const termsParagraph = payload.resolved.confirmed
+    ? confirmationTermsParagraph(booking as { termsAccepted?: unknown; termsVersion?: unknown; acceptanceMethod?: unknown; termsAcceptedAt?: unknown })
+    : "";
+  const journeyText = emailJourneyText(booking);
 
-  const bookingNumber =
-    typeof data?.bookingNumber === "string" && data.bookingNumber.trim()
-      ? data.bookingNumber.trim()
-      : "Spires";
-  const hirerName =
-    typeof data?.hirerName === "string" && data.hirerName.trim() ? data.hirerName.trim() : "Customer";
-
-  let termsParagraph = "";
-  let journeyText = "";
-  const bookingId = typeof data?.bookingId === "string" ? data.bookingId.trim() : "";
-  if (bookingId && isQuoteAdmin(String(context.auth.token.email || ""))) {
-    const snap = await admin.firestore().collection("bookings").doc(bookingId).get();
-    if (snap.exists) {
-      const booking = snap.data() || {};
-      journeyText = emailJourneyText(booking);
-      if (pdfType === "confirmation" || pdfType === "booking_confirmation") {
-        termsParagraph = confirmationTermsParagraph(booking);
-      }
-    }
-  }
-
-  const pdfBase64Raw = typeof data?.pdfBase64 === "string" ? data.pdfBase64.trim() : "";
-  const comma = pdfBase64Raw.indexOf(",");
-  const pdfBase64 = comma >= 0 ? pdfBase64Raw.slice(comma + 1) : pdfBase64Raw;
-
-  if (pdfBase64.length > 0) {
-    let pdfBuffer: Buffer;
-    try {
-      pdfBuffer = Buffer.from(pdfBase64, "base64");
-    } catch (e) {
-      functions.logger.error("sendBookingPdfToCustomer invalid base64", e);
-      throw new functions.https.HttpsError("invalid-argument", "Invalid PDF data.");
-    }
-    if (pdfBuffer.length === 0) {
-      throw new functions.https.HttpsError("invalid-argument", "Empty PDF.");
-    }
-    if (pdfBuffer.length > MAX_INLINE_PDF_BYTES) {
-      throw new functions.https.HttpsError(
-        "invalid-argument",
-        `PDF is too large to send inline (${Math.round(pdfBuffer.length / 1024)} KB). Use Download, or contact support.`
-      );
-    }
-
-    await sendMailWithPdf({ pdfBuffer, toEmail, pdfType, bookingNumber, hirerName, termsParagraph, journeyText });
-    functions.logger.info(`Booking PDF emailed (inline) ${bookingNumber} to ${toEmail}`);
-    return { success: true as const, to: toEmail, via: "inline" as const };
-  }
-
-  const uid = context.auth.uid;
-  const storagePath = typeof data?.storagePath === "string" ? data.storagePath.trim() : "";
-  if (!storagePath) {
-    throw new functions.https.HttpsError(
-      "invalid-argument",
-      "No PDF attached. Send pdfBase64 from the admin app, or storagePath for large uploads."
-    );
-  }
-
-  const prefix = `admin-email-pdf/${uid}/`;
-  if (!storagePath.startsWith(prefix) || storagePath.includes("..") || storagePath.includes("//")) {
-    throw new functions.https.HttpsError("invalid-argument", "Invalid storage path.");
-  }
-
-  const bucketName = resolveStorageBucket();
-  if (!bucketName) {
-    throw new functions.https.HttpsError("failed-precondition", "Could not resolve Storage bucket for this project.");
-  }
-
-  const bucket = admin.storage().bucket(bucketName);
-  const file = bucket.file(storagePath);
-  const [exists] = await file.exists();
-  if (!exists) {
-    throw new functions.https.HttpsError(
-      "not-found",
-      "Upload not found. Deploy Storage rules for admin-email-pdf, or use the latest admin app (sends PDF inline)."
-    );
-  }
-
-  let pdfBuffer: Buffer;
-  try {
-    const [buf] = await file.download();
-    pdfBuffer = buf;
-  } catch (e) {
-    functions.logger.error("sendBookingPdfToCustomer download failed", e);
-    throw new functions.https.HttpsError("internal", "Could not read uploaded PDF from Storage.");
-  }
-
-  try {
-    await sendMailWithPdf({ pdfBuffer, toEmail, pdfType, bookingNumber, hirerName, termsParagraph, journeyText });
-  } finally {
-    await file.delete().catch((err) => functions.logger.warn("Temp PDF delete failed", err));
-  }
-
-  functions.logger.info(`Booking PDF emailed (storage) ${bookingNumber} to ${toEmail}`);
-  return { success: true as const, to: toEmail, via: "storage" as const };
+  await sendMailWithPdf({
+    pdfBuffer: payload.pdfBuffer,
+    toEmail,
+    pdfType: payload.resolved.type,
+    bookingNumber: payload.bookingNumber,
+    hirerName: payload.hirerName,
+    termsParagraph,
+    journeyText,
+    subject: payload.resolved.subject,
+    filename: payload.filename,
+    confirmed: payload.resolved.confirmed,
+    showReviewInvite: payload.resolved.showReviewInvite,
+  });
+  functions.logger.info(`Booking PDF emailed ${payload.bookingNumber} to ${toEmail}`);
+  return { success: true as const, to: toEmail, via: "server" as const };
 });

@@ -8,13 +8,8 @@ import { airportWaitingDisclaimerTitle, airportWaitingScopeNote, airportWaitingT
 import { executiveRequestNote, formatVehicleTypeLabel, vehicleClassExamples } from "./vehicleTypes";
 import { confirmationTermsParagraph, termsUrlForVersion, CURRENT_BOOKING_TERMS } from "./bookingTerms";
 import { rav4UpgradeCustomerLine } from "./rav4Upgrade";
-const documentTitleMap = {
-    confirmation: "Booking Confirmation",
-    booking_confirmation: "Booking Confirmation",
-    payment: "Payment Receipt",
-    payment_receipt: "Payment Receipt",
-    payment_request: "Payment Request",
-};
+import { parseJourneyInstant } from "./londonTime";
+import { resolveCustomerDocument } from "./documentType";
 const NAVY = "#002147";
 const GOLD = "#C5A572";
 const SLATE = "#0f172a";
@@ -31,29 +26,21 @@ const BANNER_H = 36;
 const FOOTER_H = 72;
 const BOX_PAD = 10;
 function toDate(raw) {
-    if (raw == null || raw === "")
-        return null;
-    if (raw instanceof Date && !Number.isNaN(raw.getTime()))
-        return raw;
-    if (typeof raw === "object" && raw !== null && typeof raw.toDate === "function") {
-        try {
-            const d = raw.toDate();
-            return Number.isNaN(d.getTime()) ? null : d;
-        }
-        catch {
-            return null;
-        }
-    }
-    const d = new Date(String(raw));
-    return Number.isNaN(d.getTime()) ? null : d;
+    return parseJourneyInstant(raw);
 }
 function formatPdfDate(raw) {
     const d = toDate(raw);
-    if (d)
-        return d.toLocaleDateString("en-GB", { timeZone: "Europe/London" });
+    if (d) {
+        return d.toLocaleDateString("en-GB", {
+            timeZone: "Europe/London",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+        });
+    }
     const s = String(raw || "").trim();
     const m = s.match(/^(\d{1,2}\/\d{1,2}\/\d{4})/);
-    return m ? m[1] : s;
+    return m ? m[1] : "";
 }
 function formatPdfTime(raw) {
     const d = toDate(raw);
@@ -62,11 +49,19 @@ function formatPdfTime(raw) {
             timeZone: "Europe/London",
             hour: "2-digit",
             minute: "2-digit",
+            hourCycle: "h23",
         });
     }
     const s = String(raw || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}T/.test(s))
+        return "";
     const m = s.match(/(\d{1,2}:\d{2})/);
     return m ? m[1] : "";
+}
+function formatPdfDateTime(raw) {
+    const date = formatPdfDate(raw);
+    const time = formatPdfTime(raw);
+    return [date, time].filter(Boolean).join(", ");
 }
 function formatPaymentMethod(method) {
     const raw = String(method || "").trim();
@@ -88,7 +83,7 @@ function paymentCopy(type, booking, hasFare) {
     const receivedPounds = effectiveReceivedPence(booking) / 100;
     const totalPounds = Number(booking.actualFare) || 0;
     const latest = Array.isArray(booking.paymentEntries) ? booking.paymentEntries[booking.paymentEntries.length - 1] : null;
-    if (type === 'payment_request' && hasFare) {
+    if ((type === 'payment_request' || type === 'quote_accepted_payment') && hasFare) {
         const balance = Math.max(0, totalPounds - receivedPounds);
         const depositDue = booking.depositRequired === true && String(booking.depositStatus || "") !== "paid" && Number(booking.depositAmount || 0) > receivedPounds ? Number(booking.depositAmount) - receivedPounds : 0;
         amount = '£' + (depositDue > 0 ? Math.min(balance, depositDue) : balance).toFixed(2);
@@ -100,7 +95,7 @@ function paymentCopy(type, booking, hasFare) {
     const isPartial = booking.paymentStatus === "partial";
     const isCompleted = booking.status === "completed";
     const isPaymentReceipt = type === "payment" || type === "payment_receipt";
-    const isPaymentRequest = type === "payment_request";
+    const isPaymentRequest = type === "payment_request" || type === "quote_accepted_payment";
     let methodLine;
     if (isPaymentRequest && hasFare) {
         methodLine = `Payment Required - ${method}`;
@@ -122,7 +117,7 @@ function paymentCopy(type, booking, hasFare) {
 function pageContentBottom(doc) {
     return doc.page.height - FOOTER_H - 12;
 }
-function drawFooter(doc) {
+function drawFooter(doc, showReviewInvite = true) {
     const w = doc.page.width;
     const y = doc.page.height - FOOTER_H;
     doc.save();
@@ -140,21 +135,23 @@ function drawFooter(doc) {
         width: w - PAGE_MARGIN * 2,
         align: "center",
     });
-    doc
-        .fillColor(GOLD)
-        .fontSize(8)
-        .text("We'd love your feedback!", PAGE_MARGIN, y + 44, {
-        width: w - PAGE_MARGIN * 2,
-        align: "center",
-    });
-    doc
-        .fillColor(GOOGLE_BLUE)
-        .fontSize(8)
-        .text("Leave a Review on Google", PAGE_MARGIN, y + 56, {
-        width: w - PAGE_MARGIN * 2,
-        align: "center",
-        link: "https://g.page/r/CWu0N7lUD-YKEAI/review",
-    });
+    if (showReviewInvite) {
+        doc
+            .fillColor(GOLD)
+            .fontSize(8)
+            .text("We'd love your feedback!", PAGE_MARGIN, y + 44, {
+            width: w - PAGE_MARGIN * 2,
+            align: "center",
+        });
+        doc
+            .fillColor(GOOGLE_BLUE)
+            .fontSize(8)
+            .text("Leave a Review on Google", PAGE_MARGIN, y + 56, {
+            width: w - PAGE_MARGIN * 2,
+            align: "center",
+            link: "https://g.page/r/CWu0N7lUD-YKEAI/review",
+        });
+    }
     doc.restore();
 }
 function drawHeader(doc, bookingNumber) {
@@ -241,7 +238,7 @@ function detailRow(doc, x, y, width, label, value) {
         .text(value || "", x + labelW + 6, y, { width: valueW, align: "right" });
     return doc.page === rowPage ? y + h + 5 : doc.y + 5;
 }
-function journeyBlock(doc, x, y, width, title, pickupTime, pickupLocation, destination, airportCollection, flightNumber, stops) {
+function journeyBlock(doc, x, y, width, title, pickupTime, pickupLocation, destination, airportCollection, flightNumber, stops, showWhen = true) {
     let cy = y;
     doc
         .fillColor(NAVY)
@@ -249,9 +246,12 @@ function journeyBlock(doc, x, y, width, title, pickupTime, pickupLocation, desti
         .fontSize(9)
         .text(title.toUpperCase(), x, cy, { width, characterSpacing: 0.4 });
     cy += 16;
-    cy = detailRow(doc, x, cy, width, "Date", formatPdfDate(pickupTime));
-    cy = detailRow(doc, x, cy, width, "Pickup time", formatPdfTime(pickupTime));
+    if (showWhen) {
+        cy = detailRow(doc, x, cy, width, "Date", formatPdfDate(pickupTime));
+        cy = detailRow(doc, x, cy, width, "Pickup time", formatPdfTime(pickupTime));
+    }
     const extraStops = Array.isArray(stops) ? stops.filter((stop) => String(stop?.address || "").trim()) : [];
+    const itineraryConflict = extraStops.length >= 2 && (extraStops[0]?.type === "dropoff" || extraStops[extraStops.length - 1]?.type !== "dropoff");
     if (extraStops.length > 2) {
         extraStops.forEach((stop, index) => {
             const kind = stop?.type === "dropoff" ? "Drop off" : "Pickup";
@@ -259,26 +259,28 @@ function journeyBlock(doc, x, y, width, title, pickupTime, pickupLocation, desti
             doc.fillColor(NAVY).font("InterRegular").fontSize(9).text(`${index + 1}. ${kind}: ${stop?.address || ""}${notes}`, x, cy, { width });
             cy = doc.y + 3;
         });
-        doc.fillColor(SLATE).font("InterBold").fontSize(8).text("Extra stops. Agree the fare.", x, cy, { width });
-        cy = doc.y + 8;
+        if (itineraryConflict) {
+            doc.fillColor("#92400e").font("InterBold").fontSize(8).text("Stored itinerary needs checking. The journey order was not changed.", x, cy, { width });
+            cy = doc.y + 8;
+        }
+        else {
+            cy += 6;
+        }
     }
     else {
-        const panelH = 48;
+        const innerW = (width - 28) / 2;
+        const pickupH = doc.font("InterBold").fontSize(9).heightOfString(pickupLocation || "", { width: innerW });
+        const destH = doc.font("InterBold").fontSize(9).heightOfString(destination || "", { width: innerW });
+        const panelH = Math.max(48, 28 + Math.max(pickupH, destH));
         doc.save();
         doc.roundedRect(x, cy, width, panelH, 5).fill(CREAM_PANEL);
         doc.rect(x, cy, 3, panelH).fill(GOLD);
         doc.restore();
-        const innerW = (width - 28) / 2;
-        doc
-            .fillColor(MUTED)
-            .font("InterRegular")
-            .fontSize(8)
-            .text(formatPdfTime(pickupTime), x + 12, cy + 8, { width: innerW, align: "center" });
         doc
             .fillColor(NAVY)
             .font("InterBold")
             .fontSize(9)
-            .text(pickupLocation || "", x + 12, cy + 22, { width: innerW, align: "center" });
+            .text(pickupLocation || "", x + 12, cy + 14, { width: innerW, align: "center" });
         doc.fillColor(GOLD).font("InterBold").fontSize(14).text(">", x + 12 + innerW, cy + 16, {
             width: 16,
             align: "center",
@@ -287,8 +289,12 @@ function journeyBlock(doc, x, y, width, title, pickupTime, pickupLocation, desti
             .fillColor(NAVY)
             .font("InterBold")
             .fontSize(9)
-            .text(destination || "", x + 12 + innerW + 16, cy + 22, { width: innerW, align: "center" });
+            .text(destination || "", x + 12 + innerW + 16, cy + 14, { width: innerW, align: "center" });
         cy += panelH + 8;
+        if (itineraryConflict) {
+            doc.fillColor("#92400e").font("InterBold").fontSize(8).text("Stored itinerary needs checking. The journey order was not changed.", x, cy, { width });
+            cy = doc.y + 8;
+        }
     }
     if (airportCollection) {
         cy = detailRow(doc, x, cy, width, "Airport collection", "Yes");
@@ -300,6 +306,8 @@ function journeyBlock(doc, x, y, width, title, pickupTime, pickupLocation, desti
 }
 export async function generateBookingPDF(booking, type = "booking_confirmation") {
     booking = { ...booking, ...(booking.acceptedServiceTerms || {}) };
+    const resolved = resolveCustomerDocument(booking, type);
+    type = resolved.type;
     const originalFare = Number(booking.issuedQuote?.finalFarePence) / 100 || Number(booking.actualFare) || 0;
     const totalPence = agreedFarePence(booking);
     booking = { ...booking, actualFare: totalPence > 0 ? totalPence / 100 : booking.actualFare };
@@ -310,8 +318,8 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
     doc.on("data", (chunk) => buffers.push(chunk));
     const executiveNote = executiveRequestNote(booking);
     const docTitle = executiveNote && booking.executiveAvailability !== "accepted"
-        ? "Booking request — not confirmed"
-        : documentTitleMap[type] || "Booking Confirmation";
+        ? "Booking request. Not confirmed"
+        : resolved.title;
     const bookingNumber = String(booking.bookingNumber || "");
     const pageW = doc.page.width;
     const contentW = pageW - PAGE_MARGIN * 2;
@@ -326,7 +334,7 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
     const hasFare = Number.isFinite(fareRaw);
     const { amount, methodLine } = paymentCopy(type, { ...booking, actualFare: fareRaw }, hasFare);
     const isPaid = booking.paymentStatus === "paid";
-    const isPaymentRequest = type === "payment_request";
+    const isPaymentRequest = type === "payment_request" || type === "quote_accepted_payment";
     drawHeader(doc, bookingNumber);
     drawBanner(doc, docTitle);
     let y = HEADER_H + BANNER_H + 14;
@@ -384,13 +392,13 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
             if (booking.openReturn === true) {
                 cy += 6;
                 doc.font("InterRegular").fontSize(9).fillColor(SLATE).text(booking.returnPickupTime
-                    ? `Open return. Pickup time now set for ${booking.returnPickupTime}. For a return pickup in Oxford, please give your driver at least 30 minutes' notice. For pickups outside Oxford, contact us to confirm the notice needed. ${booking.returnNoticeNote || ""}`
-                    : `Open return${booking.returnDate ? ` on ${booking.returnDate}` : ""}. Return time to be confirmed. For a return pickup in Oxford, please give your driver at least 30 minutes' notice. For pickups outside Oxford, contact us to confirm the notice needed. ${booking.returnNoticeNote || ""}`, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
+                    ? `Open return. Pickup time now set for ${formatPdfDateTime(booking.returnPickupTime) || formatPdfTime(booking.returnPickupTime)}. For a return pickup in Oxford, please give your driver at least 30 minutes' notice. For pickups outside Oxford, contact us to confirm the notice needed. ${booking.returnNoticeNote || ""}`
+                    : `Open return${booking.returnDate ? ` on ${formatPdfDate(booking.returnDate) || booking.returnDate}` : ""}. Return time to be confirmed. For a return pickup in Oxford, please give your driver at least 30 minutes' notice. For pickups outside Oxford, contact us to confirm the notice needed. ${booking.returnNoticeNote || ""}`, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
                 cy = doc.y + 4;
             }
         }
         else {
-            cy = journeyBlock(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Journey", outboundTime, booking.pickupLocation || booking.pickup || "", booking.destination || "", booking.airportCollection === true, booking.flightNumber, booking.stops);
+            cy = journeyBlock(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Journey", outboundTime, booking.pickupLocation || booking.pickup || "", booking.destination || "", booking.airportCollection === true, booking.flightNumber, booking.stops, false);
         }
         if (booking.vehicleType) {
             cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Vehicle Class", formatVehicleTypeLabel(booking.vehicleType));
@@ -408,7 +416,10 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
                 });
                 cy = doc.y + 6;
             }
-            const rav4Line = rav4UpgradeCustomerLine(booking.rav4Upgrade);
+            const rav4Line = rav4UpgradeCustomerLine(booking.rav4Upgrade)
+                || (booking.rav4UpgradeRequested === true
+                    ? "RAV4 Hybrid requested, subject to confirmation."
+                    : "");
             if (rav4Line) {
                 cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "RAV4 upgrade", rav4Line);
             }
@@ -416,19 +427,7 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
         if (booking.passengers) {
             cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Passengers", String(booking.passengers));
         }
-        if (booking.luggage != null && booking.luggage !== "") {
-            cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Luggage", String(booking.luggage));
-        }
-        if (booking.rav4UpgradeRequested === true && booking.rav4UpgradeStatus !== "approved") {
-            const pending = booking.bookingType === "return"
-                ? "RAV4 request for both journeys. The £" + (Math.round(Number(booking.rav4SupplementPence) || 1500) / 100) + " supplement is not included until we confirm the Toyota RAV4 Hybrid."
-                : "RAV4 request. The £" + (Math.round(Number(booking.rav4SupplementPence) || 1000) / 100) + " supplement is not included until we confirm the Toyota RAV4 Hybrid.";
-            doc.fillColor("#002147").font("InterRegular").fontSize(8).text(pending, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
-            cy = doc.y + 6;
-        }
-        doc.fillColor("#4b5563").font("InterRegular").fontSize(8).text("Your fare includes luggage that fits in the boot of your booked vehicle. Please choose a vehicle with enough boot space for everything you're bringing. If your luggage needs space outside the boot at pickup, a £15 excess luggage charge applies to that journey where the driver can safely carry it. The driver has the final say on whether the luggage can be carried.", leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
-        cy = doc.y + 6;
-        if (booking.airportCollection === true && booking.terminal) {
+        if (booking.terminal) {
             cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Terminal", String(booking.terminal));
         }
         return cy;
@@ -603,7 +602,7 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
                 .text(`Please use booking number ${bookingNumber || "as shown above"} as the payment reference.`, leftX + BOX_PAD, cy, { width: contentW - BOX_PAD * 2 });
             cy += 16;
         }
-        const termsLine = type === "confirmation" || type === "booking_confirmation" ? confirmationTermsParagraph(booking) : "";
+        const termsLine = resolved.confirmed ? confirmationTermsParagraph(booking) : "";
         if (termsLine) {
             doc
                 .fillColor(NAVY)
@@ -613,7 +612,7 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
             cy += 14;
             const pickupWhen = String(booking.pickupTime || booking.dateTime || "").trim();
             if (pickupWhen) {
-                cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Agreed pickup time", pickupWhen);
+                cy = detailRow(doc, leftX + BOX_PAD, cy, contentW - BOX_PAD * 2, "Agreed pickup time", formatPdfDateTime(pickupWhen) || pickupWhen);
             }
             const version = typeof booking.termsVersion === "string" && booking.termsVersion ? booking.termsVersion : CURRENT_BOOKING_TERMS.version;
             const termsUrl = termsUrlForVersion(version) || CURRENT_BOOKING_TERMS.url;
@@ -639,7 +638,7 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
     const pages = doc.bufferedPageRange();
     for (let page = pages.start; page < pages.start + pages.count; page += 1) {
         doc.switchToPage(page);
-        drawFooter(doc);
+        drawFooter(doc, resolved.showReviewInvite);
     }
     doc.end();
     await new Promise((resolve, reject) => {
@@ -657,6 +656,7 @@ export async function generateBookingPDF(booking, type = "booking_confirmation")
 export const __pdfTest = {
     formatPdfDate,
     formatPdfTime,
+    formatPdfDateTime,
     formatPaymentMethod,
 };
 export function registerDocumentFonts(doc) {

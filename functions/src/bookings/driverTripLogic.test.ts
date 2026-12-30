@@ -58,6 +58,8 @@ test("driver payment lines follow deposits already received", () => {
   assert.equal(driverPaymentSummary({ paymentStatus: "paid" }, "outbound").kind, "office");
   assert.equal(line({ paymentStatus: "paid" }, "Fully paid"), undefined);
   assert.equal(line({ paymentStatus: "paid", status: "confirmed" }, "Total agreed fare"), "Fare Not Set");
+  assert.equal(line({ paymentStatus: "pending", status: "allocated" }, "Total outstanding balance"), "Fare Not Set");
+  assert.equal(line({ paymentStatus: "pending", status: "allocated" }, "Balance after required deposit"), "Fare Not Set");
   assert.equal(line({ actualFare: 92, paymentMethod: "account", paymentStatus: "pending" }, "Account booking"), "No payment to collect");
   const partial = { actualFare: 92, paymentStatus: "partial", amountReceivedPence: 3000 };
   assert.equal(line(partial, "Amount currently due"), "£62.00");

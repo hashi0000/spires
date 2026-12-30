@@ -223,6 +223,26 @@ describe("family job helpers", () => {
     expect(payload.cancelledByEmail).toBe("hashim@spires.com");
   });
 
+  it("refuses to rewrite a completed job from Family Jobs", () => {
+    expect(() =>
+      buildFamilyUpdatePayload(
+        job({ id: "done", status: "completed" }),
+        {
+          ...emptyFamilyJobDraft(),
+          pickupLocation: "Didcot",
+          destination: "Luton",
+          pickupDate: "2026-10-16",
+          pickupTime: "11:00",
+          hirerName: "Pat",
+          hirerPhone: "07700 900000",
+          vehicleType: "standard",
+        },
+        "2026-10-16T10:00:00.000Z",
+        { uid: "family", email: "" }
+      )
+    ).toThrow("Completed jobs can only be corrected by the office.");
+  });
+
   it("keeps a website booking pending when still unassigned", () => {
     const payload = buildFamilyUpdatePayload(
       job({ id: "web", status: "pending", uid: "cust" }),

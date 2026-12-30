@@ -2,9 +2,9 @@ import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import * as functions from "firebase-functions/v1";
 import { requireDriver } from "./driverAccess";
-import { FAMILY_DEVICES } from "./familyJobsAuthLogic";
+import { FAMILY_DEVICES, familyDeviceActive } from "./familyJobsAuthLogic";
 import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, hasReturnLeg, tripCharge } from "./driverTripLogic";
-import { finalisedChargesBlock } from "./bookings/finalisedCharges";
+import { completedJourneyBlock, finalisedChargesBlock } from "./bookings/finalisedCharges";
 import { familyOperationalBooking } from "./familyJobsList";
 import { agreedFarePence, effectiveReceivedPence } from "./paymentAmount";
 import { paymentPosition } from "./quotes/fareMath";
@@ -137,6 +137,8 @@ export const driverTripAction = functions.https.onCall(async (data, context) => 
     if (["finalise", "payment"].includes(action) && booking.paymentStatus === "paid" && Number(booking.amountReceivedPence || 0) === 0 && agreedFarePence(booking) > 0) error("failed-precondition", "The office must review this older paid record before any further collection.");
     const finalised = finalisedChargesBlock(booking, leg, action);
     if (finalised) error("failed-precondition", finalised);
+    const completed = completedJourneyBlock(booking, leg, action, ["finalise", "payment"]);
+    if (completed) error("failed-precondition", completed);
     const patch: Record<string, any> = {};
     const timingField = driverHubTimingField(action, leg);
     const reason = String(data.reason || "").trim().slice(0, 300);
@@ -250,7 +252,7 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
   if (!auth || auth.token.familyJobs !== true) error("permission-denied", "Family Jobs access required.");
   const actorUid = auth!.uid;
   const device = (await admin.firestore().collection(FAMILY_DEVICES).doc(actorUid).get()).data();
-  if (!device || device.enabled === false) error("permission-denied", "Sign in again with the Family Jobs code.");
+  if (!familyDeviceActive(device)) error("permission-denied", "Sign in again with the Family Jobs code.");
   const bookingId = String(data?.bookingId || "");
   const requestId = String(data?.requestId || "");
   const leg = data?.leg;
@@ -277,6 +279,8 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
     const action = String(data.action || "");
     const finalised = finalisedChargesBlock(booking, leg, action);
     if (finalised) error("failed-precondition", finalised);
+    const completed = completedJourneyBlock(booking, leg, action, []);
+    if (completed) error("failed-precondition", completed);
     const timingField = driverHubTimingField(action, leg);
     const reason = String(data.reason || "").trim().slice(0, 300);
     if (timingField || action === "job_started") {

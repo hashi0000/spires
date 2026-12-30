@@ -2,14 +2,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bell, Car } from 'lucide-react';
 import { Booking } from '../types/types';
-import {
-  formatPickupDisplay,
-  getBookingPickupDate,
-  returnsToReview,
-} from '../utils/bookingSchedule';
-import { journeyLegs } from '../utils/journeyLegs';
-import { bookingNextAction } from '../utils/bookingNextAction';
-import { effectiveWorkflowStatus } from '../utils/bookingWorkflow';
+import { formatPickupDisplay } from '../utils/bookingSchedule';
+import { buildTodayQueues, type TodayQueueRow } from '../utils/todayQueues';
 import {
   bookingPaceChange,
   beforeAdsBookingsPerDay,
@@ -60,35 +54,15 @@ function formatFuelWeek(value: unknown): string | null {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function startOfLocalDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-function addDays(d: Date, n: number): Date {
-  const next = new Date(d);
-  next.setDate(next.getDate() + n);
-  return next;
-}
-
-type TodayRow = {
-  key: string;
-  booking: Booking;
-  pickupAt: Date;
-  route: string;
-  legLabel?: string;
-  nextAction: string;
-  note?: string;
-};
-
-function routeOf(pickup: string, destination: string): string {
-  return [pickup, destination].map((p) => p.trim()).filter(Boolean).join(' → ') || '—';
-}
+type TodayRow = TodayQueueRow;
 
 function BookingRow({
   row,
+  now,
   onOpenBooking,
 }: {
   row: TodayRow;
+  now: Date;
   onOpenBooking?: (booking: Booking) => void;
 }) {
   const open = () => onOpenBooking?.(row.booking);
@@ -113,7 +87,7 @@ function BookingRow({
         {row.note ? <p className="today-row__note">{row.note}</p> : null}
       </div>
       <div className="today-row__side">
-        <p className="today-row__when">{formatPickupDisplay(row.pickupAt)}</p>
+        <p className="today-row__when">{formatPickupDisplay(row.pickupAt, now)}</p>
         <p className="today-row__action">{row.nextAction}</p>
         {['confirmed', 'allocated'].includes(String(row.booking.status || '')) ||
         row.nextAction.startsWith('Complete') ||
@@ -135,11 +109,13 @@ function Section({
   title,
   rows,
   empty,
+  now,
   onOpenBooking,
 }: {
   title: string;
   rows: TodayRow[];
   empty: string;
+  now: Date;
   onOpenBooking?: (booking: Booking) => void;
 }) {
   return (
@@ -153,7 +129,7 @@ function Section({
       ) : (
         <ul className="today-rows">
           {rows.map((row) => (
-            <BookingRow key={row.key} row={row} onOpenBooking={onOpenBooking} />
+            <BookingRow key={row.key} row={row} now={now} onOpenBooking={onOpenBooking} />
           ))}
         </ul>
       )}
@@ -162,7 +138,6 @@ function Section({
 }
 
 const Dashboard: React.FC<DashboardProps> = ({
-  pendingCustomerBookingsCount,
   bookings,
   desktopRemindersEnabled,
   onDesktopRemindersChange,
@@ -198,101 +173,7 @@ const Dashboard: React.FC<DashboardProps> = ({
     };
   }, []);
 
-  const todayStart = startOfLocalDay(now);
-  const tomorrowStart = addDays(todayStart, 1);
-  const dayAfter = addDays(todayStart, 2);
-
-  const lists = useMemo(() => {
-    const newEnquiries: TodayRow[] = [];
-    const todaysJobs: TodayRow[] = [];
-    const tomorrowsJobs: TodayRow[] = [];
-    const unassigned: TodayRow[] = [];
-    const exceptions: TodayRow[] = [];
-    const exceptionKeys = new Set<string>();
-
-    for (const booking of bookings) {
-      const status = effectiveWorkflowStatus(booking);
-      if (status === 'cancelled') continue;
-
-      if (status === 'pending' || status === 'awaiting_customer_confirmation' || status === 'awaiting_deposit' || status === 'disputed') {
-        const pickup = getBookingPickupDate(booking) || now;
-        newEnquiries.push({
-          key: `enq-${booking.id || booking.bookingNumber}`,
-          booking,
-          pickupAt: pickup,
-          route: routeOf(booking.pickupLocation || '', booking.destination || ''),
-          nextAction: bookingNextAction(booking).label,
-        });
-      }
-
-      for (const leg of journeyLegs(booking, now)) {
-        if (!leg.pickupAt || leg.status === 'cancelled') continue;
-        const t = leg.pickupAt.getTime();
-        const key = `${booking.id || booking.bookingNumber}-${leg.leg}`;
-        const row: TodayRow = {
-          key,
-          booking,
-          pickupAt: leg.pickupAt,
-          route: routeOf(leg.pickupLocation, leg.destination),
-          legLabel: leg.leg === 'return' || journeyLegs(booking).length > 1 ? leg.label : undefined,
-          nextAction: bookingNextAction(booking).label,
-          note: leg.leg === 'return' && !leg.driverId ? 'Driver not confirmed' : undefined,
-        };
-
-        if (leg.status !== 'completed') {
-          if (t >= todayStart.getTime() && t < tomorrowStart.getTime()) {
-            todaysJobs.push(row);
-          } else if (t >= tomorrowStart.getTime() && t < dayAfter.getTime()) {
-            tomorrowsJobs.push(row);
-          }
-        }
-
-        if (
-          (status === 'confirmed' || status === 'allocated' || leg.status === 'confirmed' || leg.status === 'allocated') &&
-          !leg.driverId &&
-          leg.status !== 'completed'
-        ) {
-          unassigned.push({ ...row, key: `unassigned-${key}` });
-        }
-
-        const overdue =
-          leg.status !== 'completed' &&
-          t < now.getTime() - 60 * 1000 &&
-          t >= todayStart.getTime() - 6 * 60 * 60 * 1000;
-        if (overdue) {
-          const ek = `overdue-${key}`;
-          if (!exceptionKeys.has(ek)) {
-            exceptionKeys.add(ek);
-            exceptions.push({ ...row, key: ek, nextAction: 'Overdue incomplete', note: row.note });
-          }
-        }
-      }
-    }
-
-    for (const item of returnsToReview(bookings, now, 0)) {
-      const ek = `review-${item.booking.id || item.booking.bookingNumber}-${item.leg}`;
-      if (exceptionKeys.has(ek)) continue;
-      exceptionKeys.add(ek);
-      exceptions.push({
-        key: ek,
-        booking: item.booking,
-        pickupAt: item.pickupAt,
-        route: routeOf(item.pickupLocation, item.destination),
-        legLabel: 'Return',
-        nextAction: 'Needs review',
-        note: item.driverId ? 'Return still open after outbound completed' : 'Driver not confirmed',
-      });
-    }
-
-    const byTime = (a: TodayRow, b: TodayRow) => a.pickupAt.getTime() - b.pickupAt.getTime();
-    newEnquiries.sort(byTime);
-    todaysJobs.sort(byTime);
-    tomorrowsJobs.sort(byTime);
-    unassigned.sort(byTime);
-    exceptions.sort(byTime);
-
-    return { newEnquiries, todaysJobs, tomorrowsJobs, unassigned, exceptions };
-  }, [bookings, now, todayStart, tomorrowStart, dayAfter]);
+  const lists = useMemo(() => buildTodayQueues(bookings, now), [bookings, now]);
 
   const handleDesktopToggle = async (next: boolean) => {
     await onDesktopRemindersChange(next);
@@ -302,23 +183,36 @@ const Dashboard: React.FC<DashboardProps> = ({
     <div className="today-board">
       <h2>Today</h2>
 
-      {pendingCustomerBookingsCount > 0 ? (
+      {lists.newEnquiries.length > 0 ? (
         <div className="today-alert">
           <Bell className="h-5 w-5 flex-shrink-0" style={{ color: '#b8956a' }} aria-hidden="true" />
           <div>
             <h3>
-              {pendingCustomerBookingsCount} new customer {pendingCustomerBookingsCount === 1 ? 'request' : 'requests'} to review
+              {lists.newEnquiries.length} new {lists.newEnquiries.length === 1 ? 'enquiry' : 'enquiries'} to review
             </h3>
             <p>Open Bookings to quote or confirm.</p>
           </div>
         </div>
       ) : null}
 
-      <Section title="New enquiries" rows={lists.newEnquiries} empty="No new enquiries." onOpenBooking={onOpenBooking} />
-      <Section title="Today's jobs" rows={lists.todaysJobs} empty="No jobs today." onOpenBooking={onOpenBooking} />
-      <Section title="Tomorrow's jobs" rows={lists.tomorrowsJobs} empty="No jobs tomorrow." onOpenBooking={onOpenBooking} />
-      <Section title="Unassigned" rows={lists.unassigned} empty="No unassigned confirmed journeys." onOpenBooking={onOpenBooking} />
-      <Section title="Exceptions" rows={lists.exceptions} empty="No exceptions." onOpenBooking={onOpenBooking} />
+      <Section title="New enquiries" rows={lists.newEnquiries} empty="No new enquiries." now={now} onOpenBooking={onOpenBooking} />
+      <Section title="Today's jobs" rows={lists.todaysJobs} empty="No jobs today." now={now} onOpenBooking={onOpenBooking} />
+      <Section title="Tomorrow's jobs" rows={lists.tomorrowsJobs} empty="No jobs tomorrow." now={now} onOpenBooking={onOpenBooking} />
+      <Section title="Unassigned" rows={lists.unassigned} empty="No unassigned confirmed journeys." now={now} onOpenBooking={onOpenBooking} />
+      <Section title="Exceptions" rows={lists.exceptions} empty="No exceptions." now={now} onOpenBooking={onOpenBooking} />
+
+      <details className="today-reports">
+        <summary>Historical review · {lists.historical.length}</summary>
+        {lists.historical.length === 0 ? (
+          <p className="today-section__empty">No historical journeys waiting for review.</p>
+        ) : (
+          <ul className="today-rows">
+            {lists.historical.map((row) => (
+              <BookingRow key={row.key} row={row} now={now} onOpenBooking={onOpenBooking} />
+            ))}
+          </ul>
+        )}
+      </details>
 
       <div className="today-reminders">
         <label>

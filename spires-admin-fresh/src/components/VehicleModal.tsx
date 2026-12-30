@@ -88,40 +88,14 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 overflow-y-auto"
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
-    >
-      <div
-        className="bg-white rounded-lg shadow-2xl w-full max-w-md mx-auto"
-        style={{
-          maxHeight: '90vh',
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        <div
-          className="p-6 text-white rounded-t-lg"
-          style={{
-            background: 'linear-gradient(to right, #059669, #047857)',
-          }}
-        >
-          <h3 className="text-lg font-medium">
-            {editingVehicle ? '✏️ Edit Vehicle' : '🚗 Add New Vehicle'}
+    <div className="modal-overlay" onClick={handleClose}>
+      <div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="vehicle-modal-title" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-header">
+          <h3 id="vehicle-modal-title" className="modal-title">
+            {editingVehicle ? 'Edit vehicle' : 'Add vehicle'}
           </h3>
-          <p className="text-green-100 text-sm mt-1">
-            {editingVehicle ? 'Update vehicle information' : 'Add a new vehicle to your fleet'}
+          <p className="modal-subtitle">
+            {editingVehicle ? 'Update vehicle information' : 'Add a new vehicle to the fleet'}
           </p>
         </div>
 
@@ -134,7 +108,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                   type="text"
                   value={formData.registration || ''}
                   onChange={(e) => setFormData({ ...formData, registration: e.target.value.toUpperCase() })}
-                  className="w-full p-3 border-2 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200"
+                  className="form-input uppercase"
                   placeholder="AB12 CDE"
                   required
                 />
@@ -147,7 +121,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                     type="text"
                     value={formData.make || ''}
                     onChange={(e) => setFormData({ ...formData, make: e.target.value })}
-                    className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200"
+                    className="form-input"
                     placeholder="Toyota"
                     required
                   />
@@ -158,7 +132,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                     type="text"
                     value={formData.model || ''}
                     onChange={(e) => setFormData({ ...formData, model: e.target.value })}
-                    className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200"
+                    className="form-input"
                     placeholder="Prius"
                     required
                   />
@@ -172,7 +146,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                     type="text"
                     value={formData.year || ''}
                     onChange={(e) => setFormData({ ...formData, year: e.target.value })}
-                    className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200"
+                    className="form-input"
                     placeholder="2023"
                     required
                   />
@@ -183,7 +157,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                     type="text"
                     value={formData.color || ''}
                     onChange={(e) => setFormData({ ...formData, color: e.target.value })}
-                    className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200"
+                    className="form-input"
                     placeholder="White"
                     required
                   />
@@ -203,7 +177,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                       seats: e.target.value === '' ? undefined : Number(e.target.value),
                     })
                   }
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200"
+                  className="form-input"
                   placeholder="e.g. 4"
                 />
               </div>
@@ -218,7 +192,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                         type="date"
                         value={formData.compliance?.motExpiry ?? ''}
                         onChange={(e) => updateCompliance('motExpiry', e.target.value)}
-                        className="flex-1 min-w-[140px] p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                        className="form-input"
                       />
                       <ExpiryStatusBadge value={formData.compliance?.motExpiry} />
                     </div>
@@ -230,7 +204,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                         type="date"
                         value={formData.compliance?.insuranceExpiry ?? ''}
                         onChange={(e) => updateCompliance('insuranceExpiry', e.target.value)}
-                        className="flex-1 min-w-[140px] p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                        className="form-input"
                       />
                       <ExpiryStatusBadge value={formData.compliance?.insuranceExpiry} />
                     </div>
@@ -242,7 +216,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                         type="date"
                         value={formData.compliance?.phLicenceExpiry ?? ''}
                         onChange={(e) => updateCompliance('phLicenceExpiry', e.target.value)}
-                        className="flex-1 min-w-[140px] p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                        className="form-input"
                       />
                       <ExpiryStatusBadge value={formData.compliance?.phLicenceExpiry} />
                     </div>
@@ -254,7 +228,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                         type="date"
                         value={formData.compliance?.taxExpiry ?? ''}
                         onChange={(e) => updateCompliance('taxExpiry', e.target.value)}
-                        className="flex-1 min-w-[140px] p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                        className="form-input"
                       />
                       <ExpiryStatusBadge value={formData.compliance?.taxExpiry} />
                     </div>
@@ -267,7 +241,7 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                 <textarea
                   value={formData.notes || ''}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200"
+                  className="form-input"
                   rows={2}
                   placeholder="Any additional notes about this vehicle"
                 />
@@ -284,38 +258,18 @@ const VehicleModal: React.FC<VehicleModalProps> = ({
                   <span className="text-sm font-medium text-gray-700">Available for bookings</span>
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
-                  Uncheck if the vehicle is off fleet, being serviced, or otherwise not available
+                  Uncheck if the vehicle is off fleet, being serviced, or otherwise not available.
+                  Stored MOT, insurance, licence or tax dates that have passed are shown for review. They do not change this availability setting or the dates on file.
                 </p>
               </div>
             </div>
 
-            <div
-              className="flex justify-end gap-3 p-6 border-t"
-              style={{ backgroundColor: '#f9fafb' }}
-            >
-              <button
-                type="button"
-                onClick={handleClose}
-                className="px-6 py-3 text-gray-700 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 font-medium"
-                style={{ transition: 'all 0.2s' }}
-              >
+            <div className="modal-footer">
+              <button type="button" onClick={handleClose} className="btn btn-secondary">
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="px-6 py-3 text-white rounded-lg font-medium shadow-lg"
-                style={{
-                  background: 'linear-gradient(to right, #059669, #047857)',
-                  transition: 'all 0.2s',
-                }}
-                onMouseOver={(e) => {
-                  e.currentTarget.style.background = 'linear-gradient(to right, #047857, #065f46)';
-                }}
-                onMouseOut={(e) => {
-                  e.currentTarget.style.background = 'linear-gradient(to right, #059669, #047857)';
-                }}
-              >
-                {editingVehicle ? '✓ Update Vehicle' : '🚗 Add Vehicle'}
+              <button type="submit" className="btn btn-primary">
+                {editingVehicle ? 'Update vehicle' : 'Add vehicle'}
               </button>
             </div>
           </form>

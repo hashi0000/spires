@@ -414,10 +414,11 @@ input::placeholder {
 
 .booking-route {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
   gap: 0.75rem;
   flex: 1;
-  min-width: 200px;
+  min-width: 0;
 }
 
 .route-pickup,
@@ -425,6 +426,8 @@ input::placeholder {
   font-weight: 600;
   font-size: 1.05rem;
   color: #0b1c3d;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .route-pickup {
@@ -491,6 +494,9 @@ input::placeholder {
   color: #0b1c3d;
   font-size: 0.95rem;
   text-align: right;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
 }
 
 .booking-card-actions {
@@ -571,14 +577,37 @@ input::placeholder {
   border-radius: 16px;
   width: 100%;
   max-width: 560px;
+  min-width: 0;
+  box-sizing: border-box;
   box-shadow: 0 10px 40px rgba(11, 28, 61, 0.2);
   position: relative;
   text-align: left;
   animation: slideUp 0.3s ease;
   max-height: 90vh;
+  overflow-x: hidden;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+}
+
+.modal-form input,
+.modal-form select,
+.modal-form textarea {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.modal-form .journey-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+@media (max-width: 420px) {
+  .modal-form .journey-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @keyframes slideUp {

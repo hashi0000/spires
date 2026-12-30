@@ -161,38 +161,12 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 overflow-y-auto"
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
-    >
-      <div
-        className="bg-white rounded-lg shadow-2xl w-full max-w-2xl mx-auto"
-        style={{
-          maxHeight: '90vh',
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        <div
-          className="p-6 text-white rounded-t-lg"
-          style={{
-            background: 'linear-gradient(to right, #2563eb, #1d4ed8)',
-          }}
-        >
-          <h3 className="text-lg font-medium">{editingDriver ? '✏️ Edit Driver' : '➕ Add New Driver'}</h3>
-          <p className="text-blue-100 text-sm mt-1">
-            {editingDriver ? 'Update driver information' : 'Add a new driver to your fleet'}
+    <div className="modal-overlay" onClick={handleClose}>
+      <div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="driver-modal-title" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-header">
+          <h3 id="driver-modal-title" className="modal-title">{editingDriver ? 'Edit driver' : 'Add driver'}</h3>
+          <p className="modal-subtitle">
+            {editingDriver ? 'Update driver information' : 'Add a new driver to the fleet'}
           </p>
         </div>
 
@@ -205,7 +179,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                   type="text"
                   value={formData.name || ''}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                   placeholder="Enter full name"
                   required
                 />
@@ -217,7 +191,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                   type="text"
                   value={formData.licenseNumber || ''}
                   onChange={(e) => setFormData({ ...formData, licenseNumber: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                   placeholder="e.g., OX123456"
                   required
                 />
@@ -230,7 +204,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                     type="tel"
                     value={formData.phoneNumber || ''}
                     onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                    className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="form-input"
                     placeholder="07XXXXXXXXX"
                     required
                   />
@@ -241,7 +215,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                     type="date"
                     value={formData.licenseExpiry || ''}
                     onChange={(e) => setFormData({ ...formData, licenseExpiry: e.target.value })}
-                    className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="form-input"
                     required
                   />
                 </div>
@@ -252,7 +226,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                 <select
                   value={formData.staffRole === 'pa' ? 'pa' : 'driver'}
                   onChange={(e) => setFormData({ ...formData, staffRole: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                 >
                   <option value="driver">Driver</option>
                   <option value="pa">Passenger Assistant</option>
@@ -264,7 +238,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                 <select
                   value={formData.defaultVehicleId || ''}
                   onChange={(e) => setFormData({ ...formData, defaultVehicleId: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                 >
                   <option value="">No default vehicle</option>
                   {vehicles.filter((vehicle) => vehicle.id).map((vehicle) => (
@@ -279,7 +253,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                 <select
                   value={formData.secondaryVehicleId || ''}
                   onChange={(e) => setFormData({ ...formData, secondaryVehicleId: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                 >
                   <option value="">No second vehicle</option>
                   {vehicles.filter((vehicle) => vehicle.id && vehicle.id !== formData.defaultVehicleId).map((vehicle) => (
@@ -295,7 +269,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                   type="email"
                   value={formData.email || ''}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                   placeholder="driver@example.com"
                   required
                 />
@@ -315,7 +289,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                           licensing: { ...formData.licensing, badgeNumber: e.target.value, badgeExpiry: formData.licensing?.badgeExpiry ?? '' },
                         })
                       }
-                      className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="form-input"
                       placeholder="Optional"
                     />
                   </div>
@@ -334,7 +308,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                             },
                           })
                         }
-                        className="flex-1 min-w-[140px] p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="form-input"
                       />
                       <ExpiryStatusBadge value={formData.licensing?.badgeExpiry} />
                     </div>
@@ -362,7 +336,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                             },
                           })
                         }
-                        className="flex-1 min-w-[140px] p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
+                        className="form-input"
                       />
                       <DbsExpiryStatusBadge
                         dbsExpiry={formData.compliance?.dbsExpiry}
@@ -409,7 +383,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                             },
                           })
                         }
-                        className="flex-1 min-w-[140px] p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="form-input"
                       />
                       <ExpiryStatusBadge value={formData.compliance?.safeguardingExpiry} />
                     </div>
@@ -526,7 +500,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                 <textarea
                   value={formData.address || ''}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                   placeholder="Full address (optional)"
                   rows={2}
                 />
@@ -537,7 +511,7 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
                 <textarea
                   value={formData.notes || ''}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  className="w-full p-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="form-input"
                   placeholder="Any additional notes (optional)"
                   rows={2}
                 />
@@ -558,22 +532,12 @@ const DriverModal: React.FC<DriverModalProps> = ({ isOpen, onClose, onSubmit, ed
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 p-6 border-t" style={{ backgroundColor: '#f9fafb' }}>
-              <button
-                type="button"
-                onClick={handleClose}
-                className="px-6 py-3 text-gray-700 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 font-medium"
-              >
+            <div className="modal-footer">
+              <button type="button" onClick={handleClose} className="btn btn-secondary">
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="px-6 py-3 text-white rounded-lg font-medium shadow-lg"
-                style={{
-                  background: 'linear-gradient(to right, #2563eb, #1d4ed8)',
-                }}
-              >
-                {editingDriver ? '✓ Update Driver' : '➕ Add Driver'}
+              <button type="submit" className="btn btn-primary">
+                {editingDriver ? 'Update driver' : 'Add driver'}
               </button>
             </div>
           </form>

@@ -229,9 +229,9 @@ export default function QuotePage() {
     : "";
 
   return (
-    <main style={{ maxWidth: 720, margin: "2rem auto", padding: "0 1rem", color: "#1a2332" }}>
+    <main style={{ maxWidth: 720, margin: "2rem auto", padding: "0 1rem", color: "#1a2332", overflowWrap: "anywhere" }}>
       <p style={{ color: "#b8956a", letterSpacing: "0.04em" }}>SPIRES TAXIS</p>
-      <h1 style={{ color: "#002147" }}>Review and confirm booking</h1>
+      <h1 style={{ color: "#002147" }}>Review your quote</h1>
       {!quote && !error ? <p>Loading quote…</p> : null}
       {error ? <p style={{ color: "#991b1b" }}>{error}</p> : null}
       {quote ? (
@@ -259,7 +259,7 @@ export default function QuotePage() {
           {quote.airportCollection ? <p><strong>Flight and collection</strong> {quote.collectionArrangement === "fixed_time" ? "Fixed time collection" : "Flight monitored collection"}{quote.flightNumber ? ` · Flight ${quote.flightNumber}` : ""}{quote.collectionLocation ? ` · ${quote.collectionLocation}` : ""}</p> : null}
           {(quote.paymentRows || []).length
             ? quote.paymentRows.map((item) => <p key={item.label}><strong>{item.label}</strong> {item.value}</p>)
-            : <><p><strong>Total agreed fare</strong> {quote.fareLabel || quote.finalFare}</p><p><strong>Total outstanding balance</strong> {quote.remainingBalance}</p></>}
+            : <><p><strong>Total agreed fare</strong> {quote.fareLabel || quote.finalFare}</p><p><strong>Balance due</strong> {quote.remainingBalance}</p></>}
           <p><strong>Telephone number</strong> {quote.phoneMasked || "Not recorded"}</p>
           {!locked ? <p>{quote.terms}</p> : null}
           {quote.paymentUrl && !rejected && !disputed ? <p><a href={quote.paymentUrl} target="_blank" rel="noopener noreferrer">Pay securely</a></p> : null}
@@ -280,7 +280,7 @@ export default function QuotePage() {
               </label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
                 <button type="submit" disabled={busy} style={{ background: "#002147", color: "#fff", border: 0, borderRadius: 8, padding: "0.75rem 1rem", minHeight: 44 }}>
-                  {busy ? "Working…" : "Confirm My Booking"}
+                  {busy ? "Working…" : "Accept quote"}
                 </button>
                 <button type="button" disabled={busy} onClick={() => setDeclineOpen(true)} style={{ background: "transparent", color: "#002147", border: "1px solid #c9d2dc", borderRadius: 8, padding: "0.75rem 1rem", minHeight: 44 }}>
                   Decline quote

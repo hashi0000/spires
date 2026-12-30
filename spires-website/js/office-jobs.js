@@ -929,6 +929,9 @@
           const actor = /PassengerReadyAt$/.test(row[0]) ? " by the driver" : "";
           return '<p class="action-recorded">' + escapeHtml(row[1]) + " recorded" + actor + escapeHtml(stamp) + "</p>";
         }
+        if (isCompleted(booking) || isCancelled(booking) || booking[prefix + "Status"] === "completed") {
+          return "";
+        }
         return '<button type="button" class="btn" data-waiting="' + row[0] + '">' + row[1] + "</button>";
       }).join("") + "</div>";
   }
@@ -952,6 +955,10 @@
 
   async function saveWaitingMark(booking, job, field, button) {
     if (saving || !field) return;
+    if (isCompleted(booking) || isCancelled(booking)) {
+      setError(document.getElementById("detail-error"), "Completed jobs can only be corrected by the office.");
+      return;
+    }
     const err = document.getElementById("detail-error");
     const legName = job && job.leg === "return" ? "return" : "outbound";
     if (booking[legName + "ChargesFinalisedAt"]) {
@@ -1081,15 +1088,19 @@
       '<section class="detail-block"><h3>Driver notes</h3>' +
       (viewModel.summary ? "<p>" + escapeHtml(viewModel.summary) + "</p>" : "") +
       notes + "</section>" +
-      '<details class="more-actions"><summary>More actions</summary><div class="actions">' +
-      '<button type="button" class="btn" id="edit-job">Edit</button>' +
-      '<button type="button" class="btn btn-danger" id="cancel-job">Cancel job</button>' +
-      "</div></details>" +
+      (isCompleted(booking) || isCancelled(booking)
+        ? ""
+        : '<details class="more-actions"><summary>More actions</summary><div class="actions">' +
+          '<button type="button" class="btn" id="edit-job">Edit</button>' +
+          '<button type="button" class="btn btn-danger" id="cancel-job">Cancel job</button>' +
+          "</div></details>") +
       '<p id="detail-error" class="error" hidden></p>';
     show(sheet, true);
     document.getElementById("close-detail").onclick = closeSheet;
-    document.getElementById("edit-job").onclick = () => openForm(booking);
-    document.getElementById("cancel-job").onclick = () => confirmCancel(booking, job);
+    const editJob = document.getElementById("edit-job");
+    if (editJob) editJob.onclick = () => openForm(booking);
+    const cancelJob = document.getElementById("cancel-job");
+    if (cancelJob) cancelJob.onclick = () => confirmCancel(booking, job);
     const mark = document.getElementById("mark-complete");
     if (mark) mark.onclick = () => confirmComplete(booking, job);
     sheetCard.querySelectorAll("[data-waiting]").forEach(function (button) {
@@ -1486,6 +1497,11 @@
   }
 
   function openForm(booking) {
+    if (booking && isCompleted(booking)) {
+      setError(statusEl, "Completed jobs can only be corrected by the office.");
+      show(statusEl, true);
+      return;
+    }
     const draft = booking ? draftFromBooking(booking) : Object.assign(emptyDraft(), loadDraft());
     editingId = booking ? booking.id : null;
     const places = Array.from(
@@ -1597,6 +1613,12 @@
     const fareFields = fareLocked || executiveHeld || fare == null ? {} : { actualFare: fare };
     try {
       if (existing && existing.id) {
+        if (isCompleted(existing)) {
+          setError(err, "Completed jobs can only be corrected by the office.");
+          saving = false;
+          if (submit) submit.disabled = false;
+          return;
+        }
         const nextStatus = executiveHeld
           ? existing.status === "cancelled" || existing.status === "completed"
             ? existing.status

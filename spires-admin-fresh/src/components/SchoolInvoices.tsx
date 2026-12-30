@@ -150,6 +150,7 @@ const SchoolInvoices: React.FC = () => {
 
   const removeRoute = async (id: string) => {
     if (!vault) return;
+    if (!window.confirm('Remove this saved school route? Existing invoices stay as they are.')) return;
     const updated = routes.filter((r) => r.id !== id);
     try {
       await persist({ ...vault, supplier, routes: updated });

@@ -425,7 +425,7 @@ li + li { margin-top: 0.35rem; }
 }
 .event-jumps { display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; margin: 1rem 0 0; }
 .event-jumps a { font-weight: 600; }
-.event-category, #quote { scroll-margin-top: 6.5rem; }
+.event-category, #quote, #booking { scroll-margin-top: calc(var(--header-h, 88px) + 4.5rem); }
 form.event-quote:has(select[name="bookingType"] option[value="return"]:checked) [data-return-fields] {
   display: block !important;
 }
@@ -1809,7 +1809,7 @@ h3 + .included-list {
 }
 
 #booking {
-  scroll-margin-top: 5.5rem;
+  scroll-margin-top: 8.5rem;
   scroll-margin-bottom: 5rem;
 }
 

@@ -100,12 +100,15 @@ test("keeps the pending review alert and the fuel price note in reports snapshot
       totalBookings={4}
       todaysBookingsCount={1}
       pendingCustomerBookingsCount={2}
-      bookings={[]}
+      bookings={[
+        booking({ id: "enq1", bookingNumber: "SP-ENQ1", status: "pending", pickupTime: "2026-12-31T09:00:00Z", dateTime: "2026-12-31T09:00:00Z" }),
+        booking({ id: "enq2", bookingNumber: "SP-ENQ2", status: "awaiting_customer_confirmation", pickupTime: "2026-12-31T11:00:00Z", dateTime: "2026-12-31T11:00:00Z" }),
+      ]}
       desktopRemindersEnabled={true}
       onDesktopRemindersChange={() => undefined}
     />
   );
-  expect(screen.getByRole("heading", { name: "2 new customer requests to review" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "2 new enquiries to review" })).toBeTruthy();
   expect(screen.getByText(/Open Bookings to quote or confirm/)).toBeTruthy();
   fireEvent.click(screen.getByText("Reports"));
   expect(await screen.findByRole("heading", { name: "UK average fuel prices" })).toBeTruthy();
@@ -178,6 +181,87 @@ test("lists a future return in exceptions when the outbound is already completed
     expect(screen.getByText("London Heathrow Terminal 2 → 10 Beech Crescent OX5 1DN")).toBeTruthy();
     expect(screen.getByText("Needs review")).toBeTruthy();
     expect(screen.getByText("Driver not confirmed")).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("keeps historical unassigned journeys out of the operational unassigned queue", () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+  render(
+    <Dashboard
+      activeDriversCount={1}
+      availableVehiclesCount={1}
+      totalBookings={2}
+      todaysBookingsCount={0}
+      pendingCustomerBookingsCount={0}
+      bookings={[
+        booking({
+          id: "old",
+          bookingNumber: "SP-OLD",
+          status: "confirmed",
+          pickupTime: "2026-01-06T09:00:00Z",
+          dateTime: "2026-01-06T09:00:00Z",
+          driverId: "",
+        }),
+        booking({
+          id: "soon",
+          bookingNumber: "SP-SOON",
+          status: "confirmed",
+          pickupTime: "2027-01-06T09:00:00Z",
+          dateTime: "2027-01-06T09:00:00Z",
+          driverId: "",
+        }),
+      ]}
+      desktopRemindersEnabled={false}
+      onDesktopRemindersChange={() => undefined}
+    />
+  );
+  try {
+    expect(screen.getByRole("heading", { name: "Unassigned" }).parentElement?.textContent).toMatch(/1/);
+    expect(screen.getByText(/SP-SOON/)).toBeTruthy();
+    expect(screen.getByText(/2027/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/Historical review/));
+    expect(screen.getByText(/SP-OLD/)).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("does not list a historical completed and paid return as an exception", () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+  render(
+    <Dashboard
+      activeDriversCount={1}
+      availableVehiclesCount={1}
+      totalBookings={1}
+      todaysBookingsCount={0}
+      pendingCustomerBookingsCount={0}
+      bookings={[
+        booking({
+          id: "paid-return",
+          bookingNumber: "SP-PAIDRET",
+          status: "completed",
+          bookingType: "return",
+          pickupTime: "2026-01-05T09:00:00Z",
+          dateTime: "2026-01-05T09:00:00Z",
+          returnPickupTime: "2026-01-06T18:00:00Z",
+          returnPickupLocation: "Heathrow",
+          returnDestination: "Oxford",
+          paymentStatus: "paid",
+          amountReceivedPence: 8500,
+          actualFare: 85,
+        }),
+      ]}
+      desktopRemindersEnabled={false}
+      onDesktopRemindersChange={() => undefined}
+    />
+  );
+  try {
+    expect(screen.queryByText(/SP-PAIDRET/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Exceptions" }).parentElement?.textContent).toMatch(/0/);
   } finally {
     jest.useRealTimers();
   }

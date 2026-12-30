@@ -1,6 +1,7 @@
 import * as crypto from "crypto";
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import { ADMIN_EMAILS, COLLECTIONS, DEFAULT_SHARE_CONFIG, SPIRES_SHARE_PILOT_ENABLED, SPIRES_SHARE_PUBLIC_ENABLED } from "./defaults";
 import {
   acceptedPassengerCount,
@@ -240,7 +241,7 @@ async function writeAudit(type: AuditEventType, actorEmail: string, refs: Record
     type,
     actorEmail,
     refs,
-    at: admin.firestore.FieldValue.serverTimestamp(),
+    at: FieldValue.serverTimestamp(),
   });
 }
 
@@ -2308,7 +2309,7 @@ export const spiresShareCustomerAction = functions.https.onCall(async (data, con
       {
         earlyDepartureAccepted: accept,
         fourPassengerAccepted: accept,
-        fourPassengerAcceptedAt: accept ? now : admin.firestore.FieldValue.delete(),
+        fourPassengerAcceptedAt: accept ? now : FieldValue.delete(),
       },
       { merge: true }
     );
@@ -2371,8 +2372,8 @@ export const spiresShareCustomerAction = functions.https.onCall(async (data, con
         tx.update(bookingDoc!.ref, {
           reservationStatus: "DROP_OFF_DECLINED",
           sharedDropoffDeclinedAt: now,
-          sharedDropoffAcceptedAt: admin.firestore.FieldValue.delete(),
-          acceptedDropoffProposalVersion: admin.firestore.FieldValue.delete(),
+          sharedDropoffAcceptedAt: FieldValue.delete(),
+          acceptedDropoffProposalVersion: FieldValue.delete(),
           hostedPaymentStatus: "UNPAID",
           paymentStatus: "HOSTED_UNPAID",
         });
@@ -2414,7 +2415,7 @@ export const spiresShareCustomerAction = functions.https.onCall(async (data, con
       tx.update(bookingDoc!.ref, {
         sharedDropoffAcceptedAt: now,
         acceptedDropoffProposalVersion: Number(liveJourney.sharedDropoffProposalVersion || 1),
-        sharedDropoffDeclinedAt: admin.firestore.FieldValue.delete(),
+        sharedDropoffDeclinedAt: FieldValue.delete(),
         ...(liveJourney.paymentStageStatus === "OPEN" && booking.reservationStatus === "PROVISIONAL"
           ? {
               reservationStatus: "PAYMENT_PENDING",
@@ -3067,7 +3068,7 @@ export const spiresShareAdminAction = functions.https.onCall(async (data, contex
           hostedPaymentStatus: paid ? "PAID" : "PAYMENT_PENDING",
           paymentStatus: paid ? "HOSTED_PAID" : "HOSTED_PENDING",
           paidAmountPence: amount,
-          paidAt: paid ? now : admin.firestore.FieldValue.delete(),
+          paidAt: paid ? now : FieldValue.delete(),
         },
         { merge: true }
       );
@@ -3199,7 +3200,7 @@ export const spiresShareAdminAction = functions.https.onCall(async (data, contex
       throw new functions.https.HttpsError("not-found", "Booking not found.");
     }
     await bookingRef.update({ earlyDepartureAccepted: true });
-    await journeyRef.update({ earlyDepartureAcceptedBookingIds: admin.firestore.FieldValue.arrayUnion(bookingId) });
+    await journeyRef.update({ earlyDepartureAcceptedBookingIds: FieldValue.arrayUnion(bookingId) });
     await writeAudit("EARLY_DEPARTURE_ACCEPTED", actor, { journeyId, bookingId });
     const accepted = acceptedPassengerCount(
       bookings.map((row) => (row.id === bookingId ? { ...row, earlyDepartureAccepted: true } : row))
@@ -3545,9 +3546,9 @@ export const spiresShareAdminAction = functions.https.onCall(async (data, contex
         .doc(booking.id)
         .set(
           {
-            sharedDropoffAcceptedAt: admin.firestore.FieldValue.delete(),
-            acceptedDropoffProposalVersion: admin.firestore.FieldValue.delete(),
-            sharedDropoffDeclinedAt: admin.firestore.FieldValue.delete(),
+            sharedDropoffAcceptedAt: FieldValue.delete(),
+            acceptedDropoffProposalVersion: FieldValue.delete(),
+            sharedDropoffDeclinedAt: FieldValue.delete(),
           },
           { merge: true }
         );

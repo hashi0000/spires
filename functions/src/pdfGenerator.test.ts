@@ -25,7 +25,9 @@ const sample = {
 
 describe("branded booking confirmation PDF", () => {
   it("formats dates and payment labels like the admin generator", () => {
-    assert.equal(__pdfTest.formatPdfDate("2026-10-17T04:00:00.000Z"), "17/10/2026");
+    assert.equal(__pdfTest.formatPdfDate("2026-10-17T04:00:00.000Z"), "17 October 2026");
+    assert.equal(__pdfTest.formatPdfTime("2026-12-25T08:00:00.000Z"), "08:00");
+    assert.equal(__pdfTest.formatPdfTime("2026-12-25T08:00"), "08:00");
     assert.match(__pdfTest.formatPdfTime("2026-10-17T04:00:00.000Z"), /^\d{2}:\d{2}$/);
     assert.equal(__pdfTest.formatPaymentMethod("cash"), "CASH");
     assert.equal(__pdfTest.formatPaymentMethod(""), "TO BE CONFIRMED");
@@ -50,7 +52,7 @@ describe("branded booking confirmation PDF", () => {
     assert.match(text, /To be paid by CASH/);
     assert.match(text, /Standard airport charge included/);
     assert.match(text, /Student rate/);
-    assert.match(text, /Leave a Review on Google/);
+    assert.doesNotMatch(text, /Leave a Review on Google/);
     assert.doesNotMatch(text, /Status: confirmed/);
   });
 
@@ -92,7 +94,7 @@ describe("branded booking confirmation PDF", () => {
     );
     const text = pdfText(buf);
     assert.match(text, /18:30/);
-    assert.match(text, /10\/11\/2026/);
+    assert.match(text, /10 November 2026/);
     assert.doesNotMatch(text, /12:13/);
   });
 
@@ -120,7 +122,23 @@ describe("branded booking confirmation PDF", () => {
     const text = pdfText(buf);
     assert.match(text, /Headington Oxford/);
     assert.match(text, /Summertown Oxford/);
-    assert.match(text, /Extra stops. Agree the fare/);
+    assert.doesNotMatch(text, /Extra stops. Agree the fare/);
     assert.match(text, /Drop off/);
+  });
+
+  it("does not title an unconfirmed request as a booking confirmation", async () => {
+    const buf = await generateBookingPDF(
+      { ...sample, status: "pending", source: "customer_app", guestRequest: true, actualFare: undefined },
+      "booking_confirmation"
+    );
+    const text = pdfText(buf);
+    assert.match(text, /QUOTE REQUEST/);
+    assert.doesNotMatch(text, /BOOKING CONFIRMATION/);
+    assert.doesNotMatch(text, /Leave a Review on Google/);
+  });
+
+  it("invites a review on a completed journey PDF", async () => {
+    const buf = await generateBookingPDF({ ...sample, status: "completed", paymentStatus: "paid" }, "payment_receipt");
+    assert.match(pdfText(buf), /Leave a Review on Google/);
   });
 });

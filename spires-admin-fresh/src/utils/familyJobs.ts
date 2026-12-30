@@ -341,6 +341,9 @@ export function buildFamilyUpdatePayload(
   pickupIso: string,
   actor: FamilyActor
 ): Record<string, unknown> {
+  if (isCompletedJob(existing)) {
+    throw new Error("Completed jobs can only be corrected by the office.");
+  }
   const driverId = draft.driverId.trim();
   const fare = Number(draft.actualFare);
   let nextStatus: Booking["status"] = "confirmed";

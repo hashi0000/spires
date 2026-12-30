@@ -176,6 +176,8 @@ export function AdvancedPanel({
             className="share-ops-form"
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
+              if (!merge.source || !merge.target) return;
+              if (!window.confirm("Merge these interest groups? Passengers from the source group will move into the target group.")) return;
               run("merge", async () => { await adminAction({ action: "merge-interest", interestGroupId: merge.source, targetInterestGroupId: merge.target }); });
             }}
           >

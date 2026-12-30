@@ -22,6 +22,7 @@ import BookingActivity from './BookingActivity';
 import { applyRequestedLegStatus, hasTimedReturn, proposedLegacyReturnCorrection, reopenCompletedLeg } from '../utils/journeyLegs';
 import { airportCollectionNotes, vehicleClassRequiredMessage } from '../utils/bookingOps';
 import { getExpiryStatus } from '../utils/driverExpiry';
+import { isFlightMonitoredOutbound, outboundScheduleSource, switchToFlightMonitoredOutbound } from '../utils/flightMonitoredSchedule';
 import { generateSpiresBookingNumber } from '../utils/bookingNumber';
 import { toDatetimeLocalValue, fromDatetimeLocalValue } from '../utils/bookingDateTime';
 import {
@@ -676,8 +677,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
         !isAccountJob && formData.depositRequired === true
           ? (formData.depositStatus === 'paid' ? 'paid' : 'pending')
           : 'not_required',
-      dateTime: dateTimeIso,
-      pickupTime: pickupIso || (flightMonitoredOutbound || formData.pickupTimeToBeConfirmed === true ? '' : pickupIso),
+      dateTime: flightMonitoredOutbound && !pickupIso
+        ? (formData.arrivalDate && formData.landingTime
+          ? fromDatetimeLocalValue(`${String(formData.arrivalDate).slice(0, 10)}T${String(formData.landingTime).trim()}`)
+          : (String(formData.arrivalDate || '').slice(0, 10) || dateTimeIso))
+        : dateTimeIso,
+      pickupTime: flightMonitoredOutbound || formData.pickupTimeToBeConfirmed === true ? (pickupIso || '') : pickupIso,
       allocatedTime:
         editingBooking && formData.allocatedTime
           ? formData.allocatedTime
@@ -1524,7 +1529,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
             )}
 
             {(() => {
-              const outbound = splitLocalDateTime(toDatetimeLocalValue(formData.pickupTime || formData.dateTime));
+              const outbound = splitLocalDateTime(toDatetimeLocalValue(outboundScheduleSource(formData)));
               const ret = splitLocalDateTime(toDatetimeLocalValue(formData.returnPickupTime || ''));
               const setOutboundDateTime = (date: string, time: string) => {
                 setFormData({ ...formData, pickupTime: combineLocalDateTime(date, time) });
@@ -1575,7 +1580,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                         Fixed pickup time
                       </label>
                       <label className="flex items-center gap-2 text-sm text-gray-800">
-                        <input type="radio" name="outbound-schedule" checked={formData.airportCollection === true && formData.collectionArrangement !== 'fixed_time'} onChange={() => setFormData({ ...formData, pickupTimeToBeConfirmed: false, airportCollection: true, collectionArrangement: 'flight_monitored', arrivalDate: formData.arrivalDate || outbound.date })} />
+                        <input type="radio" name="outbound-schedule" checked={formData.airportCollection === true && formData.collectionArrangement !== 'fixed_time'} onChange={() => setFormData(switchToFlightMonitoredOutbound(formData, outbound.date))} />
                         Flight-monitored airport collection
                       </label>
                       <label className="flex items-center gap-2 text-sm text-gray-800">
@@ -1609,7 +1614,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                         <label className="block text-sm font-medium text-gray-700 mb-1">{formData.airportCollection && formData.collectionArrangement !== 'fixed_time' ? 'Pickup time, if agreed' : 'Pickup time *'}</label>
                         <input
                           type="time"
-                          value={outbound.time === '00:00' && formData.airportCollection && formData.collectionArrangement !== 'fixed_time' && !formData.pickupTime ? '' : outbound.time}
+                          value={isFlightMonitoredOutbound(formData) && !formData.pickupTime ? '' : outbound.time}
                           onChange={(e) => setOutboundDateTime(outbound.date || formData.arrivalDate || '', e.target.value)}
                           required={!(formData.airportCollection && formData.collectionArrangement !== 'fixed_time') && formData.pickupTimeToBeConfirmed !== true}
                           className="form-input"
@@ -1718,15 +1723,19 @@ const BookingModal: React.FC<BookingModalProps> = ({
                         }
                         const known = parseKnownTerminal(formData.pickupLocation);
                         setTerminalUnlocked(!known);
-                        setFormData({
+                        const nextArrangement = formData.collectionLocationKind === 'hotel'
+                          ? 'fixed_time'
+                          : (formData.collectionArrangement || 'flight_monitored');
+                        const next = {
                           ...formData,
                           airportCollection: true,
                           airportDropOff: false,
                           terminal: known?.terminal || formData.terminal || '',
                           collectionLocation: known?.label || formData.collectionLocation || formData.pickupLocation || '',
                           collectionLocationKind: formData.collectionLocationKind === 'hotel' ? 'hotel' : 'terminal',
-                          collectionArrangement: formData.collectionArrangement || 'flight_monitored',
-                        });
+                          collectionArrangement: nextArrangement,
+                        };
+                        setFormData(nextArrangement === 'flight_monitored' ? switchToFlightMonitoredOutbound(next, outbound.date) : next);
                       };
                       return (
                         <div className="mb-4">

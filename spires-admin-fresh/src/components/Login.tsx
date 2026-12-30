@@ -104,7 +104,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '1.5rem', textAlign: 'left' }}>
-            <label style={{
+            <label htmlFor="admin-email" style={{
               display: 'block',
               color: '#002147',
               fontWeight: 600,
@@ -114,6 +114,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               Email
             </label>
             <input
+              id="admin-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -131,7 +132,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           </div>
 
           <div style={{ marginBottom: '1.5rem', textAlign: 'left' }}>
-            <label style={{
+            <label htmlFor="admin-password" style={{
               display: 'block',
               color: '#002147',
               fontWeight: 600,
@@ -141,6 +142,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               Password
             </label>
             <input
+              id="admin-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

@@ -207,6 +207,15 @@ await assertFails(updateDoc(doc(family, "bookings/assigned-job"), {
   outboundStatus: "allocated",
   revision: 3,
 }));
+await assertFails(updateDoc(doc(family, "bookings/assigned-job"), {
+  pickupTime: "2026-11-15T11:00:00Z",
+  dateTime: "2026-11-15T11:00:00Z",
+  revision: 3,
+}));
+await assertFails(updateDoc(doc(family, "bookings/assign-done"), {
+  pickupLocation: "Didcot",
+  revision: 3,
+}));
 await assertSucceeds(updateDoc(doc(staff, "bookings/assigned-job"), {
   status: "allocated",
   adminStatus: "allocated",

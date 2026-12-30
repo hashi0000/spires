@@ -38,3 +38,19 @@ export function clientIpFromRequest(rawRequest: {
 export function attemptDocId(ip: string): string {
   return crypto.createHash("sha256").update(ip).digest("hex").slice(0, 32);
 }
+
+export function familyDeviceActive(
+  device: { enabled?: unknown; expiresAt?: { toMillis?: () => number } | string | number | Date } | null | undefined,
+  now = Date.now()
+): boolean {
+  if (!device || device.enabled === false) return false;
+  const raw = device.expiresAt;
+  const expires = raw && typeof raw === "object" && typeof (raw as { toMillis?: () => number }).toMillis === "function"
+    ? (raw as { toMillis: () => number }).toMillis()
+    : raw instanceof Date
+      ? raw.getTime()
+      : typeof raw === "number"
+        ? raw
+        : Date.parse(String(raw || ""));
+  return Number.isFinite(expires) && expires > now;
+}

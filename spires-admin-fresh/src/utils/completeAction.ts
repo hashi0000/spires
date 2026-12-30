@@ -1,5 +1,7 @@
 import { bookingMoney } from "./bookingMoney";
-import { hasTimedReturn, type JourneyLegName } from "./journeyLegs";
+import { hasTimedReturn, journeyLegs, type JourneyLegName } from "./journeyLegs";
+import { completionTimingDecision, legPickup } from "./completionTiming";
+import { effectiveWorkflowStatus } from "./bookingWorkflow";
 import { legPaymentDue, poundsFromPence, type JobCardLeg } from "./jobCardActions";
 
 export type CompleteActionPlan = {
@@ -47,7 +49,8 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
       reason: "account",
     };
   }
-  if (due.kind === "paid" || money.outstandingPence <= 0) {
+  const paidFlag = String(booking.paymentStatus || "").toLowerCase() === "paid";
+  if (due.kind === "paid" || money.outstandingPence <= 0 || paidFlag) {
     return {
       mode: "complete_only",
       amountPence: 0,
@@ -123,4 +126,21 @@ export function completeActionPlan(booking: Record<string, unknown>, leg: JobCar
     primaryLabel: "Mark journey complete",
     reason: "paid",
   };
+}
+
+const QUOTE_STATUSES = new Set(["pending", "awaiting_customer_confirmation", "awaiting_deposit", "quote_rejected", "customer_accepted"]);
+
+/** Hide complete controls for quotes, future journeys, cancelled bookings and completed legs. */
+export function completeActionVisible(booking: Record<string, unknown>, leg: JobCardLeg = "outbound", now: Date = new Date()): boolean {
+  const status = effectiveWorkflowStatus(booking as any);
+  if (status === "cancelled") return false;
+  if (status === "completed" && namedLeg(leg) !== "return") return false;
+  if (QUOTE_STATUSES.has(status)) return false;
+  const journey = namedLeg(leg);
+  const current = journeyLegs(booking as any, now).find((row) => row.leg === journey);
+  if (!current || current.status === "completed" || current.status === "cancelled") return false;
+  const timing = completionTimingDecision({ when: legPickup(booking as any, journey), now });
+  if (!timing.ok && !timing.early) return false;
+  if (current.needsReview) return true;
+  return status === "confirmed" || status === "allocated" || current.status === "confirmed" || current.status === "allocated";
 }

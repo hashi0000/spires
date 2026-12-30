@@ -42,6 +42,7 @@ import { dispatchBlockReason } from "./bookings/dispatchGuard";
 import { completionTimingDecision, legPickup } from "./bookings/completionTiming";
 import { freshCorrectionReason } from "./bookings/correctionGuard";
 import { fareChanged, unauthorisedClientCorrection, unauthorisedClientFareChange } from "./bookings/fareGuard";
+import { unauthorisedCompletedOrFinalisedPatch } from "./bookings/finalisedCharges";
 import { cancellationPatch } from "./bookings/journeyStatus";
 import { leaveEnquiryQueueIfClosed, markEnquiryResponded, reconcileEnquiryQueue } from "./bookings/enquiryQueueHandlers";
 import { skipsTaxisPaymentReceipt, skipsTaxisSideEffects } from "./international/rules";
@@ -111,6 +112,23 @@ export const onBookingWrite = functions.firestore
         at: FieldValue.serverTimestamp(),
       });
       return;
+    }
+    if (before && unauthorisedClientCorrection(context.authType, actorToken)) {
+      const locked = unauthorisedCompletedOrFinalisedPatch(before, after);
+      if (locked) {
+        const restore: Record<string, unknown> = { revision: Number(after.revision || 0) + 1 };
+        for (const [key, value] of Object.entries(locked)) {
+          restore[key] = value === null ? FieldValue.delete() : value;
+        }
+        restore.completedEditBlockedReason = "Completed journeys and finalised charges can only be corrected by the office.";
+        await change.after.ref.set(restore, { merge: true });
+        await change.after.ref.collection("audit").add({
+          action: "unauthorised_completed_or_finalised_edit_reverted",
+          actorUid: context.auth?.uid || "",
+          at: FieldValue.serverTimestamp(),
+        });
+        return;
+      }
     }
     if (before && fareChanged(before, after)) {
       await change.after.ref.collection("audit").add({

@@ -16,6 +16,7 @@ import {
 import { formatVehicleTypeLabel, vehicleClassExamples } from "./vehicleTypes";
 import { airportWaitingTextForBooking } from "./airportWaitingPolicy";
 import { formatLondon } from "./londonTime";
+import { resolveCustomerDocument } from "./generatedDocuments/documentType";
 import "./styles.css";
 
 function portalPaymentRows(booking) {
@@ -32,10 +33,10 @@ function portalPaymentRows(booking) {
   return [
     { label: "Total agreed fare", value: fareLabel },
     { label: "Deposit required", value: depositRequiredPence > 0 ? money(depositRequiredPence) : "No deposit required" },
-    { label: "Deposit received", value: money(depositReceivedPence) },
+    { label: "Deposit paid", value: money(depositReceivedPence) },
     { label: "Amount paid", value: money(paidPence) },
     { label: "Amount currently due", value: fareRecorded ? money(depositStillDue > 0 ? Math.min(outstanding, depositStillDue) : outstanding) : fareLabel },
-    { label: "Total outstanding balance", value: fareRecorded ? money(outstanding) : fareLabel },
+    { label: "Balance due", value: fareRecorded ? money(outstanding) : fareLabel },
     { label: "Balance after required deposit", value: fareRecorded ? money(Math.max(0, outstanding - depositStillDue)) : fareLabel },
   ];
 }
@@ -232,29 +233,20 @@ export default function Dashboard() {
     setShowBookingForm(false);
   };
 
-  const resolvePdfType = (booking) => {
-    if (booking.paymentStatus === "paid") {
-      return "payment_receipt";
-    }
-    if (booking.status === "completed") {
-      return "payment_request";
-    }
-    return "booking_confirmation";
-  };
+  const resolvePdfType = (booking) => resolveCustomerDocument(booking).type;
 
   const handleDownloadPDF = (booking) => {
     // Generate filename: "Name - BookingReference"
     const customerName = (booking.name || "Customer").replace(/[^a-zA-Z0-9\s]/g, "").trim();
     const bookingRef = booking.id ? `CUST${booking.id.slice(0, 6).toUpperCase()}` : "N/A";
-    const fileName = `${customerName} - ${bookingRef}`;
+    const pdfType = resolvePdfType(booking);
+    const fileName = `${customerName} - ${bookingRef} - ${resolveCustomerDocument(booking).filenamePrefix}`;
     
     // Get driver and vehicle data for the booking
     const driver = booking.driverId && drivers[booking.driverId] ? drivers[booking.driverId] : null;
     const vehicle = booking.vehicleId && vehicles[booking.vehicleId] ? vehicles[booking.vehicleId] : null;
     
     // Call PDF generator which will handle download/print with proper filename
-    const pdfType = resolvePdfType(booking);
-
     generateBookingPDF(booking, fileName, driver, vehicle, pdfType);
   };
 
@@ -389,13 +381,13 @@ export default function Dashboard() {
             className={`filter-btn ${statusFilter === "pending" ? "active" : ""}`}
             onClick={() => setStatusFilter("pending")}
           >
-            Pending
+            Request received
           </button>
           <button
             className={`filter-btn ${statusFilter === "awaiting_customer_confirmation" ? "active" : ""}`}
             onClick={() => setStatusFilter("awaiting_customer_confirmation")}
           >
-            Request received
+            Quote awaiting acceptance
           </button>
           <button
             className={`filter-btn ${statusFilter === "confirmed" ? "active" : ""}`}
@@ -433,7 +425,7 @@ export default function Dashboard() {
             <p className="empty-state-subtitle">
               {statusFilter === "all" 
                 ? "Create a new booking to get started."
-                : `No ${statusFilter} bookings.`}
+                : `No ${statusFilter === "pending" ? "request received" : statusFilter === "awaiting_customer_confirmation" ? "quote awaiting acceptance" : statusFilter} bookings.`}
             </p>
           </div>
         ) : (
@@ -456,7 +448,7 @@ export default function Dashboard() {
                       : booking.status === "quote_rejected"
                         ? "Quote declined"
                       : booking.status === "awaiting_customer_confirmation"
-                        ? "Request received"
+                        ? "Quote awaiting acceptance"
                         : booking.status === "pending"
                           ? "Request received"
                           : portalJourneyStatus(booking) === "confirmed"
@@ -475,7 +467,7 @@ export default function Dashboard() {
                   {Array.isArray(booking.stops) && booking.stops.length > 2 ? (
                     <div className="booking-info-row">
                       <span className="info-label">Stops:</span>
-                      <span className="info-value">{booking.stops.map((stop, index) => `${index + 1}. ${stop.type === "dropoff" ? "Drop off" : "Pickup"}: ${stop.address}${stop.notes ? ` (${stop.notes})` : ""}`).join("; ")}. Extra stops. Agree the fare.</span>
+                      <span className="info-value">{booking.stops.map((stop, index) => `${index + 1}. ${stop.type === "dropoff" ? "Drop off" : "Pickup"}: ${stop.address}${stop.notes ? ` (${stop.notes})` : ""}`).join("; ")}</span>
                     </div>
                   ) : null}
                   <div className="booking-info-row">
@@ -670,7 +662,7 @@ export default function Dashboard() {
                     onClick={() => handleDownloadPDF(booking)}
                     className="btn-download"
                   >
-                    Download Confirmation
+                    Download {resolveCustomerDocument(booking).title}
                   </button>
                 </div>
               </div>

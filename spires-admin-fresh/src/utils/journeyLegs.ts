@@ -169,9 +169,16 @@ export function journeyLegs(booking: Booking, now: Date = new Date()): JourneyLe
     returnStatus = "cancelled";
     needsReview = false;
   } else if (!explicitReturn && overall === "completed") {
-    returnStatus = "needs_review";
-    needsReview = true;
-    driverId = "";
+    const returnPassed = Boolean(returnAt && returnAt.getTime() < now.getTime());
+    const paid = String((row as { paymentStatus?: string }).paymentStatus || "").toLowerCase() === "paid";
+    if (returnPassed && paid) {
+      returnStatus = "completed";
+      needsReview = false;
+    } else {
+      returnStatus = "needs_review";
+      needsReview = true;
+      driverId = "";
+    }
     if (!explicitOutbound) outbound.status = "completed";
   } else if (explicitReturn === "needs_review") {
     driverId = explicitReturnDriver;
@@ -207,10 +214,16 @@ export function legsForQuickView(booking: Booking, view: JourneyQuickView, now: 
   const tomorrow = shiftLondonDay(today, 1);
   return journeyLegs(booking, now).filter((leg) => {
     const day = londonDayKey(leg.pickupAt);
-    if (view === "today") return day === today && leg.status !== "cancelled";
-    if (view === "tomorrow") return day === tomorrow && leg.status !== "cancelled";
+    if (view === "today") return day === today && leg.status !== "cancelled" && leg.status !== "completed";
+    if (view === "tomorrow") return day === tomorrow && leg.status !== "cancelled" && leg.status !== "completed";
     if (view === "unassigned") {
-      return leg.status !== "cancelled" && leg.status !== "completed" && !leg.driverId;
+      const overall = overallStatus(booking as LegBooking);
+      return (overall === "confirmed" || overall === "allocated")
+        && Boolean(day)
+        && day >= today
+        && leg.status !== "cancelled"
+        && leg.status !== "completed"
+        && !leg.driverId;
     }
     return Boolean(day) && day >= today && leg.status !== "cancelled" && leg.status !== "completed";
   });

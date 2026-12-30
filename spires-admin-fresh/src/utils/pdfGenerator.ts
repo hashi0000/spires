@@ -18,7 +18,7 @@ import {
   resolveBookingType,
 } from "./bookingJourney";
 
-export type AdminPDFType = "booking_confirmation" | "payment_request" | "payment_receipt";
+export type AdminPDFType = string;
 
 function stopItems(stops: unknown): { type?: string; address?: string; notes?: string }[] {
   if (!Array.isArray(stops) || stops.length < 3) return [];
@@ -769,7 +769,8 @@ export async function generateBookingConfirmationPDF(booking: Booking, driver?: 
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'Spires-Taxis-' + type + '-' + String(booking.bookingNumber || 'booking').replace(/[^a-zA-Z0-9_-]/g, '') + '.pdf';
+    const resolved = (await import('../generatedDocuments/documentType')).resolveCustomerDocument(booking, type);
+    link.download = 'Spires-Taxis-' + resolved.filenamePrefix + '-' + String(booking.bookingNumber || 'booking').replace(/[^a-zA-Z0-9_-]/g, '') + '.pdf';
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) { window.alert(error instanceof Error ? error.message : 'The PDF could not be generated. Please retry.'); }
