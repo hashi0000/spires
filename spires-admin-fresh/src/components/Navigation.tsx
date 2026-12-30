@@ -12,7 +12,7 @@ interface NavigationProps {
 
 const Navigation: React.FC<NavigationProps> = ({ activeTab, setActiveTab, open, onClose, isAdmin = false }) => {
   const groups = [
-    { name: 'Operations', ids: ['dashboard','bookings','customers','fleet','spires-share'] },
+    { name: 'Operations', ids: ['dashboard','bookings','customers','follow-ups','booking-health','fleet','spires-share'] },
     { name: 'Finance', ids: ['account-trips','invoices','school-invoices'] },
     { name: 'Insights and outreach', ids: ['reports','advertising','communications'] },
     { name: 'Settings', ids: ['company-places','link-bookings'] },

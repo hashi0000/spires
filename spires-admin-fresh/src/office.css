@@ -206,3 +206,54 @@
   .admin-main .office-timetable td:nth-child(3)::before { content:"Processed from"; }
   .admin-main .office-timetable td::before { display:block; font-weight:600; color:var(--office-muted); }
 }
+.fu { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+.fu-head,.fu-bar,.fu-tools,.fu-actions,.fu-tabs,.fu-recipients,.fu-check { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; }
+.fu-head { justify-content:space-between; }
+.fu h2,.fu h3,.fu p,.fu ul { margin:0; }
+.fu p,.fu-journey { color:var(--office-muted); font-size:.91rem; }
+.fu-head h2 { margin-bottom:.3rem; font-size:1.4rem; }
+.fu-head > div { flex:1 1 20rem; }
+.fu-tabs { background:#e2eaf2; padding:.4rem; border-radius:14px; gap:.35rem; }
+.fu-tabs button,.fu-recipients button { border:none; border-radius:10px; background:transparent; color:var(--office-ink); font-weight:650; padding:.65rem .85rem; cursor:pointer; min-height:44px; flex:1 1 auto; }
+.fu-tabs span { margin-left:.3rem; padding:.1rem .45rem; background:#ffffffb0; color:var(--office-navy); border-radius:15px; }
+.fu-tabs button[aria-pressed=true],.fu-recipients button[aria-pressed=true] { background:var(--office-navy); color:white; }
+.fu-recipients button { background:#edf2f7; flex:0 1 auto; overflow-wrap:anywhere; }
+.fu-tools input[type=search] { flex:1 1 16rem; width:auto; padding:.65rem; }
+.fu-tools select { width:auto; padding:.5rem 2rem .5rem .7rem; }
+.fu-bar { padding:.8rem 1rem; background:white; border:1px solid var(--office-line); border-radius:14px; box-shadow:var(--office-shadow); }
+.fu-bar strong { margin-right:auto; }
+.fu-check { cursor:pointer; flex-wrap:nowrap; }
+.fu-check input[type=checkbox] { width:20px; height:20px; min-height:0; flex:none; accent-color:var(--office-teal); }
+.fu-list { display:grid; gap:.6rem; grid-template-columns:minmax(0,1fr); }
+.fu-row { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(7rem,auto); gap:1rem; padding:1rem 1.2rem; background:white; border:1px solid var(--office-line); border-radius:14px; box-shadow:var(--office-shadow); overflow-wrap:anywhere; }
+.fu-row:has(input:checked) { border-color:#148278; background:#f0fcfa; }
+.fu-journey { display:flex; gap:.5rem; align-items:baseline; flex-wrap:wrap; }
+.fu-link { background:none; border:0; padding:.25rem 0; font:inherit; color:#075f7d; font-weight:600; font-size:.88rem; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.fu-actions { justify-content:flex-end; }
+.fu ul { list-style:none; padding:0; font-size:.9rem; }
+.fu li+li { margin-top:.4rem; }
+.fu-tag,.fu-high { display:inline-block; padding:.2rem .55rem; font-size:.8rem; font-weight:600; border-radius:10px; background:#e2f2f1; color:#115a58; }
+.fu-high { color:#92361b; background:#fff0e1; }
+.fu-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.7rem; }
+.fu-stats div { padding:1rem; background:#fff; border:1px solid var(--office-line); border-radius:14px; font-size:.88rem; }
+.fu-stats strong { display:block; font-size:1.7rem; }
+.fu-preview { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+.fu-preview iframe { width:100%; height:min(660px,68vh); border:1px solid var(--office-line); border-radius:12px; }
+.fu .fu-notice { padding:1rem; background:#e2f2f1; color:#115a58; border-radius:12px; }
+@media(max-width:1100px) {
+  .fu-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .fu-row > :last-child { grid-column:1/-1; justify-self:start; }
+}
+@media(max-width:650px) {
+  .fu-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .fu-tabs button { padding:.4rem; font-size:.84rem; }
+  .fu-row { grid-template-columns:minmax(0,1fr); padding:.9rem; gap:.55rem; }
+  .fu-stats { gap:.35rem; }
+  .fu-stats div { padding:.55rem; font-size:.77rem; overflow-wrap:anywhere; }
+  .fu-bar strong { flex:1 0 100%; }
+  .fu-actions { justify-content:flex-start; }
+  .fu-actions button,.fu-journey button { min-height:40px; }
+}
+.fu-history { flex-basis:100%; font-size:.84rem; }
+.fu-history summary { color:#075f7d; cursor:pointer; }
+.fu-history ul { padding:.6rem; border-radius:.5rem; background:#edf3f7; margin-top:.4rem; }

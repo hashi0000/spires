@@ -25,6 +25,7 @@ import Drivers from './components/Drivers';
 import Vehicles from './components/Vehicles';
 import Bookings from './components/Bookings';
 import LinkBookings from './components/LinkBookings';
+import FollowUps from './components/FollowUps';
 import Customers from './components/Customers';
 import AccountTrips from './components/AccountTrips';
 import CompanyPlacesSettings from './components/CompanyPlacesSettings';
@@ -56,6 +57,8 @@ const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Today',
   bookings: 'Bookings',
   customers: 'Customers',
+  'follow-ups': 'Customer follow-ups',
+  'booking-health': 'Booking health',
   'account-trips': 'Billing',
   fleet: 'Fleet',
   drivers: 'Fleet',
@@ -570,6 +573,10 @@ const App: React.FC = () => {
             onCreateReturnBooking={handleCreateReturnTrip}
           />
         );
+      case 'follow-ups':
+      case 'booking-health':
+        return <FollowUps key={currentPage} bookings={bookingsHook.bookings} health={currentPage === 'booking-health'}
+          stale={!!bookingsHook.bookingsError} open={handleEditBooking} />;
       case 'customers':
         return (
           <Customers
