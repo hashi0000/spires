@@ -358,7 +358,7 @@ const Customers: React.FC<CustomersProps> = ({ bookings, onUpdateBooking, onOpen
 
         {sortedRows.length > 0 && (
           <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
-            <table className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: '680px' }}>
+            <table className="w-full text-sm office-profiles" style={{ borderCollapse: 'collapse', minWidth: '680px' }}>
               <thead>
                 <tr style={{ background: '#f9fafb', textAlign: 'left' }}>
                   <th style={{ padding: '0.65rem 0.5rem', width: '44px' }} aria-label="Select" />
@@ -399,7 +399,7 @@ const Customers: React.FC<CustomersProps> = ({ bookings, onUpdateBooking, onOpen
                       />
                     </td>
                     <td style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>{sourceLabel(p.source)}</td>
-                    <td style={{ padding: '0.6rem 0.75rem' }}>{p.displayName}</td>
+                    <td style={{ padding: '0.6rem 0.75rem' }}><button type="button" className="office-profile-link" onClick={(e) => { e.stopPropagation(); setSelected(p); }}>{p.displayName}</button></td>
                     <td style={{ padding: '0.6rem 0.75rem' }}>{p.email || '—'}</td>
                     <td style={{ padding: '0.6rem 0.75rem' }}>{p.phone || '—'}</td>
                     <td style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>{formatWhen(p.firstSeen)}</td>

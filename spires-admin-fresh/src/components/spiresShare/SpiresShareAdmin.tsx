@@ -88,7 +88,11 @@ const SpiresShareAdmin: React.FC = () => {
   );
 
   if (error && !state) {
-    return <div className="card"><h3 className="card-title">Spires Share</h3><p className="share-ops-error">{error}</p></div>;
+    return <div className="card"><h3 className="card-title">Spires Share</h3><p role="alert" className="share-ops-error">{error}</p>
+      <button type="button" className="btn btn-secondary" onClick={() => {
+        setError("");
+        void reload().catch(err => setError(getCallableErrorMessage(err)));
+      }}>Retry</button></div>;
   }
   if (!state) {
     return <div className="card"><p className="text-sm text-gray-600">Loading Spires Share…</p></div>;
@@ -117,10 +121,10 @@ const SpiresShareAdmin: React.FC = () => {
         <p className="text-sm text-gray-600 mt-1">Demand led shared private hire. A journey is confirmed only after required places, acceptances, and verified payments.</p>
       </div>
       <nav className="share-ops-nav">
-        <button type="button" className={`btn btn-sm${view === "needs" ? " btn-primary" : ""}`} onClick={() => setView("needs")}>Needs action{needs.length ? ` (${needs.length})` : ""}</button>
-        <button type="button" className={`btn btn-sm${view === "interest" ? " btn-primary" : ""}`} onClick={() => setView("interest")}>Interest</button>
-        <button type="button" className={`btn btn-sm${view === "journeys" ? " btn-primary" : ""}`} onClick={() => setView("journeys")}>Journeys</button>
-        <button type="button" className={`btn btn-sm${view === "advanced" ? " btn-primary" : ""}`} onClick={() => setView("advanced")}>Advanced</button>
+        <button type="button" className={`btn btn-sm${view === "needs" ? " btn-primary" : ""}`} aria-pressed={view === "needs"} onClick={() => setView("needs")}>Needs action{needs.length ? ` (${needs.length})` : ""}</button>
+        <button type="button" className={`btn btn-sm${view === "interest" ? " btn-primary" : ""}`} aria-pressed={view === "interest"} onClick={() => setView("interest")}>Interest</button>
+        <button type="button" className={`btn btn-sm${view === "journeys" ? " btn-primary" : ""}`} aria-pressed={view === "journeys"} onClick={() => setView("journeys")}>Journeys</button>
+        <button type="button" className={`btn btn-sm${view === "advanced" ? " btn-primary" : ""}`} aria-pressed={view === "advanced"} onClick={() => setView("advanced")}>Advanced</button>
       </nav>
       {error ? <p className="share-ops-error">{error}</p> : null}
       {status ? <p className="share-ops-ok">{status}</p> : null}

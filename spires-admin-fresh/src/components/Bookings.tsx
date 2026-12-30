@@ -161,6 +161,8 @@ const customerPdfActionLabel = (booking: Booking) => {
 };
 
 interface BookingsProps {
+  showUpcoming?: boolean;
+  onShortcutHandled?: () => void;
   bookings: Booking[];
   drivers: Driver[];
   vehicles: Vehicle[];
@@ -177,7 +179,7 @@ const Bookings: React.FC<BookingsProps> = ({
   bookings,
   drivers,
   vehicles,
-  onAddBooking,
+  onAddBooking, showUpcoming, onShortcutHandled,
   onEditBooking,
   onSaveBookingDirect,
   onDeleteBooking,
@@ -583,6 +585,12 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
     setBrandFilter('all');
     setQuickView('upcoming');
   };
+  useEffect(() => {
+    if (showUpcoming) {
+      clearFilters();
+      onShortcutHandled?.();
+    }
+  }, [showUpcoming, onShortcutHandled]);
   const setQuickMonth = (monthsAgo: number) => {
     const date = new Date();
     date.setMonth(date.getMonth() - monthsAgo);
@@ -789,7 +797,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
 
   return (
     <div>
-      <JourneyStatsCard />
+      <details className="office-figures"><summary>Completed journey figures</summary><JourneyStatsCard /></details>
       {unansweredCount > 0 ? <p className="text-sm">{unansweredCount} outstanding {unansweredCount === 1 ? 'enquiry is' : 'enquiries are'} awaiting a first response.</p> : null}
       {bookings.filter(b => isPendingIncomingRequest(b)).length > 0 && (
         <div className="alert alert-warning">
@@ -807,7 +815,7 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">Bookings</h2>
-          <div className="flex flex-wrap gap-2">
+          <div className="office-booking-tools">
             <button onClick={exportToCSV} className="btn btn-success btn-sm">
               <Download className="h-4 w-4" />
               Export CSV
@@ -818,9 +826,9 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
             <label className="btn btn-secondary btn-sm" style={{ cursor: importingCsv ? 'wait' : 'pointer' }}>
               <Plus className="h-4 w-4" />
               {importingCsv ? 'Importing…' : 'Import CSV'}
-              <input type="file" accept=".csv" onChange={handleImportCSV} className="hidden" disabled={importingCsv} />
+              <input type="file" accept=".csv" onChange={handleImportCSV} className="office-file" disabled={importingCsv} />
             </label>
-            <button onClick={() => setShowFilters(!showFilters)} className="btn btn-secondary btn-sm">
+            <button aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)} className="btn btn-secondary btn-sm">
               <Filter className="h-4 w-4" />
               Filters
             </button>
@@ -828,24 +836,23 @@ await onSaveBookingDirect(bookingData);        if (existingBooking) {
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                console.log('New Booking button clicked');
                 onAddBooking();
               }} 
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm local-new-booking"
             >
               <Plus className="h-4 w-4" />
               New Booking
             </button>
           </div>
         </div>
-        <div style={{ padding: '0 1.25rem 1rem' }}>
+        <div className="office-booking-search">
           <div className="booking-view-row" role="toolbar" aria-label="Booking views">
             {quickViews.map((view) => (
               <button key={view.id} type="button" className={`booking-view-chip${quickView === view.id ? ' is-active' : ''}`} aria-pressed={quickView === view.id} onClick={() => setQuickView(view.id)}>{view.label}</button>
             ))}
           </div>
           <input aria-label="Search bookings" className="form-input" placeholder="Search customer, booking reference, phone or journey" value={search} onChange={e => setSearch(e.target.value)} />
-          <p className="text-sm text-gray-500" style={{ margin: '0.5rem 0 0' }}>{filteredBookings.length} bookings shown. Upcoming journeys are nearest first. Past journeys are most recent first.</p>
+          <p className="text-sm text-gray-500" style={{ margin: '0.5rem 0 0' }}>{filteredBookings.length} {filteredBookings.length === 1 ? 'booking' : 'bookings'} shown. Upcoming journeys are nearest first. Past journeys are most recent first.</p>
         </div>
         {showFilters && (
         <div className="bg-white p-4 rounded-lg shadow border border-gray-200">

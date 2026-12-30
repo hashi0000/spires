@@ -22,6 +22,8 @@ import { CompleteJobActions } from './CompleteJobActions';
 import { resolveJobCardLeg } from '../utils/jobCardActions';
 
 interface DashboardProps {
+  showEnquiries?: boolean;
+  onShortcutHandled?: () => void;
   activeDriversCount: number;
   availableVehiclesCount: number;
   totalBookings: number;
@@ -119,7 +121,7 @@ function Section({
   onOpenBooking?: (booking: Booking) => void;
 }) {
   return (
-    <section className="today-section" aria-label={title}>
+    <section className={rows.length ? "today-section" : "today-section queue-empty"} aria-label={title}>
       <div className="today-section__head">
         <h3>{title}</h3>
         <span className="today-section__count">{rows.length}</span>
@@ -139,7 +141,7 @@ function Section({
 
 const Dashboard: React.FC<DashboardProps> = ({
   bookings,
-  pendingCustomerBookingsCount,
+  pendingCustomerBookingsCount, showEnquiries, onShortcutHandled,
   desktopRemindersEnabled,
   onDesktopRemindersChange,
   showMarketingPerformance = false,
@@ -176,13 +178,37 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   const lists = useMemo(() => buildTodayQueues(bookings, now), [bookings, now]);
 
+  const [filter, setFilter] = useState('all');
+  useEffect(() => {
+    if (showEnquiries) {
+      setFilter('enquiries');
+      onShortcutHandled?.();
+    }
+  }, [showEnquiries, onShortcutHandled]);
+  const queues = [
+    { id: 'enquiries', title: 'New enquiries', rows: lists.newEnquiries, empty: 'No new enquiries.' },
+    { id: 'today', title: "Today's jobs", rows: lists.todaysJobs, empty: 'No jobs today.' },
+    { id: 'tomorrow', title: "Tomorrow's jobs", rows: lists.tomorrowsJobs, empty: 'No jobs tomorrow.' },
+    { id: 'unassigned', title: 'Unassigned', rows: lists.unassigned, empty: 'No unassigned confirmed journeys.' },
+    { id: 'exceptions', title: 'Exceptions', rows: lists.exceptions, empty: 'No exceptions.' },
+  ];
+
   const handleDesktopToggle = async (next: boolean) => {
     await onDesktopRemindersChange(next);
   };
 
   return (
     <div className="today-board">
-      <h2>Today</h2>
+      <div className="queue-heading">
+        <h2 aria-label="Today">Dispatch overview</h2>
+        <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All queues</button>
+      </div>
+      <div className="queue-tabs" role="group" aria-label="Filter dispatch queues">
+        {queues.map(q => <button type="button" key={q.id} data-queue={q.id} aria-pressed={filter === q.id}
+          onClick={() => setFilter(filter === q.id ? 'all' : q.id)}>
+          <span>{q.title}</span><strong>{q.rows.length}</strong>
+        </button>)}
+      </div>
 
       {lists.newEnquiries.length > 0 ? (
         <div className="today-alert">
@@ -200,11 +226,11 @@ const Dashboard: React.FC<DashboardProps> = ({
         </div>
       ) : null}
 
-      <Section title="New enquiries" rows={lists.newEnquiries} empty="No new enquiries." now={now} onOpenBooking={onOpenBooking} />
-      <Section title="Today's jobs" rows={lists.todaysJobs} empty="No jobs today." now={now} onOpenBooking={onOpenBooking} />
-      <Section title="Tomorrow's jobs" rows={lists.tomorrowsJobs} empty="No jobs tomorrow." now={now} onOpenBooking={onOpenBooking} />
-      <Section title="Unassigned" rows={lists.unassigned} empty="No unassigned confirmed journeys." now={now} onOpenBooking={onOpenBooking} />
-      <Section title="Exceptions" rows={lists.exceptions} empty="No exceptions." now={now} onOpenBooking={onOpenBooking} />
+      <div className="queue-grid">
+        {queues.filter(q => filter === 'all' || q.id === filter).map(q =>
+          <Section key={q.id} title={q.title} rows={q.rows} empty={q.empty} now={now} onOpenBooking={onOpenBooking} />
+        )}
+      </div>
 
       <details className="today-reports">
         <summary>Historical review · {lists.historical.length}</summary>

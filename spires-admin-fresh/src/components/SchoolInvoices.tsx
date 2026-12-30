@@ -63,6 +63,7 @@ const SchoolInvoices: React.FC = () => {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -86,7 +87,7 @@ const SchoolInvoices: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const persist = async (next: SchoolInvoiceVault) => {
     const saved = await persistSchoolInvoiceVault(next);
@@ -361,6 +362,20 @@ const SchoolInvoices: React.FC = () => {
     }
   };
 
+  if (!loading && !vault) {
+    return (
+      <section className="card">
+        <h2>Invoices unavailable</h2>
+        <p role="alert">{error || "We could not load the invoice records."}</p>
+        <button type="button" className="btn btn-primary" onClick={() => {
+          setError("");
+          setLoading(true);
+          setAttempt(value => value + 1);
+        }}>Retry</button>
+      </section>
+    );
+  }
+
   if (loading) {
     return (
       <div className="card">
@@ -405,7 +420,7 @@ const SchoolInvoices: React.FC = () => {
           Payment is within 28 days of a valid invoice. Remittance may arrive from two payment systems after 14:00 on working days.
         </p>
         <div style={{ overflowX: "auto" }}>
-          <table className="w-full text-sm" style={{ borderCollapse: "collapse" }}>
+          <table className="w-full text-sm office-timetable" style={{ borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e7eb" }}>
                 <th style={{ padding: "0.5rem" }}>Month transport supplied</th>

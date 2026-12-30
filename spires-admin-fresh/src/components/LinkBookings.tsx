@@ -247,7 +247,7 @@ const LinkBookings: React.FC = () => {
               View Linked Bookings
             </h3>
             <button
-              className="btn btn-secondary"
+              className="btn btn-secondary" aria-expanded={showLinkedBookings}
               onClick={() => {
                 if (!showLinkedBookings) {
                   loadLinkedBookings();
@@ -356,8 +356,8 @@ const LinkBookings: React.FC = () => {
             1. Select Customer
           </h3>
           <div className="form-group">
-            <label className="form-label">Search Customer (by name, email, or phone)</label>
-            <input
+            <label className="form-label" htmlFor="link-search-1">Search Customer (by name, email, or phone)</label>
+              <input id="link-search-1"
               type="text"
               className="form-input"
               placeholder="Type to search..."
@@ -470,8 +470,8 @@ const LinkBookings: React.FC = () => {
           </h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
             <div className="form-group">
-              <label className="form-label">Email</label>
-              <input
+              <label className="form-label" htmlFor="link-search-2">Email</label>
+              <input id="link-search-2"
                 type="email"
                 className="form-input"
                 placeholder="customer@example.com"
@@ -480,8 +480,8 @@ const LinkBookings: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Phone</label>
-              <input
+              <label className="form-label" htmlFor="link-search-3">Phone</label>
+              <input id="link-search-3"
                 type="tel"
                 className="form-input"
                 placeholder="+44 123 456 7890"
@@ -490,8 +490,8 @@ const LinkBookings: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Booking Reference</label>
-              <input
+              <label className="form-label" htmlFor="link-search-4">Booking Reference</label>
+              <input id="link-search-4"
                 type="text"
                 className="form-input"
                 placeholder="SP123456"

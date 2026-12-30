@@ -121,6 +121,7 @@ const GeneralInvoices: React.FC<{
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"save" | "download" | "email" | "delete" | "paid" | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [billingLineKeys, setBillingLineKeys] = useState<string[]>([]);
@@ -151,10 +152,10 @@ const GeneralInvoices: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
-    if (!invoiceDraft || loading) return;
+    if (!invoiceDraft || loading || !vault) return;
     const draftKey = `${invoiceDraft.appendToInvoiceId || "new"}:${invoiceDraft.clientId}:${invoiceDraft.billingLineKeys.join(",")}:${invoiceDraft.bookingNumber}`;
     if (appliedDraftRef.current === draftKey) return;
     appliedDraftRef.current = draftKey;
@@ -275,7 +276,7 @@ const GeneralInvoices: React.FC<{
     window.requestAnimationFrame(() => {
       document.getElementById("general-invoice-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-  }, [invoiceDraft, loading, history, onDraftConsumed, clients]);
+  }, [invoiceDraft, loading, vault, history, onDraftConsumed, clients]);
 
   const persist = async (next: GeneralInvoiceVault) => {
     const withClients = { ...next, clients: next.clients ?? clients };
@@ -1040,6 +1041,20 @@ const GeneralInvoices: React.FC<{
       setBusy(null);
     }
   };
+
+  if (!loading && !vault) {
+    return (
+      <section className="card">
+        <h2>Invoices unavailable</h2>
+        <p role="alert">{error || "We could not load the invoice records."}</p>
+        <button type="button" className="btn btn-primary" onClick={() => {
+          setError("");
+          setLoading(true);
+          setAttempt(value => value + 1);
+        }}>Retry</button>
+      </section>
+    );
+  }
 
   if (loading) {
     return (

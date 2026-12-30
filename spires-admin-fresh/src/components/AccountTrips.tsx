@@ -71,6 +71,8 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
   const [message, setMessage] = useState('');
   const [invoiceClients, setInvoiceClients] = useState<SavedInvoiceClient[]>([]);
   const [invoiceHistory, setInvoiceHistory] = useState<GeneratedGeneralInvoice[]>([]);
+  const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [claimedKeys, setClaimedKeys] = useState<Set<string>>(new Set());
   const [appendInvoiceId, setAppendInvoiceId] = useState('');
 
@@ -82,18 +84,17 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
         setInvoiceClients(vault.clients || []);
         setInvoiceHistory(vault.invoices || []);
         setClaimedKeys(invoicedKeysFromHistory(vault.invoices || []));
+        setHistoryState('ready');
       })
       .catch(() => {
         if (!cancelled) {
-          setInvoiceClients([]);
-          setInvoiceHistory([]);
-          setClaimedKeys(new Set());
+          setHistoryState('error');
         }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const accountBookings = useMemo(() => {
     const seen = new Set<string>();
@@ -296,6 +297,15 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
 
   const linkBooking = linkBookingId ? bookings.find((b) => b.id === linkBookingId) : null;
 
+  if (historyState === 'loading') return <p role="status" className="card">Checking invoice history…</p>;
+  if (historyState === 'error') return (
+    <section className="card">
+      <h2>Invoice history unavailable</h2>
+      <p role="alert">We could not check which trips have already been invoiced. Reload the history before billing.</p>
+      <button className="btn btn-primary" type="button" onClick={() => { setHistoryState('loading'); setAttempt(value => value + 1); }}>Retry</button>
+    </section>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -361,7 +371,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
         <span>
           {readyUnits.length} completed trip{readyUnits.length === 1 ? '' : 's'} ready to invoice in this list.
         </span>
-        <button type="button" className="text-indigo-700 underline" onClick={selectAllReadyForClient}>
+        <button type="button" className="btn btn-secondary" onClick={selectAllReadyForClient}>
           Select all ready for current client
         </button>
       </div>
@@ -393,7 +403,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
               </label>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn btn-primary"
                 disabled={busy || !selectedClient || !appendTarget}
                 onClick={() => createInvoice(appendTarget)}
               >
@@ -404,7 +414,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
             <p className="text-xs text-gray-600">No unpaid invoices for this client yet. Create a new invoice below.</p>
           )}
           <div className="flex flex-col lg:flex-row lg:items-end gap-3">
-            <button type="button" className="btn-primary" disabled={busy || !selectedClient} onClick={() => createInvoice(null)}>
+            <button type="button" className="btn btn-primary" disabled={busy || !selectedClient} onClick={() => createInvoice(null)}>
               Create new invoice from selected trips
             </button>
             <label className="text-sm text-gray-700 flex-1">
@@ -455,7 +465,7 @@ const AccountTrips: React.FC<AccountTripsProps> = ({
             ))}
           </select>
           <div className="flex gap-2">
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => void saveBillingLink()}>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void saveBillingLink()}>
               Save link
             </button>
             <button

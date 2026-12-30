@@ -71,7 +71,7 @@ const Vehicles: React.FC<VehiclesProps> = ({
     <div className="space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Vehicles</h2>
+          <h2 className="text-2xl font-bold text-gray-900">Vehicles <span className="fleet-count">{vehicles.length}</span></h2>
           {vehicles.length > 0 && (
             <p className="text-sm text-gray-500 mt-1">
               {availableCount} available

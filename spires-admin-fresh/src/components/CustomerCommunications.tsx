@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<string, string> = {
 function OfferTable({ rows, empty }: { rows: OfferRow[]; empty: string }) {
   if (!rows.length) return <p>{empty}</p>;
   return (
-    <div style={{ overflowX: "auto" }}>
+    <div style={{ overflowX: "auto" }} tabIndex={0} role="region" aria-label="Offers">
       <table className="admin-table">
         <thead>
           <tr>
@@ -63,8 +63,8 @@ const CustomerCommunications: React.FC = () => {
         <h2 className="card-title">Offers and Messages</h2>
       </div>
       <div className="btn-group" style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
-        <button type="button" className={`btn btn-sm ${tab === "offers" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("offers")}>Offers</button>
-        <button type="button" className={`btn btn-sm ${tab === "messages" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("messages")}>Messages</button>
+        <button type="button" className={`btn btn-sm ${tab === "offers" ? "btn-primary" : "btn-secondary"}`} aria-pressed={tab === "offers"} onClick={() => setTab("offers")}>Offers</button>
+        <button type="button" className={`btn btn-sm ${tab === "messages" ? "btn-primary" : "btn-secondary"}`} aria-pressed={tab === "messages"} onClick={() => setTab("messages")}>Messages</button>
       </div>
 
       {tab === "offers" ? (

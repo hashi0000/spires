@@ -300,3 +300,13 @@ test("opens a booking when a Today row is clicked", () => {
     jest.useRealTimers();
   }
 });
+
+test('the enquiry shortcut opens only enquiries and All queues restores the board', () => {
+  render(<Dashboard activeDriversCount={0} availableVehiclesCount={0} totalBookings={0}
+    todaysBookingsCount={0} pendingCustomerBookingsCount={0} bookings={[]} desktopRemindersEnabled={false}
+    onDesktopRemindersChange={() => undefined} showEnquiries />);
+  expect(screen.getByRole('heading', {name:'New enquiries'})).toBeTruthy();
+  expect(screen.queryByRole('heading', {name:'Exceptions'})).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name:'All queues'}));
+  expect(screen.getByRole('heading', {name:'Exceptions'})).toBeTruthy();
+});

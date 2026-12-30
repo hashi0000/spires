@@ -163,3 +163,12 @@ test('shows one future return when the outbound is already completed', () => {
     jest.useRealTimers();
   }
 });
+
+test('the upcoming shortcut clears saved filters that would hide upcoming jobs', () => {
+  sessionStorage.setItem('spires_admin_booking_filters', JSON.stringify({ search: 'old search', quickView: 'past' }));
+  const handled = jest.fn();
+  render(<Bookings bookings={[]} drivers={[]} vehicles={[]} {...callbacks} showUpcoming onShortcutHandled={handled}/>);
+  expect(handled).toHaveBeenCalled();
+  expect((screen.getByLabelText('Search bookings') as HTMLInputElement).value).toBe('');
+  expect(screen.getByRole('button', {name:'Upcoming'}).getAttribute('aria-pressed')).toBe('true');
+});

@@ -47,6 +47,7 @@ import {
   type CompanyPlace,
 } from './utils/companyPlaces';
 import './styles.css';
+import { navigation } from './utils/constants';
 
 const DESKTOP_REMINDERS_KEY = 'spires_admin_desktop_reminders';
 const UPCOMING_SOON_MS = 48 * 60 * 60 * 1000;
@@ -62,7 +63,7 @@ const PAGE_TITLES: Record<string, string> = {
   invoices: 'Invoices',
   'school-invoices': 'School invoices',
   'spires-share': 'Spires Share',
-  'link-bookings': 'Maintenance: link bookings',
+  'link-bookings': 'Link bookings',
   'company-places': 'Company places',
   reports: 'Business reports',
   advertising: 'Advertising results',
@@ -71,13 +72,22 @@ const PAGE_TITLES: Record<string, string> = {
 
 function initialAdminTab(): string {
   if (typeof window === 'undefined') return 'dashboard';
-  return sessionStorage.getItem(LAST_TAB_KEY) || 'dashboard';
+  const saved = sessionStorage.getItem(LAST_TAB_KEY);
+  if (saved === 'drivers' || saved === 'vehicles') return 'fleet';
+  return navigation.find(item => item.id === saved)?.id || 'dashboard';
 }
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState(initialAdminTab);
+  const [shortcut, setShortcut] = useState<'upcoming' | 'enquiries' | null>(null);
+  const openQueue = (queue: 'upcoming' | 'enquiries') => {
+    setShortcut(queue);
+    setActiveTab(queue === 'upcoming' ? 'bookings' : 'dashboard');
+    window.scrollTo(0, 0);
+  };
+  const consumeShortcut = React.useCallback(() => setShortcut(null), []);
   const [navOpen, setNavOpen] = useState(false);
   const [desktopRemindersEnabled, setDesktopRemindersEnabled] = useState(() =>
     typeof window !== 'undefined' && localStorage.getItem(DESKTOP_REMINDERS_KEY) === 'true'
@@ -120,6 +130,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     sessionStorage.setItem(LAST_TAB_KEY, activeTab);
+    window.scrollTo(0, 0);
   }, [activeTab]);
 
   useEffect(() => {
@@ -242,6 +253,8 @@ const App: React.FC = () => {
     return <Login onLoginSuccess={() => {}} />;
   }
 
+  const page = navigation.find(item => item.id === activeTab);
+  const currentPage = page && (!page.adminOnly || isAdminEmail(user.email)) ? activeTab : 'dashboard';
   const activeDrivers = driversHook.getActiveDrivers();
   const availableVehicles = vehiclesHook.getAvailableVehicles();
   const todaysBookings = bookingsHook.getTodaysBookings();
@@ -483,10 +496,11 @@ const App: React.FC = () => {
   }
 
   const renderContent = () => {
-    switch (activeTab) {
+    switch (currentPage) {
       case 'dashboard':
         return (
           <Dashboard
+            showEnquiries={shortcut === "enquiries"} onShortcutHandled={consumeShortcut}
             activeDriversCount={activeDrivers.length}
             availableVehiclesCount={availableVehicles.length}
             totalBookings={bookingsHook.bookings.length}
@@ -543,6 +557,7 @@ const App: React.FC = () => {
       case 'bookings':
         return (
           <Bookings
+            showUpcoming={shortcut === "upcoming"} onShortcutHandled={consumeShortcut}
             bookings={bookingsHook.bookings}
             drivers={driversHook.drivers}
             vehicles={vehiclesHook.vehicles}
@@ -609,8 +624,9 @@ const App: React.FC = () => {
 
   return (
     <div className="admin-shell">
+      <a className="office-skip" href="#office-content">Skip to content</a>
       <Navigation
-        activeTab={activeTab}
+        activeTab={currentPage}
         setActiveTab={setActiveTab}
         open={navOpen}
         onClose={() => setNavOpen(false)}
@@ -618,15 +634,19 @@ const App: React.FC = () => {
       />
       <div className="admin-workspace">
       <Header
-        pageTitle={PAGE_TITLES[activeTab] || 'Admin dashboard'}
+        pageTitle={PAGE_TITLES[currentPage] || 'Admin dashboard'}
         activeDriversCount={activeDrivers.length}
         availableVehiclesCount={availableVehicles.length}
         pendingCustomerBookingsCount={pendingCustomerBookingsCount}
         upcomingSoonCount={upcomingSoonCount}
         onLogout={handleLogout}
         onOpenMenu={() => setNavOpen(true)}
+        menuOpen={navOpen}
+        onNewBooking={openBookingModal}
+        onViewJobs={() => openQueue("upcoming")}
+        onViewRequests={() => openQueue("enquiries")}
       />
-      <main className="admin-main">
+      <main className="admin-main" id="office-content" tabIndex={-1} data-page={currentPage}>
         {bookingsHook.bookingsError ? (
           <p className="bg-red-50 border border-red-200 text-red-800 p-3 rounded mb-4" role="alert">{bookingsHook.bookingsError}</p>
         ) : null}

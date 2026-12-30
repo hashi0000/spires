@@ -22,6 +22,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -33,7 +34,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       await signInWithEmailAndPassword(auth, email, password);
       onLoginSuccess();
     } catch (err: any) {
-      setError('Invalid email or password');
+      setError(err.code === 'auth/network-request-failed' ? 'Check your internet connection and try again.'
+        : err.code === 'auth/too-many-requests' ? 'Too many attempts. Please try again later.' : 'Invalid email or password');
       setPassword('');
     } finally {
       setLoading(false);
@@ -80,17 +82,10 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               margin: '0 auto 1rem auto'
             }}
           />
-        <p style={{
-          color: '#C5A572',
-          fontWeight: 500,
-          marginBottom: '2rem',
-          fontSize: '0.9rem'
-        }}>
-          Admin Dashboard Access
-        </p>
+        <h1 className="office-login-title">Admin sign in</h1>
 
         {error && (
-          <div style={{
+          <div role="alert" style={{
             background: '#fee2e2',
             color: '#991b1b',
             padding: '0.75rem',
@@ -143,7 +138,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
             </label>
             <input
               id="admin-password"
-              type="password"
+              type={visible ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -159,6 +154,9 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
             />
           </div>
 
+          <button type="button" className="office-reveal" aria-controls="admin-password" onClick={() => setVisible(!visible)}>
+            {visible ? 'Hide password' : 'Show password'}
+          </button>
           <button
             type="submit"
             disabled={loading}
@@ -180,18 +178,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           </button>
         </form>
 
-        <div style={{
-          background: '#f0f9ff',
-          color: '#0c4a6e',
-          padding: '1rem',
-          borderRadius: '8px',
-          marginTop: '1.5rem',
-          fontSize: '0.85rem',
-          borderLeft: '4px solid #002147'
-        }}>
-          <strong>🔒 Secure Access</strong><br />
-          This area is restricted to authorized personnel only.
-        </div>
+        <p className="office-access">For authorised Spires Taxis staff only</p>
       </div>
     </div>
     </>

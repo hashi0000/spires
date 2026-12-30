@@ -214,7 +214,7 @@ const Drivers: React.FC<DriversProps> = ({
       ) : null}
       <div className="flex justify-between items-center flex-wrap gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Drivers</h2>
+          <h2 className="text-2xl font-bold text-gray-900">Drivers <span className="fleet-count">{drivers.length}</span></h2>
           {drivers.length > 0 && (
             <p className="text-sm text-gray-500 mt-1">
               {activeCount} active

@@ -76,7 +76,7 @@ const CompanyPlacesSettings: React.FC = () => {
     try {
       const added = await seedMissingCompanyPlaces();
       await refresh();
-      setMessage(added > 0 ? `Added ${added} missing company places (Oxford and Cotswolds).` : 'All seeded places are already saved. Nothing was added.');
+      setMessage(added > 0 ? `Added ${added} missing company places (Oxford and Cotswolds).` : 'All standard places are already saved. Nothing was added.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not seed company places.');
     } finally {
@@ -129,7 +129,7 @@ const CompanyPlacesSettings: React.FC = () => {
         </div>
         <div className="places-board__actions">
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void onSeed()}>
-            Add missing seeded places
+            Add missing standard places
           </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={startNew}>
             Add place
@@ -206,7 +206,7 @@ const CompanyPlacesSettings: React.FC = () => {
         {loading ? (
           <p className="places-list__empty">Loading places…</p>
         ) : places.length === 0 ? (
-          <p className="places-list__empty">No company places yet. Add missing seeded places or create one.</p>
+          <p className="places-list__empty">No company places yet. Add missing standard places or create one.</p>
         ) : (
           <ul className="places-rows">
             {places.map((place) => (

@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';  // Load after App to avoid overriding styles.css
 
+import './office.css';
+
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );

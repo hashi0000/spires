@@ -68,6 +68,7 @@ export default function BusinessReports({
   const [customTo, setCustomTo] = useState("");
   const [section, setSection] = useState<"overview" | "performance" | "fleet" | "finances" | "reconciliation">("overview");
   const [drill, setDrill] = useState<ReportDrill | null>("revenue");
+  const [attempt, setAttempt] = useState(0);
   const [expenses, setExpenses] = useState<OperatingExpense[]>([]);
   const [expensesState, setExpensesState] = useState<"loading" | "ready" | "error">("loading");
   const [invoices, setInvoices] = useState<GeneratedGeneralInvoice[]>([]);
@@ -107,18 +108,18 @@ export default function BusinessReports({
       setExpensesState("ready");
     }, () => {
       setExpensesState("error");
-      setMessage("Recorded costs could not be loaded.");
+
     });
     return unsub;
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     let active = true;
     loadGeneralInvoiceVault()
       .then((vault) => { if (active) { setInvoices(vault.invoices || []); setInvoicesState("ready"); } })
-      .catch(() => { if (active) { setInvoicesState("error"); setMessage("Account invoices could not be loaded. Booking totals are still shown."); } });
+      .catch(() => { if (active) { setInvoicesState("error"); } });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const range = reportRange(preset, new Date(), { from: customFrom, to: customTo });
   const driverLabels = useMemo(() => Object.fromEntries(drivers.map((driver) => [driver.id || "", driver.name])), [drivers]);
@@ -205,8 +206,15 @@ export default function BusinessReports({
       ) : null}
       <p>{ukDate(report.from)} to {ukDate(report.to)}. {comparison} Dates are United Kingdom dates. Amounts are GBP.</p>
       {message ? <p role="status">{message}</p> : null}
-      {expensesState === "error" ? <p role="alert">Recorded costs failed to load. Cost totals are not a genuine zero.</p> : null}
-      {invoicesState === "error" ? <p role="alert">Account invoices failed to load. Invoice totals are not a genuine zero.</p> : null}
+      {expensesState === "error" || invoicesState === "error" ? (
+        <button type="button" className="btn btn-secondary" onClick={() => {
+          setExpensesState("loading");
+          setInvoicesState("loading");
+          setAttempt(value => value + 1);
+        }}>Retry report data</button>
+      ) : null}
+      {expensesState === "error" ? <p role="alert">Recorded costs are unavailable. Cost totals may be incomplete.</p> : null}
+      {invoicesState === "error" ? <p role="alert">Invoice history is unavailable. Booking totals are still shown.</p> : null}
 
       <div className="advertising-results__presets" role="tablist" aria-label="Report sections">
         {([

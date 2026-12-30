@@ -970,8 +970,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
           cleanedUpdateData.bookingMethod = editingBooking.bookingMethod;
         }
 
-        console.log('📝 Updating booking:', bookingId);
-        console.log('📝 Update data:', cleanedUpdateData);
         let fareNote = '';
         let confirmNote = '';
         const needsPhoneAcceptance = Boolean(editingBooking.quoteIssuedVersion)
@@ -1055,7 +1053,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
         }
         if (confirmNote) setFormData((prev) => ({ ...prev, status: originalStatus as ExtendedBooking['status'] }));
         if (fareNote || confirmNote) window.alert([fareNote, confirmNote].filter(Boolean).join('\n\n'));
-        console.log('✅ Booking updated successfully:', bookingId);
         const depositSource = {
           ...editingBooking,
           depositRequired: editingBooking.depositRequired === true || formData.depositRequired === true,
@@ -1104,7 +1101,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
         if (createPayload.allocatedTime === undefined) delete createPayload.allocatedTime;
 
         await setDoc(doc(db, 'bookings', bookingId), createPayload);
-        console.log('✅ Booking created:', bookingId);
       }
 
       onSubmit && onSubmit({ ...bookingData, id: bookingId });
