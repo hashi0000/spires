@@ -313,7 +313,7 @@ export const recordStaffTermsAcceptance = functions.https.onCall(async (data, co
   };
 });
 
-export const createTermsAcceptanceLink = functions.https.onCall(async (data, context) => {
+export const createTermsAcceptanceLink = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   const actor = requireAdmin(context);
   const bookingId = str(data?.bookingId);
   if (!bookingId) throw httpsError("invalid-argument", "A booking is required.");

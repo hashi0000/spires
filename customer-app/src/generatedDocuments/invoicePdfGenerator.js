@@ -75,11 +75,12 @@ export async function generateInvoicePDF(input) {
             room(height);
             if (rowNumber % 2 === 0)
                 doc.rect(x, y, width, height).fill('#f7f4ec');
+            const rowY = y;
             const values = [description, partIndex ? '' : line.quantity, partIndex ? '' : money(line.unitPence), partIndex ? '' : money(line.netPence), partIndex ? '' : money(line.vatPence) + ' (' + Number(line.vatRatePercent || 0) + '%)', partIndex ? '' : money(line.totalPence)];
             let cx = x;
             for (let index = 0; index < values.length; index += 1) {
                 const value = values[index];
-                doc.font(index === 5 ? 'InterBold' : 'InterRegular').fontSize(8.5).fillColor(brand.navy).text(value, cx + 5, y + 7, { width: widths[index] - 10, align: index ? 'right' : 'left' });
+                doc.font(index === 5 ? 'InterBold' : 'InterRegular').fontSize(8.5).fillColor(brand.navy).text(value, cx + 5, rowY + 7, { width: widths[index] - 10, align: index ? 'right' : 'left' });
                 cx += widths[index];
             }
             y += height;

@@ -7,11 +7,10 @@ import { clientAmountMatchesPayable, paymentClaimAllows, serverPayablePence } fr
 import { paymentAttemptPlan } from "./paymentAttempt";
 import { nextBookingRevision } from "./bookings/bookingRevision";
 
-/** Lazy init: never call `functions.config()` at module load (Firebase deploy analysis times out). */
 let stripeSingleton: Stripe | null = null;
 function getStripe(): Stripe {
   if (!stripeSingleton) {
-    const secretKey = functions.config().stripe?.secret_key;
+    const secretKey = process.env.SPIRES_STRIPE_KEY;
     if (!secretKey) {
       throw new Error("Stripe secret key not configured");
     }
@@ -97,7 +96,7 @@ async function recordCardReceipt(bookingId: string, paymentIntent: Stripe.Paymen
  * Create a payment intent for a booking
  * This is called from the frontend when user clicks "Pay Now"
  */
-export const createPaymentIntent = functions.https.onCall(async (data, context) => {
+export const createPaymentIntent = functions.runWith({ secrets: ["SPIRES_STRIPE_KEY"] }).https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError(
       "unauthenticated",
@@ -105,12 +104,12 @@ export const createPaymentIntent = functions.https.onCall(async (data, context) 
     );
   }
 
-  const secretKey = functions.config().stripe?.secret_key;
+  const secretKey = process.env.SPIRES_STRIPE_KEY;
   if (process.env.FUNCTIONS_EMULATOR === "true" && String(secretKey || "").startsWith("sk_live")) {
     throw new functions.https.HttpsError("failed-precondition", "The emulator refused a live Stripe key.");
   }
   if (!secretKey) {
-    console.error("STRIPE_SECRET_KEY not configured");
+    console.error("SPIRES_STRIPE_KEY not configured");
     throw new functions.https.HttpsError(
       "failed-precondition",
       "Payment system not configured. Please contact support."
@@ -195,7 +194,7 @@ export const createPaymentIntent = functions.https.onCall(async (data, context) 
  * Confirm payment after successful Stripe payment
  * This is called from the frontend after payment is confirmed
  */
-export const confirmPayment = functions.https.onCall(async (data, context) => {
+export const confirmPayment = functions.runWith({ secrets: ["SPIRES_STRIPE_KEY"] }).https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError(
       "unauthenticated",
@@ -266,7 +265,7 @@ export const confirmPayment = functions.https.onCall(async (data, context) => {
  * Must use raw body for signature verification
  * Note: For Firebase Functions v1, we need to use Express middleware to get raw body
  */
-export const stripeWebhook = functions.https.onRequest(async (req, res) => {
+export const stripeWebhook = functions.runWith({ secrets: ["SPIRES_STRIPE_KEY", "SPIRES_STRIPE_WEBHOOK"] }).https.onRequest(async (req, res) => {
   const sig = req.headers["stripe-signature"];
 
   if (!sig) {
@@ -275,10 +274,10 @@ export const stripeWebhook = functions.https.onRequest(async (req, res) => {
     return;
   }
 
-  const secret = functions.config().stripe.webhook_secret;
+  const secret = process.env.SPIRES_STRIPE_WEBHOOK;
 
   if (!secret) {
-    console.error("STRIPE_WEBHOOK_SECRET not set in functions.config()");
+    console.error("SPIRES_STRIPE_WEBHOOK not configured");
     res.status(500).send("Webhook secret not configured");
     return;
   }

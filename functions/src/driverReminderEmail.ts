@@ -1,8 +1,18 @@
+import * as nodemailer from "nodemailer";
 import * as fs from "fs";
 import * as path from "path";
 import * as admin from "firebase-admin";
-import * as functions from "firebase-functions/v1";
-import * as nodemailer from "nodemailer";
+type MailSettings = { email?: { user?: string; pass?: string }; smtp?: { host?: string; port?: string | number } };
+
+function mailSettings(): MailSettings {
+  const raw = process.env.SPIRES_SMTP_CONFIG;
+  if (!raw || process.env.FUNCTIONS_EMULATOR === "true") return {};
+  try {
+    return JSON.parse(raw) as MailSettings;
+  } catch {
+    throw new Error("Invalid SPIRES_SMTP_CONFIG");
+  }
+}
 
 export const ADMIN_EMAIL = "bookings@spires-taxis.com";
 
@@ -33,7 +43,7 @@ export function getTransporter(): nodemailer.Transporter {
     if (process.env.FUNCTIONS_EMULATOR === "true") {
       transporter = localCaptureTransport();
     } else {
-      const config = functions.config();
+      const config = mailSettings();
       transporter = nodemailer.createTransport({
         host: config.smtp?.host || "smtp.ionos.co.uk",
         port: Number(config.smtp?.port || 587),
@@ -49,7 +59,7 @@ export function getTransporter(): nodemailer.Transporter {
 }
 
 export function mailFrom(): string {
-  const config = functions.config();
+  const config = mailSettings();
   const fromUser = config.email?.user || "bookings@spires-taxis.com";
   return `"Spires Taxis" <${fromUser}>`;
 }
@@ -439,5 +449,5 @@ export async function sendDriverManualReminderEmail(params: {
 }
 
 export function reminderConfigOk(): boolean {
-  return !!functions.config().email?.pass;
+  return process.env.FUNCTIONS_EMULATOR === "true" || !!mailSettings().email?.pass;
 }

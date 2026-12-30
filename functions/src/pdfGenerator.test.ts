@@ -142,3 +142,22 @@ describe("branded booking confirmation PDF", () => {
     assert.match(pdfText(buf), /Leave a Review on Google/);
   });
 });
+
+describe("multi-page invoices", () => {
+  it("keeps each line and amount on the invoice across page breaks", async () => {
+    const { generateInvoicePDF } = await import("./invoicePdfGenerator");
+    const lines = Array.from({ length: 35 }, (_, i) => ({
+      description: "Example trip " + (i + 1),
+      quantity: "1", unitPence: 1000, netPence: 1000, vatPence: 0, totalPence: 1000,
+    }));
+    const bytes = await generateInvoicePDF({
+      title: "Invoice", number: "TEST-35", invoiceDate: "2026-12-30",
+      customerName: "Example Customer", supplierName: "Example Supplier",
+      lines, totals: { netPence: 35000, vatPence: 0, totalPence: 35000 },
+    });
+    const content = pdfText(bytes);
+    assert.ok((bytes.toString("latin1").match(/\/Type \/Page\b/g) || []).length > 1);
+    assert.equal((content.match(/Example trip \d+/g) || []).length, 35);
+    assert.match(content, /350\.00/);
+  });
+});

@@ -103,7 +103,7 @@ function isEmail(value: string): boolean {
  * Authenticated staff: email a general invoice PDF to the customer,
  * with a copy to the office mailbox.
  */
-export const sendGeneralInvoiceEmail = functions.https.onCall(async (data, context) => {
+export const sendGeneralInvoiceEmail = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "Sign in required.");
   }
@@ -111,7 +111,7 @@ export const sendGeneralInvoiceEmail = functions.https.onCall(async (data, conte
   if (!reminderConfigOk()) {
     throw new functions.https.HttpsError(
       "failed-precondition",
-      "Email is not configured. Set: firebase functions:config:set email.pass=\"...\" (and smtp.host if needed)."
+      "Email is not configured. Check the SPIRES_SMTP_CONFIG secret."
     );
   }
 

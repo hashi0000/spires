@@ -64,14 +64,7 @@ export { bookingMatchesStatusFilter, shouldSendConfirmation };
 const db = () => admin.firestore();
 
 function allowlist(): string[] {
-  let extra = process.env.PAYMENT_LINK_HOST_ALLOWLIST || "";
-  try {
-    const configured = functions.config().payments?.hosts;
-    if (!extra && configured) extra = String(configured);
-  } catch {
-    /* config is unavailable outside the functions runtime */
-  }
-  return paymentLinkAllowlist(extra);
+  return paymentLinkAllowlist(process.env.PAYMENT_LINK_HOST_ALLOWLIST || "");
 }
 
 function httpsError(code: functions.https.FunctionsErrorCode, message: string): functions.https.HttpsError {
@@ -169,7 +162,7 @@ async function enqueueJob(input: {
   });
 }
 
-export const processEmailJob = functions.firestore.document("emailJobs/{jobId}").onWrite(async (change) => {
+export const processEmailJob = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).firestore.document("emailJobs/{jobId}").onWrite(async (change) => {
   const after = change.after.exists ? change.after.data() : null;
   if (!after || after.status !== "queued") return;
   const ref = change.after.ref;
@@ -1743,7 +1736,7 @@ export const quotePublic = functions.https.onRequest(async (req, res) => {
   }
 });
 
-export const submitWebsiteQuote = functions.https.onRequest((req, res) => handleGuestBookingHttp(req, res));
+export const submitWebsiteQuote = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onRequest((req, res) => handleGuestBookingHttp(req, res));
 
 export async function stampPromotionOnCreate(
   snap: FirebaseFirestore.DocumentSnapshot

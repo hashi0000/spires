@@ -8,7 +8,7 @@ function setCors(res: functions.Response) {
   res.set("Access-Control-Allow-Headers", "Content-Type");
 }
 
-export const submitBusinessAccountEnquiry = functions.https.onRequest(async (req, res) => {
+export const submitBusinessAccountEnquiry = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onRequest(async (req, res) => {
   setCors(res);
   if (req.method === "OPTIONS") {
     res.status(204).send("");

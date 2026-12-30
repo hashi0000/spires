@@ -123,7 +123,7 @@ async function sendMailWithPdf(params: {
  * Older clients may still supply pdfBase64; those bytes are ignored so the
  * subject, body, PDF and filename stay aligned with the server document.
  */
-export const sendBookingPdfToCustomer = functions.https.onCall(async (data, context) => {
+export const sendBookingPdfToCustomer = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   const bookingId = typeof data?.bookingId === "string" ? data.bookingId.trim() : "";
   const gate = staffPdfEmailGate(context.auth, bookingId);
   if (!gate.ok) {
@@ -133,7 +133,7 @@ export const sendBookingPdfToCustomer = functions.https.onCall(async (data, cont
   if (!reminderConfigOk()) {
     throw new functions.https.HttpsError(
       "failed-precondition",
-      "Email is not configured. Set: firebase functions:config:set email.pass=\"...\" (and smtp.host if needed). Same as driver reminder emails."
+      "Email is not configured. Check the SPIRES_SMTP_CONFIG secret."
     );
   }
 

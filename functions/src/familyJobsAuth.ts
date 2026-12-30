@@ -24,14 +24,7 @@ export {
 } from "./familyJobsAuthLogic";
 
 export function getConfiguredFamilyPin(): string {
-  const fromEnv = (process.env.FAMILY_JOBS_PIN || "").trim();
-  if (fromEnv) return fromEnv;
-  try {
-    const pin = functions.config().family?.pin;
-    return typeof pin === "string" ? pin.trim() : "";
-  } catch {
-    return "";
-  }
+  return (process.env.FAMILY_JOBS_PIN || "").trim();
 }
 
 async function assertNotRateLimited(ip: string): Promise<void> {

@@ -143,7 +143,7 @@ export async function sendBookingReceipt(
     }
     if (options?.throwOnError && process.env.FUNCTIONS_EMULATOR !== "true" && !reminderConfigOk()) {
       throw new Error(
-        "Email is not configured. Set firebase functions:config:set email.user=\"bookings@spires-taxis.com\" email.pass=\"YOUR_SMTP_PASSWORD\" smtp.host=\"smtp.ionos.co.uk\" smtp.port=\"587\" and redeploy functions."
+        "Email is not configured. Check the SPIRES_SMTP_CONFIG secret."
       );
     }
 

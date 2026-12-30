@@ -36,7 +36,7 @@ function audit(
  * A message left for review is not sent again until a person checks the inbox.
  * "arrived" records that check. "send_once" claims the row, then sends one copy.
  */
-export const reviewWelcomeEmail = functions.https.onCall(async (data, context) => {
+export const reviewWelcomeEmail = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   const actor = requireAdmin(context);
   const customerId = String(data?.customerId || "").trim();
   const action = data?.action === "send_once" ? "send_once" : data?.action === "arrived" ? "arrived" : "";

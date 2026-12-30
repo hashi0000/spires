@@ -256,3 +256,66 @@ input, select, textarea {
   .next-job { position: sticky; top: 1rem; }
   .sheet { align-items: center; }
 }
+
+/* Driver Hub: sign-in and daily dispatch board */
+#pin-screen {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 85% 0%, #214b67, transparent 65%), #031e39;
+}
+.login-panel {
+  background: white; width: min(100%, 27rem); border-radius: 22px;
+  padding: clamp(1.2rem, 5vw, 2.25rem); box-shadow: 0 22px 64px #00122566;
+  border-top: 5px solid var(--gold);
+}
+.login-panel .logo-plate { width: fit-content; margin-bottom: .45rem; }
+.login-panel .logo { height: 54px; max-width: 100%; }
+#pin-screen h1 { color: var(--navy); font-size: 2rem; margin: 0; letter-spacing: -.04em; }
+#pin-screen .lede { color: var(--muted); margin: .45rem auto 1.3rem; }
+#pin-form { padding: 1.25rem 0 0; border-radius: 0; border-top: 1px solid var(--line); }
+#pin-form > label, #pin-form #owner-signin label { color: var(--navy); font-weight: 700; }
+#pin-form select, #pin-form input { width: 100%; margin-top: .35rem; background: #f6f8fb; color: var(--navy); }
+#pin-form #pin-input { letter-spacing: .45rem; font-size: 1.4rem; text-align: center; }
+#pin-submit { width: 100%; margin-top: 1.25rem; }
+#signin-help { margin: .45rem 0 1rem; }
+#app-screen { max-width: 78rem; }
+.hub-head { border: 0; border-radius: 18px; padding: 1.25rem 1.5rem; align-items: center;
+  background: linear-gradient(115deg,#001c39,#113c61); gap: .8rem; }
+.hub-brand { letter-spacing: .19em; color: #eed099; }
+.hub-head h1 { font-size: 1.85rem; letter-spacing: -.035em; margin: .2rem 0; }
+.hub-identity { font-weight: 500; font-size: .95rem; }
+.hub-connection { font-size: .83rem; border-top: 1px solid #ffffff30; padding-top: .7rem; }
+.hub-tools { align-items: end; }
+.hub-filter { color: white; min-width: 0; }
+.hub-filter select { width: 100%; min-width: 12rem; }
+#add-job { background: #f4d499; color: #102c46; border-color: #f4d499; }
+.account-menu { position: relative; }
+.account-menu summary { display:flex; justify-content:center; align-items:center; gap:.55rem; min-height:48px; padding:0 .9rem; cursor:pointer; color:white; border:1px solid #ffffff70; border-radius:12px; font-weight:650; }
+.account-menu summary::after { content:""; width:.4rem; height:.4rem; border-right:2px solid; border-bottom:2px solid; transform:translateY(-2px) rotate(45deg); }
+.account-menu > div { position:absolute; right:0; top:calc(100% + .4rem); background:white; border:1px solid var(--line); border-radius:14px; box-shadow:0 8px 28px #001d3933; padding:.4rem; z-index:12; width:12rem; display:grid; gap:.3rem; }
+.hub-views { gap:.35rem; margin:.7rem 0; padding:.35rem; border-radius:14px; background:#e2eaf2; }
+.hub-views button { flex:1 1 auto; font-size:.94rem; border:0; background:transparent; border-radius:10px; }
+.hub-views button.is-active { box-shadow:0 3px 8px #00214724; }
+.hub-body > * { min-width:0; }
+.hub-body:has(#next-job[hidden]), .hub-body:has(#next-job:empty) { grid-template-columns: minmax(0,1fr); }
+.next-job { top:5rem; }
+.next-card, .job-card { box-shadow:0 4px 14px #00214709; overflow-wrap:anywhere; }
+.next-card { background:linear-gradient(155deg,#fff7e7,white 15rem); padding:1.25rem; }
+.next-kicker { display:inline-block; background:var(--navy); color:#ffdea0; border-radius:6px; padding:.45rem .7rem; letter-spacing:.11em; margin-bottom:.65rem; }
+.next-time { font-size:2.55rem; letter-spacing:-.04em; }
+.job-time { margin:.25rem 0; }
+.job-time strong { font-size:1.75rem; letter-spacing:-.035em; }
+.day-label { font-size:1.08rem; margin:.4rem 0 .75rem; }
+.place { position:relative; padding-left:1.35rem; }
+.place::before { content:""; position:absolute; left:0; top:.32rem; width:.7rem; height:.7rem; border:3px solid #08776d; box-sizing:border-box; border-radius:50%; }
+.place + .place::before { top:.7rem; border-radius:2px; border-color:var(--navy); }
+.pay-block { background:#f0f5f9; border-radius:10px; padding:.75rem; }
+@media (max-width:899px) {
+  #app-screen { padding:.65rem; }
+  .hub-head { padding:1rem; grid-template-columns:minmax(0,1fr); }
+  .hub-head h1 { font-size:1.55rem; }
+  .hub-filter { flex:1 0 100%; }
+  .hub-tools > .btn, .account-menu { flex:1; }
+  .hub-views { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.15rem; }
+  .hub-views button { padding:0 .2rem; font-size:.9rem; }
+  .next-card { padding:1rem; }
+}

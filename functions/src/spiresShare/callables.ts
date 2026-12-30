@@ -1641,7 +1641,7 @@ async function confirmHostedJourney(
   return { ok: true, status: "CONFIRMED", failedBookingIds: [] };
 }
 
-export const spiresShareProposeOrJoin = functions.https.onCall(async (data, context) => {
+export const spiresShareProposeOrJoin = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   const config = await loadConfig();
   const access = await assertShareAccess(context, config, "customer");
   const actor = access.email || "customer";
@@ -2100,7 +2100,7 @@ export const spiresShareGetPaymentLink = functions.https.onCall(async (data, con
   };
 });
 
-export const spiresShareCustomerAction = functions.https.onCall(async (data, context) => {
+export const spiresShareCustomerAction = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   const config = await loadConfig();
   const access = await assertShareAccess(context, config, "customer");
   if (!access.uid && access.role !== "admin") {
@@ -2527,7 +2527,7 @@ async function offerNextWaitlist(config: ShareConfig, journeyId: string): Promis
   }
 }
 
-export const spiresShareExpressInterest = functions.https.onCall(async (data, context) => {
+export const spiresShareExpressInterest = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   try {
     const config = await loadConfig();
     const access = await assertShareAccess(context, config, "customer");
@@ -2582,13 +2582,13 @@ export const spiresSharePreviewInterest = functions.https.onCall(async (data, co
   };
 });
 
-export const spiresShareAcceptWaitlist = functions.https.onCall(async (data, context) => {
+export const spiresShareAcceptWaitlist = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   const config = await loadConfig();
   const access = await assertShareAccess(context, config, "customer");
   return claimWaitlistForCustomer(config, access, (data || {}) as Record<string, unknown>);
 });
 
-export const spiresShareAdminAction = functions.https.onCall(async (data, context) => {
+export const spiresShareAdminAction = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   const config = await loadConfig();
   const access = await assertShareAccess(context, config, "admin");
   const actor = access.email;
@@ -4141,13 +4141,13 @@ export async function runShareDeadlineTick(): Promise<{ expired: number; waitlis
   return { expired, waitlistExpired, reminders, unpaidExpired, publicEnabled: false };
 }
 
-export const spiresShareRunTick = functions.https.onCall(async (_data, context) => {
+export const spiresShareRunTick = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (_data, context) => {
   const config = await loadConfig();
   await assertShareAccess(context, config, "admin");
   return runShareDeadlineTick();
 });
 
-export const scheduledSpiresShareTick = functions
+export const scheduledSpiresShareTick = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] })
   .pubsub.schedule("every 15 minutes")
   .timeZone("Europe/London")
   .onRun(async () => {

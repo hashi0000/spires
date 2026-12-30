@@ -3,7 +3,7 @@
  *
  * Default hosts are Stripe Checkout and Payment Link hosts already used by this project's
  * Stripe dependency, plus the Shift4 host used by Spires. Add other verified hosts with
- * PAYMENT_LINK_HOST_ALLOWLIST or functions config payments.hosts (comma separated exact hosts).
+ * PAYMENT_LINK_HOST_ALLOWLIST (comma separated exact hosts).
  */
 const DEFAULT_HOSTS = ["checkout.stripe.com", "buy.stripe.com", "pay.stripe.com", "payments.stripe.com", "pay.shift4.com"];
 

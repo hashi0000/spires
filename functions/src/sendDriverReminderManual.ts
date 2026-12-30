@@ -12,7 +12,7 @@ import {
  * Manual send: email goes to the driver's address on file (not admin).
  * Reuses trip HTML builder from driverReminderEmail.ts.
  */
-export const sendDriverReminderManual = functions.https.onCall(async (data, context) => {
+export const sendDriverReminderManual = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "Sign in required.");
   }
@@ -20,7 +20,7 @@ export const sendDriverReminderManual = functions.https.onCall(async (data, cont
   if (!reminderConfigOk()) {
     throw new functions.https.HttpsError(
       "failed-precondition",
-      "Email is not configured for Cloud Functions. Set functions.config().email.pass."
+      "Email is not configured. Check the SPIRES_SMTP_CONFIG secret."
     );
   }
 

@@ -15,12 +15,12 @@
   <link rel="apple-touch-icon" href="/images/office-jobs-192.png">
   <link rel="manifest" href="/office-jobs-manifest.json">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/office-jobs.css?v=16">
+  <link rel="stylesheet" href="/css/office-jobs.css?v=17">
 </head>
 <body>
   <div id="pin-screen" class="screen">
-    <div class="logo-plate"><img src="/images/spireslogo.svg" alt="Spires Taxis" class="logo"></div>
-    <h1>Spires Driver Hub</h1>
+    <div class="login-panel"><div class="logo-plate"><img src="/images/spireslogo.svg" alt="Spires Taxis" class="logo"></div>
+    <h1>Driver Hub</h1>
     <p class="lede" id="signin-lede">Family phones use the shared PIN. This phone stays signed in.</p>
     <form id="pin-form">
       <label>
@@ -29,23 +29,23 @@
       </label>
       <p id="pin-error" class="error" hidden></p>
       <button type="submit" class="btn btn-primary" id="pin-submit">Continue</button>
-    </form>
+    </form></div>
   </div>
 
   <div id="app-screen" class="screen" hidden>
     <header class="hub-head">
       <div>
         <p class="hub-brand">Spires Taxis</p>
-        <h1>Spires Driver Hub</h1>
+        <h1>Driver Hub</h1>
         <p id="hub-identity" class="hub-identity">Signed in</p>
       </div>
       <div class="hub-tools">
         <label class="hub-filter">Driver
           <select id="driver-filter" aria-label="Selected driver"></select>
         </label>
-        <button type="button" id="add-job" class="btn">Add job</button>
-        <button type="button" id="switch-account" class="btn">Switch account</button>
-        <button type="button" id="sign-out" class="btn">Sign out</button>
+        <button type="button" id="add-job" class="btn">+ Add job</button>
+        <details class="account-menu"><summary>Account</summary><div><button type="button" id="switch-account" class="btn">Switch account</button>
+        <button type="button" id="sign-out" class="btn">Sign out</button></div></details>
       </div>
       <p id="connection" class="hub-connection" role="status">Checking the connection</p>
     </header>
@@ -84,6 +84,6 @@
   <script src="/js/collection-policy.js?v=1"></script>
   <script src="/js/office-jobs-present.js?v=19"></script>
   <script src="/js/driver-hub-private.js?v=10"></script>
-  <script src="/js/office-jobs.js?v=27"></script>
+  <script src="/js/office-jobs.js?v=28"></script>
 </body>
 </html>

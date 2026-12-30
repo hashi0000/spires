@@ -48,10 +48,20 @@
     savePush = firebase.app().functions("us-central1").httpsCallable("saveFamilyPushSubscription");
   }
 
+  const accountMenu = document.querySelector(".account-menu");
+  document.addEventListener("click", event => {
+    if (accountMenu && !event.target.closest(".account-menu summary")) accountMenu.open = false;
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && accountMenu?.open) {
+      accountMenu.open = false;
+      accountMenu.querySelector("summary").focus();
+    }
+  });
   const pinScreen = document.getElementById("pin-screen");
   const appScreen = document.getElementById("app-screen");
   const pinForm = document.getElementById("pin-form");
-  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="office" selected>Family jobs</option><option value="driver">Individual driver</option><option value="owner">Office quotations</option></select><p class="muted" id="signin-help">Family: enter the shared PIN.</p><p class="warning" id="signin-driver-warn" hidden>Signing out of an individual driver session may require a new enrolment code from the office.</p><div id="owner-signin" hidden><label>Office email<input id="owner-email" type="email" autocomplete="username"></label><label>Office password<input id="owner-password" type="password" autocomplete="current-password"></label></div>');
+  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="office" selected>Family jobs</option><option value="driver">Individual driver</option><option value="owner">Office quotations</option></select><p class="muted" id="signin-help">Enter your shared PIN below.</p><p class="warning" id="signin-driver-warn" hidden>Signing out of an individual driver session may require a new enrolment code from the office.</p><div id="owner-signin" hidden><label>Office email<input id="owner-email" type="email" autocomplete="username"></label><label>Office password<input id="owner-password" type="password" autocomplete="current-password"></label></div>');
   const pinInput = document.getElementById("pin-input");
   function paintSignInHelp() {
     const kind = document.getElementById("access-kind").value;
@@ -64,7 +74,7 @@
     const lede = document.getElementById("signin-lede");
     const warn = document.getElementById("signin-driver-warn");
     if (help) help.textContent = owner ? "Office: enter the authorised email and password." : driver ? "Driver: enter your personal access code." : "Family: enter the shared PIN.";
-    if (lede) lede.textContent = owner ? "Office quotations use the authorised email and password." : driver ? "Individual drivers use a personal access code." : "Family phones use the shared PIN. This phone stays signed in.";
+    if (lede) lede.textContent = owner ? "Office quotations use the authorised email and password." : driver ? "Individual drivers use a personal access code." : "This phone stays signed in for family jobs.";
     if (warn) warn.hidden = !driver;
     const pinLabel = pinInput.closest("label");
     if (pinLabel && pinLabel.firstChild) pinLabel.firstChild.textContent = driver ? "Personal access code" : "PIN";

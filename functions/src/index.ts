@@ -55,7 +55,7 @@ function isPendingRequest(data: admin.firestore.DocumentData): boolean {
   return status === "pending" || data.customerStatus === "pending";
 }
 
-export const onBookingWrite = functions.firestore
+export const onBookingWrite = functions.runWith({ secrets: ["SPIRES_SMTP_CONFIG"] }).firestore
   .document("bookings/{bookingId}")
   .onWrite(async (change, context) => {
     const after = change.after.exists ? change.after.data() : null;
@@ -256,7 +256,7 @@ export const onBookingWrite = functions.firestore
 
 // Send welcome email when a new customer signs up
 export const onCustomerCreate = functions
-  .runWith({ failurePolicy: true })
+  .runWith({ secrets: ["SPIRES_SMTP_CONFIG"], failurePolicy: true })
   .firestore
   .document("customers/{customerId}")
   .onCreate(async (snapshot) => {
@@ -264,9 +264,9 @@ export const onCustomerCreate = functions
     await sendWelcomeEmail(snapshot.id, customerData);
   });
 
-/** ~24h and ~1h before pickup; uses same SMTP config as welcome email (functions.config().email / .smtp) */
+/** ~24h and ~1h before pickup; uses same SMTP config as welcome email */
 export const scheduledBookingReminderEmails = functions
-  .runWith({ timeoutSeconds: 300, memory: "512MB" })
+  .runWith({ secrets: ["SPIRES_SMTP_CONFIG"], timeoutSeconds: 300, memory: "512MB" })
   .pubsub.schedule("every 15 minutes")
   .timeZone("Europe/London")
   .onRun(async () => {

@@ -38,12 +38,8 @@ function assertAdmin(context: functions.https.CallableContext): void {
   }
 }
 
-/** Lazy: never call functions.config() at module load. */
 function encryptionKey(): Buffer {
-  const fromSecret = (process.env.SCHOOL_INVOICE_ENCRYPTION_KEY || "").trim();
-  const fromEnv = fromSecret;
-  const fromConfig = (functions.config().schoolinvoice?.key || "").toString().trim();
-  const secret = fromEnv || fromConfig;
+  const secret = (process.env.SCHOOL_INVOICE_ENCRYPTION_KEY || "").trim();
   if (secret.length < 24) {
     throw new functions.https.HttpsError(
       "failed-precondition",

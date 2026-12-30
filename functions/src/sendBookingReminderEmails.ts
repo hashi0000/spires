@@ -35,7 +35,7 @@ function reminderFlagExists(v: unknown): boolean {
  */
 export async function processBookingReminders(logger: typeof functions.logger): Promise<void> {
   if (!reminderConfigOk()) {
-    logger.warn("Skipping booking reminders: functions.config().email.pass is not set");
+    logger.warn("Skipping booking reminders: SPIRES_SMTP_CONFIG is not set");
     return;
   }
 

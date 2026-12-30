@@ -1,31 +1,8 @@
 import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import * as functions from "firebase-functions/v1";
-import * as nodemailer from "nodemailer";
 import { getTransporter } from "./driverReminderEmail";
 import { buildWelcomeEmail, decideWelcomeClaim, welcomeFailureShouldRetry } from "./offers/messages";
-
-/** Lazy init: avoid `functions.config()` at module load (breaks Firebase deploy code analysis / times out). */
-let welcomeTransporter: nodemailer.Transporter | null = null;
-function getWelcomeTransporter(): nodemailer.Transporter {
-  if (!welcomeTransporter) {
-    if (process.env.FUNCTIONS_EMULATOR === "true") {
-      welcomeTransporter = getTransporter();
-    } else {
-      const config = functions.config();
-      welcomeTransporter = nodemailer.createTransport({
-        host: config.smtp?.host || "smtp.ionos.co.uk",
-        port: Number(config.smtp?.port || 587),
-        secure: false,
-        auth: {
-          user: config.email?.user || "bookings@spires-taxis.com",
-          pass: config.email?.pass,
-        },
-      });
-    }
-  }
-  return welcomeTransporter;
-}
 
 export type WelcomeSender = (message: { to: string; subject: string; html: string; text: string }) => Promise<void>;
 
@@ -102,7 +79,7 @@ export async function sendWelcomeEmail(
     customerId,
     customerData,
     async (message) => {
-      await getWelcomeTransporter().sendMail({
+      await getTransporter().sendMail({
         from: `"Spires Taxis" <bookings@spires-taxis.com>`,
         to: message.to,
         subject: message.subject,

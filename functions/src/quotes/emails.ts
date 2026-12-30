@@ -6,7 +6,7 @@ import { EXECUTIVE_CUSTOMER_WORDING, EXECUTIVE_PARTNER_NOTE } from "./executiveS
 export const QUOTE_PAGE_ORIGIN = "https://www.spires-taxis.com/quote";
 
 export const EMAIL_CONFIG_HELP =
-  "Email is not configured. Set firebase functions:config:set email.user=\"bookings@spires-taxis.com\" email.pass=\"YOUR_SMTP_PASSWORD\" smtp.host=\"smtp.ionos.co.uk\" smtp.port=\"587\" and redeploy functions. Do not invent a password.";
+  "Email is not configured. Check the SPIRES_SMTP_CONFIG secret.";
 
 export function assertEmailConfigured(): void {
   if (process.env.FUNCTIONS_EMULATOR === "true") return;

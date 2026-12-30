@@ -128,7 +128,7 @@ describe("staged quote and Driver Hub compatibility", () => {
     const quotePage = fs.readFileSync(path.join(root, "spires-website/quote.html"), "utf8");
     assert.match(office, /london-time\.js\?v=1/);
     assert.match(office, /office-jobs-present\.js\?v=19/);
-    assert.match(office, /office-jobs\.js\?v=27/);
+    assert.match(office, /office-jobs\.js\?v=28/);
     assert.match(quotePage, /london-time\.js\?v=1/);
     assert.equal(fs.existsSync(path.join(root, "spires-website/js/london-time.js")), true);
   });
