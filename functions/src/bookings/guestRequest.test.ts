@@ -20,7 +20,7 @@ function body(overrides: Record<string, unknown> = {}): Record<string, unknown> 
   return {
     name: "Alex Stone",
     email: "alex@example.com",
-    phone: "07776 897772",
+    phone: "07700 900423",
     pickup: "1 High Street, Oxford",
     destination: "Heathrow Terminal 5",
     date: "2026-11-10",
@@ -94,9 +94,9 @@ describe("guest booking requests", () => {
 
   it("accepts a mobile number and rejects a UK landline or email only", () => {
     const emailOnly = prepare({ phone: "" });
-    const mobile = prepare({ email: "", phone: "07776 897772" }, false);
+    const mobile = prepare({ email: "", phone: "07700 900423" }, false);
     const landline = prepare({ email: "", phone: "01865 249000" }, false);
-    const both = prepare({ phone: "+44 7776 897772" });
+    const both = prepare({ phone: "+44 7700 900423" });
     assert.equal(emailOnly.ok, false);
     if (!emailOnly.ok) assert.match(emailOnly.error, /mobile number is required/i);
     assert.equal(landline.ok, false);
@@ -114,7 +114,7 @@ describe("guest booking requests", () => {
     assert.equal(mobile.record.contactBy, "phone");
     assert.equal(mobile.claim, null);
     assert.equal(both.record.contactBy, "both");
-    assert.equal(both.record.phone, "+447776897772");
+    assert.equal(both.record.phone, "+447700900423");
   });
 
   it("rejects placeholder mobile numbers and still requires a mobile number when email is missing", () => {

@@ -130,12 +130,12 @@ test('shows one future return when the outbound is already completed', () => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-11-12T12:00:00Z'));
   const row: Booking = {
-    id: 'sp355017',
-    bookingNumber: 'SP355017',
+    id: 'sp-test-17',
+    bookingNumber: 'SP-TEST-17',
     hirerName: 'Customer',
     hirerPhone: '07000000000',
     hirerAddress: '',
-    pickupLocation: '10 Beech Crescent OX5 1DN',
+    pickupLocation: '42 Fictional Lane OX1 1ZZ',
     destination: 'London Heathrow Terminal 2',
     pickupTime: '2026-10-30T17:25:00Z',
     dateTime: '2026-10-30T17:25:00Z',
@@ -144,21 +144,21 @@ test('shows one future return when the outbound is already completed', () => {
     bookingType: 'return',
     returnPickupTime: '2026-11-15T19:05:00Z',
     returnPickupLocation: 'London Heathrow Terminal 2',
-    returnDestination: '10 Beech Crescent OX5 1DN',
+    returnDestination: '42 Fictional Lane OX1 1ZZ',
     actualFare: 180,
     paymentStatus: 'paid',
     amountReceivedPence: 18000,
   };
   try {
     render(<Bookings bookings={[row]} drivers={[]} vehicles={[]} {...callbacks} />);
-    expect(screen.getAllByText(/SP355017/)).toHaveLength(1);
+    expect(screen.getAllByText(/SP-TEST-17/)).toHaveLength(1);
     expect(screen.getByText(/Return: London Heathrow Terminal 2/)).toBeTruthy();
-    expect(screen.getByText(/→ 10 Beech Crescent OX5 1DN/)).toBeTruthy();
+    expect(screen.getByText(/→ 42 Fictional Lane OX1 1ZZ/)).toBeTruthy();
     expect(screen.getByText('Needs review')).toBeTruthy();
     expect(screen.getByText('Driver not confirmed')).toBeTruthy();
     expect(screen.getAllByText('Booking total £180.00').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Included in the booking total.').length).toBeGreaterThan(0);
-    expect(screen.queryByText('10 Beech Crescent OX5 1DN → London Heathrow Terminal 2')).toBeNull();
+    expect(screen.queryByText('42 Fictional Lane OX1 1ZZ → London Heathrow Terminal 2')).toBeNull();
   } finally {
     jest.useRealTimers();
   }

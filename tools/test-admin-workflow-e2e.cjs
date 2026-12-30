@@ -382,7 +382,7 @@ async function check(label, fn) {
       paymentLinkUrl: "",
     });
     assert.equal(quoted.emailState, "queued");
-    await call("recordManualAcceptance", { bookingId: id });
+    await call("recordManualAcceptance", { bookingId: id, reason: "Customer confirmed by telephone" });
     let row = (await db.collection("bookings").doc(id).get()).data();
     assert.equal(row.status, "confirmed");
     await db.collection("bookings").doc(id).update({ driverId: "driver-1", status: "allocated", adminStatus: "allocated", revision: 3 });

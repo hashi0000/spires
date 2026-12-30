@@ -40,11 +40,18 @@ function cancelled(booking: Record<string, unknown>): boolean {
   return [booking.status, booking.adminStatus, booking.customerStatus].some((value) => String(value || "") === "cancelled");
 }
 
+const ENQUIRY = new Set(["pending", "awaiting_customer_confirmation", "awaiting_deposit", "customer_accepted", "disputed", "quote_rejected", "no_show"]);
+
+export function familyDispatchEligible(booking: Record<string, unknown>): boolean {
+  if (cancelled(booking)) return false;
+  const status = String(booking.status || booking.adminStatus || "");
+  if (ENQUIRY.has(status)) return false;
+  if (booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted") return false;
+  return true;
+}
+
 function unacceptedEnquiry(booking: Record<string, unknown>): boolean {
-  const source = String(booking.source || "");
-  const website = booking.guestRequest === true || source === "website" || source === "customer_app";
-  const status = String(booking.status || "");
-  return website && ["pending", "awaiting_customer_confirmation", "quote_rejected"].includes(status);
+  return !familyDispatchEligible(booking);
 }
 
 export function familyOperationalBooking(booking: Record<string, any>, bookingId: string): Record<string, any> {

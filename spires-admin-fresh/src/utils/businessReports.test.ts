@@ -203,5 +203,7 @@ test("date presets use a Monday week and the previous period matches the length"
   const week = reportRange("this_week", new Date("2026-11-30T12:00:00Z"));
   expect(week.from).toBe("2026-11-30");
   expect(week.to).toBe("2026-12-06");
-  expect(previousPeriod("2026-11-01", "2026-11-30")).toEqual({ from: "2026-10-02", to: "2026-10-31" });
+  expect(previousPeriod("2026-11-01", "2026-11-30")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+  expect(reportRange("ytd", new Date("2026-11-30T12:00:00Z"))).toEqual({ from: "2026-01-01", to: "2026-11-30" });
+  expect(previousPeriod("2026-01-01", "2026-11-30")).toEqual({ from: "2025-01-01", to: "2025-11-30" });
 });

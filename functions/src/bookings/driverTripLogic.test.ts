@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, tripCharge } from "../driverTripLogic";
+import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, hubTimingWindowBlock, tripCharge } from "../driverTripLogic";
 
 test("a return driver never receives outbound locations, tokens or the payment ledger", () => {
   const booking = { driverId: "a", returnDriverId: "b", pickupLocation: "private outbound", returnPickupLocation: "return hotel", quoteToken: "secret", paymentEntries: [{ amountPence: 500 }], actualFare: 100 };
@@ -159,4 +159,11 @@ test("airport waiting ends at ready contact and uses the accepted legacy/current
   assert.equal(tripCharge(booking, "outbound"), 10);
   assert.equal(tripCharge({ ...booking, waitingPolicyVersion: undefined }, "outbound"), 10);
   assert.equal(tripCharge({ ...booking, outboundPassengerReadyAt: "2026-11-15T13:00:00Z" }, "outbound"), 0);
+});
+
+test("collection marks stay closed until the journey day or the six-hour window", () => {
+  const future = { pickupTime: "2026-11-20T10:00:00.000Z", dateTime: "2026-11-20T10:00:00.000Z" };
+  assert.match(hubTimingWindowBlock(future, "outbound", Date.parse("2026-11-15T15:10:00.000Z")), /journey day/);
+  assert.equal(hubTimingWindowBlock({ pickupTime: "2026-11-15T16:00:00.000Z" }, "outbound", Date.parse("2026-11-15T15:10:00.000Z")), "");
+  assert.equal(hubTimingWindowBlock({ pickupTime: "2026-11-16T02:00:00.000Z" }, "outbound", Date.parse("2026-11-15T22:00:00.000Z")), "");
 });

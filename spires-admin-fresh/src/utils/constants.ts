@@ -1,11 +1,11 @@
 // constants.ts - Put this in a separate file
-import { Calendar, FileText, Users, Link2, UserCircle, Receipt, DollarSign, Share2, TrendingUp, Mail, MapPin, BarChart3 } from 'lucide-react';
+import { Calendar, FileText, Users, Link2, UserCircle, Receipt, PoundSterling, Share2, TrendingUp, Mail, MapPin, BarChart3 } from 'lucide-react';
 
 export const navigation = [
   { id: 'dashboard', name: 'Today', icon: Calendar, quiet: false, adminOnly: false },
   { id: 'bookings', name: 'Bookings', icon: FileText, quiet: false, adminOnly: false },
   { id: 'customers', name: 'Customers', icon: UserCircle, quiet: false, adminOnly: false },
-  { id: 'account-trips', name: 'Billing', icon: DollarSign, quiet: false, adminOnly: false },
+  { id: 'account-trips', name: 'Billing', icon: PoundSterling, quiet: false, adminOnly: false },
   { id: 'fleet', name: 'Fleet', icon: Users, quiet: false, adminOnly: false },
   { id: 'reports', name: 'Business reports', icon: BarChart3, quiet: true, adminOnly: true },
   { id: 'advertising', name: 'Advertising results', icon: TrendingUp, quiet: true, adminOnly: true },

@@ -599,8 +599,8 @@ describe("advertising results", () => {
     expect(measurable.businessGrowth.after?.enquiryConversionRate).toBeNull();
     expect(measurable.businessGrowth.after?.summary).toMatch(/Enquiry to booking conversion rate: not measurable/);
     const customers = buildAdvertisingReport([
-      booking({ id: "first", bookingNumber: "FIRST", pickupTime: "2026-11-09T12:00:00Z", hirerPhone: "07776 897772", hirerName: "Alex" }),
-      booking({ id: "again", bookingNumber: "AGAIN", pickupTime: "2026-11-10T12:00:00Z", hirerPhone: "447776897772" }),
+      booking({ id: "first", bookingNumber: "FIRST", pickupTime: "2026-11-09T12:00:00Z", hirerPhone: "07700 900423", hirerName: "Alex" }),
+      booking({ id: "again", bookingNumber: "AGAIN", pickupTime: "2026-11-10T12:00:00Z", hirerPhone: "447700900423" }),
       booking({ id: "named", bookingNumber: "NAMED", pickupTime: "2026-11-10T15:00:00Z", hirerName: "Alex", hirerPhone: "", email: "" }),
     ], options);
     expect(customers.businessGrowth.before?.newCustomers).toBe(1);

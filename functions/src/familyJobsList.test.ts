@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { familyOperationalBooking } from "./familyJobsList";
+import { familyDispatchEligible, familyOperationalBooking } from "./familyJobsList";
 
 describe("family operational booking", () => {
   it("keeps journey fields and drops quotation secrets", () => {
@@ -38,5 +38,12 @@ describe("family operational booking", () => {
     assert.equal(row.quoteDraft, undefined);
     assert.equal(row.paymentLinkUrl, undefined);
     assert.equal(Array.isArray(row.paymentRows), true);
+  });
+
+  it("keeps pending and unaccepted journeys out of Family dispatch", () => {
+    assert.equal(familyDispatchEligible({ status: "pending" }), false);
+    assert.equal(familyDispatchEligible({ status: "awaiting_customer_confirmation" }), false);
+    assert.equal(familyDispatchEligible({ status: "allocated" }), true);
+    assert.equal(familyDispatchEligible({ status: "completed" }), true);
   });
 });

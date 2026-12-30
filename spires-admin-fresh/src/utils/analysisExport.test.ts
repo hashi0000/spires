@@ -16,7 +16,7 @@ test("keeps zero separate from a missing amount and leaves personal details out"
       hirerName: "Should Not Export",
       hirerPhone: "07700000000",
       email: "secret@example.com",
-      pickupLocation: "10 Beech Crescent",
+      pickupLocation: "42 Fictional Lane",
       destination: "Heathrow Terminal 2",
       notes: "child seat, private note",
       jobCosts: { driverPaymentPence: 1000, fuelPence: 0, parkingPence: 0, airportChargesPence: 0, paymentFeesPence: 0 },
@@ -38,7 +38,7 @@ test("keeps zero separate from a missing amount and leaves personal details out"
   expect(first).toContain("0.00");
   expect(first).not.toContain("Should Not Export");
   expect(first).not.toContain("secret@example.com");
-  expect(first).not.toContain("Beech");
+  expect(first).not.toContain("Fictional");
   expect(first).not.toContain("child seat");
   expect(second).toContain("fare is for the whole booking");
   expect(second).toContain("payment missing");

@@ -14,7 +14,7 @@ import { formatGbp } from "./advertisingResults";
 import { invoicePaymentState, invoiceTotals } from "./generalInvoiceTypes";
 import type { GeneratedGeneralInvoice } from "./generalInvoiceTypes";
 
-export type ReportPreset = "this_week" | "last_week" | "this_month" | "last_month" | "custom";
+export type ReportPreset = "this_week" | "last_week" | "this_month" | "last_month" | "ytd" | "all_time" | "custom";
 
 export type OperatingExpense = {
   id: string;
@@ -87,6 +87,8 @@ export type BusinessReport = {
   recordedCostPence: number;
   estimateCostPence: number;
   contributionPence: number;
+  completedBookingCount: number;
+  averageBookingValuePence: number | null;
   costsIncompleteJobs: number;
   unallocatedCostPence: number;
   revenueLines: ReportLine[];
@@ -166,11 +168,22 @@ export function reportRange(preset: ReportPreset, now = new Date(), custom?: { f
     const previousDay = shiftLondonDay(thisMonth.from, -1);
     return monthBounds(previousDay);
   }
+  if (preset === "ytd") return { from: `${today.slice(0, 4)}-01-01`, to: today };
+  if (preset === "all_time") return { from: "2000-01-01", to: today };
   return monthBounds(today);
 }
 
 export function previousPeriod(from: string, to: string): { from: string; to: string } {
   if (!ymd(from) || !ymd(to) || to < from) return { from, to };
+  if (from === "2000-01-01") return { from, to };
+  const month = monthBounds(from);
+  if (month.from === from && month.to === to) {
+    return monthBounds(shiftLondonDay(from, -1));
+  }
+  if (from.slice(5) === "01-01") {
+    const year = Number(from.slice(0, 4)) - 1;
+    return { from: `${year}-01-01`, to: `${year}${to.slice(4)}` };
+  }
   const [fy, fm, fd] = from.split("-").map(Number);
   const [ty, tm, td] = to.split("-").map(Number);
   const days = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000) + 1;
@@ -504,6 +517,18 @@ export function buildBusinessReport(input: {
         });
         continue;
       }
+      if (unit.date > today) {
+        review.push({
+          id: `${id}-future-completed-${unit.date}`,
+          bookingId: id,
+          bookingNumber: number,
+          date: unit.date,
+          label: "Future-dated completed job",
+          detail: "This completed record is dated after today. Review it in the office. The stored dates were not changed.",
+          pence: unit.pence,
+          kind: "review",
+        });
+      }
       const line: ReportLine = {
         id: `${id}-revenue-${unit.label}-${unit.date}`,
         bookingId: id,
@@ -610,6 +635,8 @@ export function buildBusinessReport(input: {
   const generalCosts = expenseLines.filter((row) => row.kind === "expense").reduce((total, row) => total + row.pence, 0);
   const revenuePence = sum(rangedRevenue);
   const contributionPence = revenuePence - tripCosts - generalCosts;
+  const completedBookingCount = new Set(rangedRevenue.map((row) => row.bookingId).filter(Boolean)).size;
+  const averageBookingValuePence = completedBookingCount ? Math.round(revenuePence / completedBookingCount) : null;
   const costsIncompleteJobs = Array.from(services.values()).reduce((total, row) => total + row.costsIncomplete, 0);
 
   const accounts = accountRows(input.bookings, invoices, today, invoicedKeys, from, to);
@@ -640,6 +667,8 @@ export function buildBusinessReport(input: {
     recordedCostPence: tripCosts + generalCosts,
     estimateCostPence,
     contributionPence,
+    completedBookingCount,
+    averageBookingValuePence,
     costsIncompleteJobs,
     unallocatedCostPence,
     revenueLines: rangedRevenue,

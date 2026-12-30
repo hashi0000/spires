@@ -17,6 +17,28 @@ export function driverHubTimingField(action: string, leg: "outbound" | "return")
   return suffix ? leg + suffix : "";
 }
 
+function londonDay(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+}
+
+/** Collection marks are for the journey day, or from six hours before a timed pickup. */
+export function hubTimingWindowBlock(booking: Record<string, any>, leg: "outbound" | "return", now = Date.now()): string {
+  const raw = leg === "return"
+    ? (booking.returnPickupTime || booking.returnDateTime || booking.returnArrivalDate || booking.returnDate)
+    : (booking.pickupTime || booking.dateTime || booking.arrivalDate);
+  const text = String(raw || "").trim();
+  if (!text) return "A journey date is required before recording collection times.";
+  const today = londonDay(now);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    return text <= today ? "" : "Collection times can be recorded on the journey day, or within six hours of pickup.";
+  }
+  const instant = new Date(text);
+  if (Number.isNaN(instant.getTime())) return "A journey date is required before recording collection times.";
+  if (londonDay(instant.getTime()) <= today) return "";
+  if (instant.getTime() - now <= 6 * 60 * 60 * 1000) return "";
+  return "Collection times can be recorded on the journey day, or within six hours of pickup.";
+}
+
 export function assignedLegs(booking: Record<string, any>, driverId: string): string[] {
   return [booking.driverId === driverId ? "outbound" : "", booking.returnDriverId === driverId ? "return" : ""].filter(Boolean);
 }

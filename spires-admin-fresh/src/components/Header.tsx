@@ -70,15 +70,15 @@ const Header: React.FC<HeaderProps> = ({
             )}
             {pendingCustomerBookingsCount > 0 && (
               <div className="header-alert">
-                <div className="header-alert__btn header-alert__btn--pending" aria-label={`${pendingCustomerBookingsCount} pending customer bookings`}>
+                <div className="header-alert__btn header-alert__btn--pending" aria-label={`${pendingCustomerBookingsCount} pending customer requests`}>
                   <Bell className="h-5 w-5" />
                   <span className="header-alert__badge">{pendingCustomerBookingsCount}</span>
                 </div>
                 <div className="notification-tooltip" role="tooltip">
                   <div className="notification-tooltip-title">
-                    {pendingCustomerBookingsCount} new {pendingCustomerBookingsCount === 1 ? 'booking' : 'bookings'}
+                    {pendingCustomerBookingsCount} pending {pendingCustomerBookingsCount === 1 ? 'request' : 'requests'}
                   </div>
-                  <div className="notification-tooltip-text">Pending customer bookings need review</div>
+                  <div className="notification-tooltip-text">Pending customer requests need review. This is not the total enquiry count.</div>
                 </div>
               </div>
             )}

@@ -3,6 +3,7 @@ import { getBookingPickupDate, returnsToReview } from "./bookingSchedule";
 import { bookingNextAction } from "./bookingNextAction";
 import { effectiveWorkflowStatus } from "./bookingWorkflow";
 import { journeyLegs } from "./journeyLegs";
+import { formatPickupDisplay } from "./bookingSchedule";
 
 export type TodayQueueRow = {
   key: string;
@@ -12,6 +13,7 @@ export type TodayQueueRow = {
   legLabel?: string;
   nextAction: string;
   note?: string;
+  whenLabel?: string;
 };
 
 export type TodayQueues = {
@@ -38,6 +40,25 @@ function addDays(d: Date, n: number): Date {
 
 function routeOf(pickup: string, destination: string): string {
   return [pickup, destination].map((p) => p.trim()).filter(Boolean).join(" → ") || "—";
+}
+
+function todayWhenLabel(booking: Booking, leg: "outbound" | "return", pickupAt: Date, timeRecorded: boolean, now: Date): string {
+  if (timeRecorded) return formatPickupDisplay(pickupAt, now);
+  const row = booking as Booking & {
+    airportCollection?: boolean;
+    collectionArrangement?: string;
+    landingTime?: string;
+    returnAirportCollection?: boolean;
+    returnCollectionArrangement?: string;
+    returnLandingTime?: string;
+  };
+  const monitored = leg === "return"
+    ? row.returnAirportCollection === true && row.returnCollectionArrangement !== "fixed_time"
+    : row.airportCollection === true && row.collectionArrangement !== "fixed_time";
+  const landing = String((leg === "return" ? row.returnLandingTime : row.landingTime) || "").trim();
+  if (monitored && landing) return `Pickup after ${landing} scheduled arrival`;
+  if (monitored) return "Flight-monitored collection";
+  return pickupAt.toLocaleDateString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" });
 }
 
 function closedForDispatch(booking: Booking, status: string, legStatus: string): boolean {
@@ -85,8 +106,9 @@ export function buildTodayQueues(bookings: Booking[], now: Date): TodayQueues {
         pickupAt: leg.pickupAt,
         route: routeOf(leg.pickupLocation, leg.destination),
         legLabel: leg.leg === "return" || journeyLegs(booking).length > 1 ? leg.label : undefined,
-        nextAction: leg.needsReview ? "Needs review" : bookingNextAction(booking, leg.leg).label,
+        nextAction: leg.needsReview ? "Needs review" : bookingNextAction(booking, leg.leg, now).label,
         note: leg.leg === "return" && !leg.driverId ? "Driver not confirmed" : undefined,
+        whenLabel: todayWhenLabel(booking, leg.leg, leg.pickupAt, leg.timeRecorded, now),
       };
       const operational = status === "confirmed" || status === "allocated" || leg.status === "confirmed" || leg.status === "allocated" || leg.needsReview;
       const incomplete = leg.status !== "completed";
@@ -151,6 +173,7 @@ export function buildTodayQueues(bookings: Booking[], now: Date): TodayQueues {
       legLabel: "Return",
       nextAction: "Needs review",
       note: item.driverId ? "Return still open after outbound completed" : "Driver not confirmed",
+      whenLabel: todayWhenLabel(item.booking, "return", item.pickupAt, Boolean((item.booking as Booking & { returnPickupTime?: string; returnDateTime?: string }).returnPickupTime || (item.booking as Booking & { returnDateTime?: string }).returnDateTime), now),
     };
     if (item.pickupAt.getTime() < todayStart.getTime()) historical.push({ ...row, key: `hist-${key}` });
     else exceptions.push(row);

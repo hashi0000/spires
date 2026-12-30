@@ -42,7 +42,7 @@ import { toPublicJourney } from "./logic";
 function person(name: string, extras: Record<string, unknown> = {}) {
   return {
     name,
-    mobile: "07776897772",
+    mobile: "07700900423",
     email: `${name.toLowerCase()}@example.com`,
     uid: `uid_${name}`,
     termsAccepted: true,
@@ -158,7 +158,7 @@ describe("Event Share journeys", () => {
     assert.equal(publicInterestHasPrivateData(publicView), false);
     const json = JSON.stringify(eventPublicView(db.interestGroups.get(created.id)!));
     assert.equal(json.includes("sarah@example.com"), false);
-    assert.equal(json.includes("07776897772"), false);
+    assert.equal(json.includes("07700900423"), false);
   });
 
   it("creates Needs Action when the 5 passenger threshold is reached", () => {

@@ -26,6 +26,17 @@ describe("bookingNextAction", () => {
     expect(bookingNextAction(booking({ status: "confirmed", actualFare: 120 })).label).toBe("Assign driver");
   });
 
+  it("does not present a future confirmed journey as ready to complete", () => {
+    const now = new Date("2026-12-30T12:00:00Z");
+    expect(bookingNextAction(booking({
+      status: "confirmed",
+      actualFare: 120,
+      driverId: "d1",
+      pickupTime: "2027-01-06T09:00:00Z",
+      dateTime: "2027-01-06T09:00:00Z",
+    }), "outbound", now).label).toBe("Upcoming journey");
+  });
+
   it("uses the return driver when planning the return leg", () => {
     expect(bookingNextAction(booking({
       status: "allocated",

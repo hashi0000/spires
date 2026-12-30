@@ -1201,7 +1201,7 @@ export default function BookingForm({ onClose, onBookingCreated }) {
               color: "#0b1c3d",
             }}
           >
-            <div style={{ fontWeight: 600, marginBottom: "0.35rem" }}>Before you confirm</div>
+            <div style={{ fontWeight: 600, marginBottom: "0.35rem" }}>Before you submit your request</div>
             <p style={{ margin: "0 0 0.5rem" }}>
               Agreed pickup time: {formData.dateTime ? formatLondon(formData.dateTime, { day: "2-digit", month: "short" }) + " (UK)" : "Set your pickup date and time above"}.
             </p>

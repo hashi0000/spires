@@ -1358,7 +1358,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   onClick={() => pickCreateMode('enquiry')}
                 >
                   <strong style={{ color: '#002147' }}>Enquiry</strong>
-                  <span className="block text-sm text-gray-600 mt-1">Price or availability request. No confirmed fare yet.</span>
+                  <span className="booking-type-choice__detail">Price or availability request. No confirmed fare yet.</span>
                 </button>
                 <button
                   type="button"
@@ -1367,7 +1367,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   onClick={() => pickCreateMode('agreed')}
                 >
                   <strong style={{ color: '#002147' }}>Agreed booking</strong>
-                  <span className="block text-sm text-gray-600 mt-1">Customer has agreed the trip. You can change status later if needed.</span>
+                  <span className="booking-type-choice__detail">Customer has agreed the trip. You can change status later if needed.</span>
                 </button>
                 <button
                   type="button"
@@ -1376,7 +1376,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   onClick={() => pickCreateMode('account')}
                 >
                   <strong style={{ color: '#002147' }}>Account job</strong>
-                  <span className="block text-sm text-gray-600 mt-1">Charge to a billing account. No deposit or payment request from this screen.</span>
+                  <span className="booking-type-choice__detail">Charge to a billing account. No deposit or payment request from this screen.</span>
                 </button>
               </div>
             </section>

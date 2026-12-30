@@ -5,11 +5,11 @@ import { generateBookingPDF, __pdfTest } from "./pdfGenerator";
 import { pdfText } from "./testPdfText";
 
 const sample = {
-  bookingNumber: "CUSTPMWWJ5",
-  hirerName: "Kerry Wald",
-  hirerPhone: "07845239475",
-  hirerEmail: "kmerklwald@yahoo.com",
-  pickupLocation: "HB Allen Centre Oxford",
+  bookingNumber: "CUSTTEST42",
+  hirerName: "Alex Example",
+  hirerPhone: "07700900421",
+  hirerEmail: "alex@example.invalid",
+  pickupLocation: "Example Centre Oxford",
   destination: "London Heathrow",
   pickupTime: "2026-10-17T04:00:00.000Z",
   dateTime: "2026-10-17T04:00:00.000Z",
@@ -40,12 +40,12 @@ describe("branded booking confirmation PDF", () => {
     assert.match(text, /SPIRES TAXIS/);
     assert.match(text, /BOOKING CONFIRMATION/);
     assert.match(text, /Your Oxford Journey Starts Here/);
-    assert.match(text, /CUSTPMWWJ5/);
+    assert.match(text, /CUSTTEST42/);
     assert.match(text, /Trip Information/);
     assert.match(text, /Customer Details/);
     assert.match(text, /Journey Details/);
-    assert.match(text, /Kerry Wald/);
-    assert.match(text, /HB Allen Centre Oxford/);
+    assert.match(text, /Alex Example/);
+    assert.match(text, /Example Centre Oxford/);
     assert.match(text, /London Heathrow/);
     assert.match(text, /Standard Car/);
     assert.match(text, /£87.00/);
@@ -105,16 +105,16 @@ describe("branded booking confirmation PDF", () => {
         bookingType: "return",
         returnPickupTime: "2026-10-18T16:00:00.000Z",
         returnPickupLocation: "London Heathrow",
-        returnDestination: "HB Allen Centre Oxford",
+        returnDestination: "Example Centre Oxford",
         stops: [
-          { type: "pickup", address: "HB Allen Centre Oxford" },
+          { type: "pickup", address: "Example Centre Oxford" },
           { type: "pickup", address: "Headington Oxford" },
           { type: "dropoff", address: "London Heathrow" },
         ],
         returnStops: [
           { type: "pickup", address: "London Heathrow" },
           { type: "dropoff", address: "Summertown Oxford" },
-          { type: "dropoff", address: "HB Allen Centre Oxford" },
+          { type: "dropoff", address: "Example Centre Oxford" },
         ],
       },
       "confirmation"

@@ -88,6 +88,31 @@ test("keeps a pending or unaccepted quotation out of overdue operational queues"
   expect(queues.historical).toEqual([]);
 });
 
+test("shows flight-monitored return wording instead of a noon placeholder", () => {
+  const queues = buildTodayQueues([
+    booking({
+      bookingNumber: "SPMXTALT3N6A752C01",
+      status: "confirmed",
+      bookingType: "return",
+      pickupTime: "2026-12-29T09:00:00",
+      dateTime: "2026-12-29T09:00:00",
+      outboundStatus: "completed",
+      returnPickupTime: "",
+      returnDate: "2026-12-30",
+      returnArrivalDate: "2026-12-30",
+      returnAirportCollection: true,
+      returnCollectionArrangement: "flight_monitored",
+      returnLandingTime: "12:40",
+      returnPickupLocation: "Heathrow",
+      returnDestination: "Oxford",
+      driverId: "d1",
+    }),
+  ], now);
+  const row = [...queues.todaysJobs, ...queues.unassigned, ...queues.exceptions].find((item) => item.booking.bookingNumber === "SPMXTALT3N6A752C01");
+  expect(row?.whenLabel).toBe("Pickup after 12:40 scheduled arrival");
+  expect(row?.whenLabel).not.toMatch(/12:00/);
+});
+
 test("keeps a tomorrow return in Tomorrow rather than exceptions", () => {
   const queues = membership([
     booking({

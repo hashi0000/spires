@@ -21,7 +21,7 @@ async function main() {
   await db.collection('drivers').doc(other).set({ active: true, name: 'Other Synthetic' });
   await denied(manageDriverAccess.run({ driverId: driver, action: 'reset' }, { auth: null }));
   const access = await manageDriverAccess.run({ driverId: driver, action: 'reset' }, office);
-  assert.match(access.code, /^\d{4}$/);
+  assert.match(access.code, /^\d{6}$/);
   const activation = await unlockDriverJobs.run({ pin: access.code }, { rawRequest: { ip: '127.0.0.98' } });
   assert.equal(activation.token, 'synthetic-token-no-real-auth');
   await denied(unlockDriverJobs.run({ pin: access.code }, { rawRequest: { ip: '127.0.0.98' } }));
@@ -34,6 +34,7 @@ async function main() {
   const booking = { status: 'confirmed', revision: 0, driverId: driver, actualFare: 180,
     amountReceivedPence: 5000, paymentStatus: 'partial', hirerName: 'Synthetic Passenger',
     hirerEmail: 'synthetic@example.invalid', hirerPhone: '07700900000', pickupLocation: 'Oxford', destination: 'Oxford',
+    pickupTime: '2026-11-15T10:00:00Z', dateTime: '2026-11-15T10:00:00Z',
     quoteToken: 'must-not-be-returned', timedHire: { startAt: '2026-11-15T10:00:00Z', includedMinutes: 240,
       itinerary: 'Synthetic stops, final Oxford', extraRatePounds: 10, extraIntervalMinutes: 20 } };
   await db.collection('bookings').doc(ownId).set(booking);
@@ -59,6 +60,7 @@ async function main() {
   assert.equal(extra.additionalCharges[0].amountPence, 2000);
   assert.equal(extra.outstandingPence, 15000);
   await denied(action({ action: 'finalise', expectedRevision: 3 }));
+  await denied(action({ action: 'driver_ready', at: '2026-11-15T10:05:00Z', expectedRevision: 3, reason: 'late correction' }));
   const requestId = randomUUID();
   const payment = { action: 'payment', amountPence: 15000, method: 'cash', expectedRevision: 3, requestId };
   await action(payment);

@@ -95,7 +95,7 @@ describe("legacy paid flags", () => {
     expect(draft.alreadyRecorded).toBe(false);
     const [line] = planBulkPaymentLines([{
       key: "a|booking",
-      booking: { id: "a", bookingNumber: "SP475879", actualFare: 175, paymentStatus: "paid", amountReceivedPence: 0 },
+      booking: { id: "a", bookingNumber: "SP-TEST-79", actualFare: 175, paymentStatus: "paid", amountReceivedPence: 0 },
       leg: "booking",
     }]);
     expect(line.exception).toBeNull();

@@ -61,6 +61,7 @@
       const state = status(booking, leg);
       if (view === "completed") return state === "completed";
       if (["completed", "cancelled"].includes(state)) return false;
+      if (["pending", "awaiting_customer_confirmation", "awaiting_deposit", "customer_accepted", "disputed"].includes(String(booking.status || "")) || ["pending", "awaiting_customer_confirmation"].includes(state)) return false;
       const at = legTime(booking, leg);
       if (!at) return view === "upcoming";
       const day = dateOnly(at) || londonDay(at);
@@ -94,6 +95,9 @@
       if (result.unchanged) return;
       version = result.version;
       rows = result.bookings;
+      const identity = document.getElementById("hub-identity");
+      const driverName = result.drivers && result.drivers[0] && result.drivers[0].name;
+      if (identity) identity.textContent = "Individual driver · " + (driverName || "assigned trips");
       render();
       const warning = document.getElementById("app-error");
       warning.hidden = !result.truncated;
@@ -214,7 +218,21 @@
     return "<button" + attr + ">" + esc(label) + "</button>";
   }
 
+  function timingOpen(booking, leg) {
+    const hub = hubApi();
+    if (hub && hub.timingActionsOpen) {
+      return hub.timingActionsOpen({ booking: booking, leg: leg, pickup: legTime(booking, leg) ? new Date(legTime(booking, leg)) : null }, new Date());
+    }
+    const when = legTime(booking, leg);
+    const day = dateOnly(when) || (when ? londonDay(when) : "");
+    return Boolean(day && day <= londonDay(Date.now()));
+  }
+
   function timingButtons(booking, leg, onCard) {
+    if (status(booking, leg) === "completed" || status(booking, leg) === "cancelled") return "";
+    if (!timingOpen(booking, leg)) {
+      return '<p class="meta">Collection actions open on the journey day, or within six hours of pickup.</p>';
+    }
     return '<div class="actions">' +
       actionButton("driver_ready", "Driver ready", booking[leg + "DriverReadyAt"], onCard, booking, leg) +
       actionButton("passenger_ready", "Passenger ready", booking[leg + "PassengerReadyAt"], onCard, booking, leg) +

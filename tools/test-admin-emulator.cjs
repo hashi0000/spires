@@ -21,7 +21,7 @@ async function seed(label) {
   ids.push(id);
   await db.collection('bookings').doc(id).set({
     bookingNumber: id, hirerName: 'Emulator Test', hirerEmail: 'customer@example.invalid',
-    hirerPhone: '07776897772', pickupLocation: 'Oxford', pickup: 'Oxford', destination: 'Test destination',
+    hirerPhone: '07700900423', pickupLocation: 'Oxford', pickup: 'Oxford', destination: 'Test destination',
     pickupTime: '2027-01-10T16:30:00Z', dateTime: '2027-01-10T16:30:00Z',
     status: 'pending', paymentStatus: 'pending', source: 'admin', uid: 'test-customer',
     flightNumber: 'TEST123', airportCollection: true,
@@ -43,7 +43,7 @@ async function check(label, fn) { await fn(); console.log(`PASS ${label}`); }
     assert.equal(issued.emailState, 'queued');
     await call('recordManualPayment', { bookingId: id, amountReceivedPounds: '12.50', method: 'card' });
     assert.equal((await row(id)).status, 'awaiting_customer_confirmation');
-    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07776897772', journeyConfirmed: true, termsAccepted: true }, customer);
+    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07700900423', journeyConfirmed: true, termsAccepted: true }, customer);
     const result = await row(id);
     assert.equal(result.status, 'confirmed');
     assert.equal(result.paymentStatus, 'partial');
@@ -56,7 +56,7 @@ async function check(label, fn) { await fn(); console.log(`PASS ${label}`); }
   await check('acceptance before deposit waits, then confirms without duplicating money', async () => {
     const id = await seed('accept-first');
     await quote(id);
-    await call('recordManualAcceptance', { bookingId: id });
+    await call('recordManualAcceptance', { bookingId: id, reason: 'Customer confirmed by telephone' });
     assert.equal((await row(id)).quoteAcceptanceSubstatus, 'awaiting_payment');
     assert.equal((await row(id)).status, 'awaiting_deposit');
     await call('recordManualPayment', { bookingId: id, amountReceivedPounds: '5', method: 'card' });
@@ -75,7 +75,7 @@ async function check(label, fn) { await fn(); console.log(`PASS ${label}`); }
   await check('pay later acceptance confirms without falsely marking paid', async () => {
     const id = await seed('pay-later');
     await quote(id, { paymentRequirement: 'later', paymentDescription: 'full', paymentLinkUrl: '' });
-    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07776897772', journeyConfirmed: true, termsAccepted: true }, customer);
+    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07700900423', journeyConfirmed: true, termsAccepted: true }, customer);
     assert.equal((await row(id)).status, 'confirmed');
     assert.equal((await row(id)).paymentStatus, 'pending');
   });
@@ -87,14 +87,14 @@ async function check(label, fn) { await fn(); console.log(`PASS ${label}`); }
     const token = html.match(/quote\?t=([^"&<]+)/)?.[1];
     assert.ok(token);
     await quote(id, { reissue: true, normalFarePounds: '50.00' });
-    await assert.rejects(call('acceptQuote', { token, phoneConfirmed: '07776897772', journeyConfirmed: true, termsAccepted: true }, {}), /replaced/);
+    await assert.rejects(call('acceptQuote', { token, phoneConfirmed: '07700900423', journeyConfirmed: true, termsAccepted: true }, {}), /replaced/);
     assert.equal((await row(id)).quoteIssuedVersion, 2);
   });
   await check('unauthorised acceptance and invalid deposits are rejected', async () => {
     const id = await seed('invalid');
     await assert.rejects(quote(id, { amountRequestedPounds: '50.00' }), /no more than/);
     await quote(id);
-    await assert.rejects(call('acceptQuote', { bookingId: id, phoneConfirmed: '07776897772', journeyConfirmed: true, termsAccepted: true }, { auth: { uid: 'other-user', token: {} } }), /cannot accept/);
+    await assert.rejects(call('acceptQuote', { bookingId: id, phoneConfirmed: '07700900423', journeyConfirmed: true, termsAccepted: true }, { auth: { uid: 'other-user', token: {} } }), /cannot accept/);
   });
   await check('late email on an already confirmed booking stays silent', async () => {
     const id = await seed('late-email');
@@ -150,8 +150,8 @@ async function check(label, fn) { await fn(); console.log(`PASS ${label}`); }
     const id = await seed('confirm-fields');
     await quote(id, { paymentRequirement: 'later', paymentDescription: 'full', paymentLinkUrl: '' });
     await assert.rejects(call('acceptQuote', { bookingId: id }, customer), /Confirm that you requested/);
-    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07776897772', journeyConfirmed: true, termsAccepted: true }, customer);
-    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07776897772', journeyConfirmed: true, termsAccepted: true }, customer);
+    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07700900423', journeyConfirmed: true, termsAccepted: true }, customer);
+    await call('acceptQuote', { bookingId: id, phoneConfirmed: '07700900423', journeyConfirmed: true, termsAccepted: true }, customer);
     assert.equal((await row(id)).status, 'confirmed');
   });
   await check('an expired quote link cannot accept', async () => {
@@ -163,7 +163,7 @@ async function check(label, fn) { await fn(); console.log(`PASS ${label}`); }
       expiresAt: admin.firestore.Timestamp.fromDate(new Date(Date.now() - 60_000)),
     });
     const accept = await publicCall(flow.quotePublic, 'POST', {
-      action: 'accept', token, phoneConfirmed: '07776897772', journeyConfirmed: true, termsAccepted: true,
+      action: 'accept', token, phoneConfirmed: '07700900423', journeyConfirmed: true, termsAccepted: true,
     });
     assert.equal(accept.status, 400);
     assert.match(String(accept.payload.error), /expired/);
@@ -190,7 +190,7 @@ async function check(label, fn) { await fn(); console.log(`PASS ${label}`); }
       submissionId: 'emulator-missing-phone-01',
     });
     assert.equal(result.status, 400);
-    assert.match(String(result.payload.error), /telephone number is required/i);
+    assert.match(String(result.payload.error), /mobile number is required/i);
   });
   await check('an already confirmed booking without a new acceptance stays confirmed', async () => {
     const id = await seed('legacy-confirmed');

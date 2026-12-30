@@ -130,7 +130,7 @@ assert.match(hub.allocationPatch({
   guestRequest: true,
   quoteIssuedVersion: 1,
   quoteAcceptedVersion: 0,
-  hirerPhone: "07776897772",
+  hirerPhone: "07700900423",
 }, "outbound", "sam", "").error, /acceptance is not verified/);
 const returnJob = { ...assignBase, bookingType: "return", returnTrip: true, status: "allocated", driverId: "sam", returnDriverId: "", returnPickupTime: "2026-11-16T18:00:00" };
 const returnAssign = hub.allocationPatch(returnJob, "return", "alex", "car-ret");
@@ -376,5 +376,65 @@ assert.equal(flexReturn.flight, null);
 const stopsJob = sample.bookings.find((row) => row.bookingNumber === "SYN-STOPS");
 assert.equal(hub.collectInstruction(stopsJob, "outbound").lines.find((row) => row.label === "Total outstanding balance").value, "Fare Not Set");
 assert.equal(hub.collectInstruction(stopsJob, "outbound").lines.find((row) => row.label === "Balance after required deposit").value, "Fare Not Set");
+
+const pendingReturn = {
+  id: "pending-return",
+  bookingType: "return",
+  returnTrip: true,
+  status: "pending",
+  pickupTime: "2026-11-16T10:00:00",
+  dateTime: "2026-11-16T10:00:00",
+  pickupLocation: "Oxford",
+  destination: "Heathrow",
+  returnPickupTime: "2026-11-18T12:00:00",
+  returnPickupLocation: "Heathrow",
+  returnDestination: "Oxford",
+};
+assert.equal(hub.selectJobs([pendingReturn], "upcoming", now, "").length, 0);
+assert.equal(hub.nextJourney([pendingReturn], now, ""), null);
+
+const laterJourney = {
+  id: "later-journey",
+  status: "allocated",
+  pickupTime: "2026-11-20T10:00:00",
+  dateTime: "2026-11-20T10:00:00",
+  pickupLocation: "Oxford",
+  destination: "Banbury",
+  driverId: "sam",
+};
+assert.equal(hub.timingActionsOpen(hub.expandJobs(laterJourney)[0], now), false);
+assert.equal(hub.presentJob(hub.expandJobs(laterJourney)[0], lists, now).remaining.startsWith("In "), true);
+assert.match(hub.presentJob(hub.expandJobs(laterJourney)[0], lists, now).remaining, /days/);
+
+const futureDone = {
+  id: "future-done",
+  status: "completed",
+  outboundStatus: "completed",
+  pickupTime: "2026-11-20T10:00:00",
+  dateTime: "2026-11-20T10:00:00",
+  pickupLocation: "Oxford",
+  destination: "Banbury",
+};
+assert.match(hub.presentJob(hub.expandJobs(futureDone)[0], lists, now).nextAction, /future-dated/);
+assert.equal(hub.groupJobs(hub.selectJobs([futureDone], "completed", now, ""), now, "completed")[0].label.includes("Still to finish"), false);
+assert.match(hub.presentJob(hub.expandJobs(sample.bookings.find((row) => row.id === "done"))[0], lists, now).nextAction, /completed/);
+
+const confirmedReturn = {
+  id: "confirmed-return",
+  bookingType: "return",
+  returnTrip: true,
+  status: "allocated",
+  outboundStatus: "completed",
+  returnStatus: "allocated",
+  pickupTime: "2026-11-14T10:00:00",
+  dateTime: "2026-11-14T10:00:00",
+  pickupLocation: "Oxford",
+  destination: "Heathrow",
+  returnPickupTime: "2026-11-18T12:00:00",
+  returnPickupLocation: "Heathrow",
+  returnDestination: "Oxford",
+  returnDriverId: "sam",
+};
+assert.equal(hub.selectJobs([confirmedReturn], "upcoming", now, "").some((row) => row.leg === "return"), true);
 
 console.log("driver hub presentation ok");

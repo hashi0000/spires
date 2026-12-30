@@ -87,7 +87,7 @@ function BookingRow({
         {row.note ? <p className="today-row__note">{row.note}</p> : null}
       </div>
       <div className="today-row__side">
-        <p className="today-row__when">{formatPickupDisplay(row.pickupAt, now)}</p>
+        <p className="today-row__when">{row.whenLabel || formatPickupDisplay(row.pickupAt, now)}</p>
         <p className="today-row__action">{row.nextAction}</p>
         {['confirmed', 'allocated'].includes(String(row.booking.status || '')) ||
         row.nextAction.startsWith('Complete') ||
@@ -139,6 +139,7 @@ function Section({
 
 const Dashboard: React.FC<DashboardProps> = ({
   bookings,
+  pendingCustomerBookingsCount,
   desktopRemindersEnabled,
   onDesktopRemindersChange,
   showMarketingPerformance = false,
@@ -190,7 +191,11 @@ const Dashboard: React.FC<DashboardProps> = ({
             <h3>
               {lists.newEnquiries.length} new {lists.newEnquiries.length === 1 ? 'enquiry' : 'enquiries'} to review
             </h3>
-            <p>Open Bookings to quote or confirm.</p>
+            <p>
+              {pendingCustomerBookingsCount} pending customer {pendingCustomerBookingsCount === 1 ? 'request' : 'requests'}.
+              {' '}This board lists {lists.newEnquiries.length} {lists.newEnquiries.length === 1 ? 'enquiry' : 'enquiries'} awaiting office review, including requests still waiting for customer acceptance.
+              {' '}Open Bookings to quote or confirm.
+            </p>
           </div>
         </div>
       ) : null}

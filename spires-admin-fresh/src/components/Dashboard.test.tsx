@@ -109,6 +109,8 @@ test("keeps the pending review alert and the fuel price note in reports snapshot
     />
   );
   expect(screen.getByRole("heading", { name: "2 new enquiries to review" })).toBeTruthy();
+  expect(screen.getByText(/2 pending customer requests/)).toBeTruthy();
+  expect(screen.getByText(/This board lists 2 enquiries awaiting office review, including requests still waiting for customer acceptance/)).toBeTruthy();
   expect(screen.getByText(/Open Bookings to quote or confirm/)).toBeTruthy();
   fireEvent.click(screen.getByText("Reports"));
   expect(await screen.findByRole("heading", { name: "UK average fuel prices" })).toBeTruthy();
@@ -148,17 +150,17 @@ test("lists a future return in exceptions when the outbound is already completed
   jest.useFakeTimers();
   jest.setSystemTime(new Date("2026-11-12T12:00:00Z"));
   const row = booking({
-    id: "sp355017",
-    bookingNumber: "SP355017",
+    id: "sp-test-17",
+    bookingNumber: "SP-TEST-17",
     status: "completed",
     bookingType: "return",
     pickupTime: "2026-10-30T17:25:00Z",
     dateTime: "2026-10-30T17:25:00Z",
-    pickupLocation: "10 Beech Crescent OX5 1DN",
+    pickupLocation: "42 Fictional Lane OX1 1ZZ",
     destination: "London Heathrow Terminal 2",
     returnPickupTime: "2026-11-15T19:05:00Z",
     returnPickupLocation: "London Heathrow Terminal 2",
-    returnDestination: "10 Beech Crescent OX5 1DN",
+    returnDestination: "42 Fictional Lane OX1 1ZZ",
     actualFare: 180,
     paymentStatus: "paid",
     amountReceivedPence: 18000,
@@ -176,9 +178,9 @@ test("lists a future return in exceptions when the outbound is already completed
     />
   );
   try {
-    expect(screen.getAllByText(/SP355017/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/SP-TEST-17/).length).toBeGreaterThan(0);
     expect(screen.getByText(/· Return/)).toBeTruthy();
-    expect(screen.getByText("London Heathrow Terminal 2 → 10 Beech Crescent OX5 1DN")).toBeTruthy();
+    expect(screen.getByText("London Heathrow Terminal 2 → 42 Fictional Lane OX1 1ZZ")).toBeTruthy();
     expect(screen.getByText("Needs review")).toBeTruthy();
     expect(screen.getByText("Driver not confirmed")).toBeTruthy();
   } finally {

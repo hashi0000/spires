@@ -511,6 +511,7 @@ const App: React.FC = () => {
           <div className="space-y-8">
             <Drivers
               drivers={driversHook.drivers}
+              vehicles={vehiclesHook.vehicles}
               onAddDriver={openDriverModal}
               onEditDriver={handleEditDriver}
               onDeleteDriver={handleDeleteDriver}

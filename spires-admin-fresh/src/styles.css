@@ -1419,6 +1419,51 @@ header.admin-header,
   display: flex;
   gap: 0.5rem;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.driver-access-code {
+  margin: 0.75rem 0;
+  font-size: 2rem;
+  letter-spacing: 0.28em;
+  font-weight: 800;
+  color: #002147;
+}
+
+.driver-vehicle-edit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.driver-vehicle-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #9ca3af;
+}
+
+.driver-vehicle-edit .form-input {
+  width: 100%;
+  min-width: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: #0b1c3d;
+}
+
+.booking-type-choice__detail {
+  display: block;
+  margin-top: 0.55rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #4b5563;
+  font-weight: 400;
 }
 
 .driver-notes {
@@ -1529,6 +1574,29 @@ header.admin-header,
   font-size: 0.8125rem;
   color: #9ca3af;
   font-style: italic;
+}
+
+@media (max-width: 1280px) {
+  .driver-details-grid,
+  .driver-compliance-grid,
+  .driver-documents-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .driver-card-top {
+    flex-direction: column;
+  }
+
+  .driver-card-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .driver-field__value,
+  .driver-identity__name {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
 }
 
 @media (max-width: 900px) {
@@ -2261,9 +2329,11 @@ header.admin-header,
 .ads-simple-toolbar { display: grid; gap: 0.75rem; margin: 1rem 0; }
 .ads-simple-add { min-height: 44px; width: 100%; }
 .ads-simple-figures { display: grid; gap: 0.75rem; margin: 0 0 1rem; grid-template-columns: 1fr; }
-.ads-simple-figures article { background: #fff; border: 1px solid #d5dde6; border-radius: 12px; padding: 0.9rem 1rem; display: grid; gap: 0.35rem; }
-.ads-simple-figures span { font-size: 0.8125rem; color: #475569; font-weight: 600; }
-.ads-simple-figures strong { font-size: 1.35rem; color: #002147; }
+.ads-simple-figures article { background: #fff; border: 1px solid #d5dde6; border-radius: 12px; padding: 0.9rem 1rem; display: grid; gap: 0.35rem; min-width: 0; }
+.ads-simple-figures button { display: grid; gap: 0.25rem; text-align: left; background: transparent; border: 0; padding: 0; }
+.ads-simple-figures span { display: block; font-size: 0.8125rem; color: #475569; font-weight: 600; }
+.ads-simple-figures strong { display: block; font-size: 1.2rem; color: #002147; overflow-wrap: anywhere; }
+.business-reports__bar { display: block; height: 0.55rem; background: #002147; border-radius: 999px; }
 .ads-spend-source, .ads-cancelled-note { margin: 0; font-size: 0.8125rem; color: #64748b; }
 .ads-job-filters { margin: 0.75rem 0 1rem; }
 .ads-spend-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }

@@ -24,7 +24,7 @@ function job(partial: Partial<Booking> & Pick<Booking, "id">): Booking {
     dateTime: partial.pickupTime || partial.dateTime || "",
     hirerName: partial.hirerName || "Sam",
     hirerAddress: "",
-    hirerPhone: partial.hirerPhone || "07776897772",
+    hirerPhone: partial.hirerPhone || "07700900423",
     bookingMethod: "telephone",
     pickupTime: partial.pickupTime || "",
     pickupLocation: partial.pickupLocation || "Oxford",
@@ -43,7 +43,7 @@ describe("family job helpers", () => {
     draft.pickupDate = "2026-10-16";
     draft.pickupTime = "08:30";
     draft.hirerName = "Alex";
-    draft.hirerPhone = "07776897772";
+    draft.hirerPhone = "07700900423";
     expect(validateFamilyJobDraft(draft)).toBeNull();
   });
 
@@ -68,7 +68,7 @@ describe("family job helpers", () => {
   });
 
   it("builds a WhatsApp link for UK numbers", () => {
-    expect(whatsappHref("07776 897772")).toBe("https://wa.me/447776897772");
+    expect(whatsappHref("07700 900423")).toBe("https://wa.me/447700900423");
   });
 
   it("filters today and hides cancelled jobs by default", () => {
@@ -194,7 +194,7 @@ describe("family job helpers", () => {
         pickupDate: "2026-10-16",
         pickupTime: "07:00",
         hirerName: "Alex",
-        hirerPhone: "07776897772",
+        hirerPhone: "07700900423",
         vehicleType: "8_seater",
       },
       "2026-10-16T06:00:00.000Z",

@@ -51,14 +51,26 @@
   const pinScreen = document.getElementById("pin-screen");
   const appScreen = document.getElementById("app-screen");
   const pinForm = document.getElementById("pin-form");
-  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="office" selected>Family jobs</option><option value="driver">Driver, assigned trips only</option><option value="owner">Office quotations</option></select><p class="muted">Family phones use Family jobs and the shared PIN.</p><div id="owner-signin" hidden><label>Office email<input id="owner-email" type="email" autocomplete="username"></label><label>Office password<input id="owner-password" type="password" autocomplete="current-password"></label></div>');
+  pinForm.insertAdjacentHTML("afterbegin", '<label for="access-kind">Sign in as</label><select id="access-kind"><option value="office" selected>Family jobs</option><option value="driver">Individual driver</option><option value="owner">Office quotations</option></select><p class="muted" id="signin-help">Family: enter the shared PIN.</p><p class="warning" id="signin-driver-warn" hidden>Signing out of an individual driver session may require a new enrolment code from the office.</p><div id="owner-signin" hidden><label>Office email<input id="owner-email" type="email" autocomplete="username"></label><label>Office password<input id="owner-password" type="password" autocomplete="current-password"></label></div>');
   const pinInput = document.getElementById("pin-input");
-  document.getElementById("access-kind").addEventListener("change", function () {
-    const owner = this.value === "owner";
+  function paintSignInHelp() {
+    const kind = document.getElementById("access-kind").value;
+    const owner = kind === "owner";
+    const driver = kind === "driver";
     document.getElementById("owner-signin").hidden = !owner;
     pinInput.required = !owner;
     pinInput.closest("label").hidden = owner;
-  });
+    const help = document.getElementById("signin-help");
+    const lede = document.getElementById("signin-lede");
+    const warn = document.getElementById("signin-driver-warn");
+    if (help) help.textContent = owner ? "Office: enter the authorised email and password." : driver ? "Driver: enter your personal access code." : "Family: enter the shared PIN.";
+    if (lede) lede.textContent = owner ? "Office quotations use the authorised email and password." : driver ? "Individual drivers use a personal access code." : "Family phones use the shared PIN. This phone stays signed in.";
+    if (warn) warn.hidden = !driver;
+    const pinLabel = pinInput.closest("label");
+    if (pinLabel && pinLabel.firstChild) pinLabel.firstChild.textContent = driver ? "Personal access code" : "PIN";
+  }
+  document.getElementById("access-kind").addEventListener("change", paintSignInHelp);
+  paintSignInHelp();
   const pinError = document.getElementById("pin-error");
   const pinSubmit = document.getElementById("pin-submit");
   const jobList = document.getElementById("job-list");
@@ -87,6 +99,9 @@
   let lastUpdate = null;
   let offline = false;
   let nowFn = function () { return new Date(); };
+  let sessionEpoch = 0;
+  let directoryUnsubs = [];
+  let hubRole = "";
 
   function show(el, on) {
     el.hidden = !on;
@@ -444,6 +459,7 @@
   }
 
   function cardBody(viewModel, prominent) {
+    const completed = viewModel.completed === true;
     return (
       (prominent ? '<p class="next-kicker">' + escapeHtml(Hub().nextTitle(driverFilter)) + "</p>" : "") +
       '<p class="job-date">' + escapeHtml(viewModel.date) + "</p>" +
@@ -451,8 +467,8 @@
       '<p class="' + (prominent ? "next-time" : "job-time") + '"><strong>' + escapeHtml(viewModel.time) + "</strong></p>" +
       (viewModel.timeNote ? '<p class="time-note">' + escapeHtml(viewModel.timeNote) + "</p>" : "") +
       '<p class="next-remain' + (viewModel.overdue ? " is-overdue" : "") + '">' + escapeHtml(viewModel.remaining) + "</p>" +
-      flightMarkup(viewModel) +
-      (viewModel.waitingText ? '<p class="meta">' + escapeHtml(viewModel.waitingText) + "</p>" : "") +
+      (completed ? "" : flightMarkup(viewModel)) +
+      (completed || !viewModel.waitingText ? "" : '<p class="meta">' + escapeHtml(viewModel.waitingText) + "</p>") +
       instructionMarkup(viewModel) +
       '<p class="place place-pickup"><span>Pickup</span><span class="place-address">' + escapeHtml(viewModel.pickup) + "</span></p>" +
       '<p class="place place-dropoff"><span>Drop-off</span><span class="place-address">' + escapeHtml(viewModel.destination) + "</span></p>" +
@@ -460,16 +476,14 @@
       '<p class="who"><strong>' + escapeHtml(viewModel.customer) + "</strong>" +
       (viewModel.billingAccount ? '<br><span class="meta">Bill to: ' + escapeHtml(viewModel.billingAccount) + "</span>" : "") +
       "</p>" +
-      '<p class="who"><strong>' + escapeHtml(viewModel.driverName) + "</strong> · " + escapeHtml(viewModel.registration) + "</p>" +
       '<p class="meta">' + escapeHtml(viewModel.passengers) + " · " + escapeHtml(viewModel.luggage) +
-      (viewModel.extraStops ? " · " + escapeHtml(viewModel.extraStops) : "") + "</p>" +
+      (viewModel.extraStops ? " · " + escapeHtml(viewModel.extraStops) : "") +
+      " · " + escapeHtml(viewModel.registration) + "</p>" +
       identityMarkup(viewModel) +
       paymentMarkup(viewModel.collect, viewModel.cardPay) +
-      '<p class="meta">' + escapeHtml(viewModel.allocation.label) + "</p>" +
-      badgeMarkup(viewModel.badges) +
+      (completed ? "" : badgeMarkup(viewModel.badges)) +
       (viewModel.warning ? '<p class="warning">' + escapeHtml(viewModel.warning) + "</p>" : "") +
-      (viewModel.summary ? '<p class="summary">' + escapeHtml(viewModel.summary) + "</p>" : "") +
-      (viewModel.mapLink ? '<p class="meta"><a href="' + escapeHtml(viewModel.mapLink) + '" target="_blank" rel="noreferrer">Open map</a></p>' : "") +
+      (prominent && viewModel.nextAction ? '<p class="next-action"><strong>Next: </strong>' + escapeHtml(viewModel.nextAction) + "</p>" : "") +
       (prominent ? "" : '<p class="job-open">Open job</p>')
     );
   }
@@ -478,8 +492,20 @@
     paintConnection();
     paintDriverFilter();
     const now = nowFn();
-    const upcoming = loaded ? Hub().nextJourney(bookings, now, driverFilter) : null;
-    const rows = loaded ? Hub().selectJobs(bookings, view, now, driverFilter) : [];
+    const upcoming = loaded && view !== "settlements" && view !== "completed" ? Hub().nextJourney(bookings, now, driverFilter) : null;
+    let rows = loaded ? Hub().selectJobs(bookings, view, now, driverFilter) : [];
+    if (upcoming && (view === "today" || view === "tomorrow" || view === "upcoming")) {
+      rows = rows.filter(function (job) { return !(job.booking.id === upcoming.booking.id && job.leg === upcoming.leg); });
+    }
+    if (view === "settlements") {
+      nextJobEl.hidden = true;
+      nextJobEl.innerHTML = "";
+      jobList.innerHTML = "";
+      emptyEl.textContent = "Settlements are available after an individual driver signs in.";
+      show(loadingEl, false);
+      show(emptyEl, true);
+      return;
+    }
     nextJobEl.hidden = false;
     nextJobEl.innerHTML = "";
     if (!loaded) {
@@ -506,7 +532,7 @@
       const count = Hub().selectJobs(bookings, name, now, driverFilter).length;
       tab.textContent = (name === "today" ? "Today" : "Tomorrow") + " (" + count + ")";
     });
-    const groups = Hub().groupJobs(rows, now);
+    const groups = Hub().groupJobs(rows, now, view);
     jobList.innerHTML = "";
     groups.forEach(function (group) {
       const section = document.createElement("section");
@@ -922,6 +948,9 @@
       (assistance ? "<p>Assistance requested, subject to confirmation: " + escapeHtml(assistance) + "</p>" : "") +
       "<p>" + escapeHtml(waitingText) + "</p>" +
       (hire ? "<p" + (hire.warning ? ' class="warning"' : "") + ">" + escapeHtml(hire.preview) + "</p>" : "") +
+      (job && Hub().timingActionsOpen && !Hub().timingActionsOpen(job, nowFn()) && !isCompleted(booking)
+        ? '<p class="meta">Collection actions open on the journey day, or within six hours of pickup.</p>'
+        : "") +
       '<div class="actions">' + marks.map(function (row) {
         if (booking[row[0]]) {
           const when = booking[row[0]].toDate ? booking[row[0]].toDate() : new Date(booking[row[0]]);
@@ -930,6 +959,9 @@
           return '<p class="action-recorded">' + escapeHtml(row[1]) + " recorded" + actor + escapeHtml(stamp) + "</p>";
         }
         if (isCompleted(booking) || isCancelled(booking) || booking[prefix + "Status"] === "completed") {
+          return "";
+        }
+        if (job && Hub().timingActionsOpen && !Hub().timingActionsOpen(job, nowFn())) {
           return "";
         }
         return '<button type="button" class="btn" data-waiting="' + row[0] + '">' + row[1] + "</button>";
@@ -957,6 +989,10 @@
     if (saving || !field) return;
     if (isCompleted(booking) || isCancelled(booking)) {
       setError(document.getElementById("detail-error"), "Completed jobs can only be corrected by the office.");
+      return;
+    }
+    if (job && Hub().timingActionsOpen && !Hub().timingActionsOpen(job, nowFn()) && !booking[field]) {
+      setError(document.getElementById("detail-error"), "Collection times can be recorded on the journey day, or within six hours of pickup.");
       return;
     }
     const err = document.getElementById("detail-error");
@@ -1027,7 +1063,8 @@
     const call = telHref(phone);
     const wa = whatsappHref(phone, "Spires Taxis job " + (booking.bookingNumber || "") + "\n" + viewModel.pickup + " to " + viewModel.destination);
     const place = job.leg === "return" ? booking.returnPickupPlace : booking.pickupPlace;
-    const navigate = viewModel.mapLink || mapsHref(job.pickupRecorded ? job.pickupLocation : "", place);
+    const completed = viewModel.completed === true;
+    const navigate = completed ? "" : (viewModel.mapLink || mapsHref(job.pickupRecorded ? job.pickupLocation : "", place));
     const flight = viewModel.flight
       ? "<p>Flight " + escapeHtml(viewModel.flight.flight) + "</p><p>Terminal " + escapeHtml(viewModel.flight.terminal) + "</p>" +
         (viewModel.landingNote ? "<p>" + escapeHtml(viewModel.landingNote) + "</p>" : "") +
@@ -1056,8 +1093,8 @@
         : "") +
       '<div class="actions">' +
       (navigate ? '<a class="btn btn-primary" href="' + navigate + '" target="_blank" rel="noreferrer">Navigate</a>' : "") +
-      (call ? '<a class="btn" href="' + call + '">Call</a>' : "") +
-      (wa ? '<a class="btn" href="' + wa + '" target="_blank" rel="noreferrer">WhatsApp</a>' : "") +
+      (!completed && call ? '<a class="btn" href="' + call + '">Call</a>' : "") +
+      (!completed && wa ? '<a class="btn" href="' + wa + '" target="_blank" rel="noreferrer">WhatsApp</a>' : "") +
       '<button type="button" class="btn" id="close-detail">Close</button>' +
       "</div>" +
       dispatchWarningMarkup(booking) +
@@ -1083,7 +1120,7 @@
       (booking[(job.leg === "return" ? "return" : "outbound") + "PaymentOutcome"]
         ? "<p>Payment outcome recorded: <strong>" + escapeHtml(String(booking[(job.leg === "return" ? "return" : "outbound") + "PaymentOutcome"]).replace(/_/g, " ")) + "</strong></p>"
         : "") +
-      waitingMarkup(booking, job) +
+      (completed ? "" : waitingMarkup(booking, job)) +
       "</section>" +
       '<section class="detail-block"><h3>Driver notes</h3>' +
       (viewModel.summary ? "<p>" + escapeHtml(viewModel.summary) + "</p>" : "") +
@@ -1695,21 +1732,79 @@
     }
   }
 
+  function clearHubSession() {
+    sessionEpoch += 1;
+    if (window.SpiresPrivateDriver) window.SpiresPrivateDriver.stop();
+    if (unsub) unsub();
+    unsub = null;
+    directoryUnsubs.forEach(function (stop) { if (typeof stop === "function") stop(); });
+    directoryUnsubs = [];
+    bookings = [];
+    drivers = [];
+    vehicles = [];
+    loaded = false;
+    lastUpdate = null;
+    offline = false;
+    hubRole = "";
+    jobList.innerHTML = "";
+    nextJobEl.innerHTML = "";
+    sheetCard.replaceChildren();
+    show(sheet, false);
+    sessionStorage.removeItem(DRAFT_KEY);
+    sessionStorage.removeItem("spires_driver_hub_filter");
+    driverFilter = "";
+    setError(errorEl, "");
+    setError(statusEl, "");
+    const identity = document.getElementById("hub-identity");
+    if (identity) identity.textContent = "";
+    const ownerEmail = document.getElementById("owner-email");
+    const ownerPassword = document.getElementById("owner-password");
+    if (ownerEmail) ownerEmail.value = "";
+    if (ownerPassword) ownerPassword.value = "";
+    if (pinInput) pinInput.value = "";
+  }
+
+  function paintIdentity(role, detail) {
+    hubRole = role;
+    const identity = document.getElementById("hub-identity");
+    if (identity) identity.textContent = detail;
+    const settlements = document.getElementById("settlements-view");
+    if (settlements) settlements.hidden = role !== "driver";
+    const addJob = document.getElementById("add-job");
+    if (addJob) addJob.hidden = role === "driver";
+  }
+
+  async function leaveHub(switchAccount) {
+    const driver = hubRole === "driver";
+    if (driver && !window.confirm("Sign out of this driver session? You may need a new enrolment code from the office.")) return;
+    if (!driver && switchAccount && !window.confirm("Switch account? Unsaved drafts on this phone will be cleared.")) return;
+    clearHubSession();
+    if (auth) await auth.signOut();
+    showApp(false);
+    paintSignInHelp();
+  }
+
   function listenDirectory(name, assign) {
-    db.collection(name).onSnapshot(function (snap) {
+    const epoch = sessionEpoch;
+    const stop = db.collection(name).onSnapshot(function (snap) {
+      if (epoch !== sessionEpoch) return;
       assign(snap.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data()); }));
       if (loaded) renderList();
     }, function () {
+      if (epoch !== sessionEpoch) return;
       if (loaded) renderList();
     });
+    directoryUnsubs.push(stop);
   }
 
   function listenFamilyJobs() {
     if (unsub) unsub();
+    const epoch = sessionEpoch;
     const load = async function () {
       try {
         const list = firebase.app().functions("us-central1").httpsCallable("listFamilyJobs");
         const result = await list({});
+        if (epoch !== sessionEpoch) return;
         bookings = (result.data && result.data.bookings) || [];
         loaded = true;
         lastUpdate = new Date();
@@ -1738,8 +1833,10 @@
 
   function listenBookings() {
     if (unsub) unsub();
+    const epoch = sessionEpoch;
     unsub = db.collection("bookings").orderBy("createdAt", "desc").onSnapshot(
       (snap) => {
+        if (epoch !== sessionEpoch) return;
         bookings = snap.docs.map((doc) => Object.assign({ id: doc.id }, doc.data()));
         loaded = true;
         lastUpdate = new Date();
@@ -1780,6 +1877,8 @@
     show(appScreen, on);
     const attention = document.getElementById("attention-view");
     if (attention) attention.hidden = !on || !isOfficeUser();
+    const settlements = document.getElementById("settlements-view");
+    if (settlements && hubRole !== "driver") settlements.hidden = true;
   }
 
   pinForm.addEventListener("submit", async (event) => {
@@ -1788,6 +1887,10 @@
     pinSubmit.disabled = true;
     try {
       await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      if (auth.currentUser) {
+        clearHubSession();
+        await auth.signOut();
+      }
       if (document.getElementById("access-kind").value === "owner") {
         await auth.signInWithEmailAndPassword(
           String(document.getElementById("owner-email").value || "").trim(),
@@ -1833,6 +1936,10 @@
   });
 
   document.getElementById("add-job").addEventListener("click", () => openForm(null));
+  const signOutBtn = document.getElementById("sign-out");
+  const switchBtn = document.getElementById("switch-account");
+  if (signOutBtn) signOutBtn.addEventListener("click", function () { void leaveHub(false); });
+  if (switchBtn) switchBtn.addEventListener("click", function () { void leaveHub(true); });
   if (driverFilterEl) {
     driverFilterEl.addEventListener("change", function () {
       driverFilter = driverFilterEl.value;
@@ -1856,6 +1963,7 @@
     vehicles = sample.vehicles;
     nowFn = function () { return sample.now; };
     loaded = true;
+    paintIdentity("family", "Preview · Family jobs");
     showApp(true);
     setView("upcoming");
   }
@@ -1863,20 +1971,28 @@
   if (preview) {
     bootPreview();
   } else auth.onAuthStateChanged(async (user) => {
+    const epoch = ++sessionEpoch;
+    if (unsub) unsub();
+    unsub = null;
+    directoryUnsubs.forEach(function (stop) { if (typeof stop === "function") stop(); });
+    directoryUnsubs = [];
+    if (window.SpiresPrivateDriver) window.SpiresPrivateDriver.stop();
     if (!user) {
-      if (window.SpiresPrivateDriver) window.SpiresPrivateDriver.stop();
-      if (unsub) unsub();
+      clearHubSession();
       showApp(false);
       return;
     }
     try {
       const accessToken = await user.getIdTokenResult();
+      if (epoch !== sessionEpoch) return;
       if (accessToken.claims.driverJobs === true) {
+        paintIdentity("driver", "Individual driver · assigned trips");
         showApp(true);
         window.SpiresPrivateDriver.start(auth, firebase.app().functions("us-central1"));
         return;
       }
       if (isOfficeUser()) {
+        paintIdentity("office", "Office quotations · " + String(user.email || "authorised office"));
         showApp(true);
         listenBookings();
         listenDirectory("drivers", function (rows) { drivers = rows; });
@@ -1884,10 +2000,12 @@
         return;
       }
       const ok = await deviceStillValid(user);
+      if (epoch !== sessionEpoch) return;
       if (!ok) {
         await auth.signOut();
         return;
       }
+      paintIdentity("family", "Family jobs · shared PIN session");
       showApp(true);
       listenFamilyJobs();
       listenDirectory("drivers", function (rows) { drivers = rows; });

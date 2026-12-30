@@ -17,15 +17,15 @@ const NOW = new Date("2026-11-12T12:00:00Z");
 
 function booking(partial: Partial<Booking> & { returnDateTime?: string; returnStatus?: string; outboundStatus?: string; returnDriverId?: string; customerStatus?: string }): Booking {
   return {
-    id: partial.id || "sp355017",
-    bookingNumber: partial.bookingNumber || "SP355017",
+    id: partial.id || "sp-test-17",
+    bookingNumber: partial.bookingNumber || "SP-TEST-17",
     dateTime: partial.dateTime || "2026-10-30T17:25:00Z",
     hirerName: "Customer",
     hirerAddress: "",
     hirerPhone: "",
     bookingMethod: "telephone",
     pickupTime: partial.pickupTime || "2026-10-30T17:25:00Z",
-    pickupLocation: partial.pickupLocation || "10 Beech Crescent OX5 1DN",
+    pickupLocation: partial.pickupLocation || "42 Fictional Lane OX1 1ZZ",
     destination: partial.destination || "London Heathrow Terminal 2",
     status: partial.status || "confirmed",
     actualFare: partial.actualFare ?? 180,
@@ -42,7 +42,7 @@ function legacyReturn(partial: Partial<Booking> = {}): Booking {
     returnPickupTime: "2026-11-15T19:05:00Z",
     returnDateTime: "2026-11-15T19:05:00Z",
     returnPickupLocation: "London Heathrow Terminal 2",
-    returnDestination: "10 Beech Crescent OX5 1DN",
+    returnDestination: "42 Fictional Lane OX1 1ZZ",
     ...partial,
   });
 }
@@ -70,12 +70,12 @@ describe("journey legs", () => {
     expect(legs[1].needsReview).toBe(true);
     expect(legs[1].driverId).toBe("");
     expect(legs[1].pickupLocation).toBe("London Heathrow Terminal 2");
-    expect(legs[1].destination).toBe("10 Beech Crescent OX5 1DN");
+    expect(legs[1].destination).toBe("42 Fictional Lane OX1 1ZZ");
     expect(legs[1].pickupAt?.toISOString()).toBe("2026-11-15T19:05:00.000Z");
 
     const upcoming = getUpcomingBookings([row], NOW, { withinMs: WEEK_MS });
     expect(upcoming.map((item) => item.leg)).toEqual(["return"]);
-    expect(upcoming.map((item) => item.booking.bookingNumber)).toEqual(["SP355017"]);
+    expect(upcoming.map((item) => item.booking.bookingNumber)).toEqual(["SP-TEST-17"]);
     expect(upcoming[0].statusLabel).toBe("Needs review");
     expect(returnsToReview([row], NOW, WEEK_MS)).toEqual([]);
     expect(legsForQuickView(row, "upcoming", NOW).map((leg) => leg.leg)).toEqual(["return"]);
@@ -128,7 +128,7 @@ describe("journey legs", () => {
       returnDate: "2026-11-20",
       pickupTime: "2026-11-14T10:00:00Z",
       returnPickupLocation: "London Heathrow Terminal 2",
-      returnDestination: "10 Beech Crescent OX5 1DN",
+      returnDestination: "42 Fictional Lane OX1 1ZZ",
     });
     expect(hasTimedReturn(openReturn)).toBe(true);
     expect(journeyLegs(openReturn, NOW)).toHaveLength(2);
@@ -183,7 +183,7 @@ describe("journey legs", () => {
     const row = legacyReturn();
     const correction = proposedLegacyReturnCorrection(row, NOW);
     expect(correction).toMatchObject({
-      bookingNumber: "SP355017",
+      bookingNumber: "SP-TEST-17",
       storedStatus: "completed",
       apply: false,
       proposed: {

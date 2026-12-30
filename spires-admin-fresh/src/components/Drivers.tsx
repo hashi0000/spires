@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../utils/firebase';
 import { Plus, Edit3, Trash2, Users, Eye, EyeOff } from 'lucide-react';
@@ -75,8 +75,12 @@ const Drivers: React.FC<DriversProps> = ({
 }) => {
   const [hideInactive, setHideInactive] = useState(true);
   const [accessBusy, setAccessBusy] = useState<string | null>(null);
-  const [accessMessage, setAccessMessage] = useState('');
+  const [accessError, setAccessError] = useState('');
   const [vehicleMessage, setVehicleMessage] = useState('');
+  const [pendingAccess, setPendingAccess] = useState<{ driver: Driver; action: 'reset' | 'revoke' } | null>(null);
+  const [issuedAccess, setIssuedAccess] = useState<{ driverName: string; code: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const generationLock = useRef(false);
   const saveDriverVehicles = async (driver: Driver, field: 'defaultVehicleId' | 'secondaryVehicleId', value: string) => {
     if (!driver.id) return;
     const defaultVehicleId = field === 'defaultVehicleId' ? value : (driver.defaultVehicleId || '');
@@ -90,16 +94,53 @@ const Drivers: React.FC<DriversProps> = ({
       setVehicleMessage(error instanceof Error ? error.message : 'The vehicles were not saved.');
     }
   };
-  const manageAccess = async (driver: Driver, action: 'reset' | 'revoke') => {
-    if (!driver.id || accessBusy) return;
-    if (!window.confirm(action === 'reset' ? `Generate a new code for ${driver.name}? Existing driver sessions will be revoked.` : `Revoke access for ${driver.name} on all devices?`)) return;
-    setAccessBusy(driver.id); setAccessMessage('');
+  const closeIssuedAccess = () => {
+    setIssuedAccess(null);
+    setCopied(false);
+  };
+
+  const requestAccess = (driver: Driver, action: 'reset' | 'revoke') => {
+    if (!driver.id || accessBusy || generationLock.current) return;
+    setAccessError('');
+    setPendingAccess({ driver, action });
+  };
+
+  const confirmAccess = async () => {
+    if (!pendingAccess?.driver.id || accessBusy || generationLock.current) return;
+    const driver = pendingAccess.driver;
+    const driverId = driver.id;
+    if (!driverId) return;
+    const action = pendingAccess.action;
+    generationLock.current = true;
+    setAccessBusy(driverId);
+    setAccessError('');
     try {
-      const result = await httpsCallable(functions, 'manageDriverAccess')({ driverId: driver.id, action });
-      const data = result.data as { code?: string; message: string };
-      setAccessMessage(`${driver.name}: ${data.code ? `Access code ${data.code}. ` : ''}${data.message}`);
-    } catch (error) { setAccessMessage(error instanceof Error ? error.message : 'Could not change access.'); }
-    finally { setAccessBusy(null); }
+      const result = await httpsCallable(functions, 'manageDriverAccess')({ driverId, action });
+      const data = result.data as { code?: string | null; message: string };
+      setPendingAccess(null);
+      if (action === 'reset' && data.code && /^\d{6}$/.test(data.code)) {
+        setIssuedAccess({ driverName: driver.name, code: data.code });
+      } else if (action === 'reset') {
+        setAccessError('The office did not receive a new six-digit code. Generate again if needed.');
+      } else {
+        setVehicleMessage(`${driver.name}: access and previous sessions revoked.`);
+      }
+    } catch (error) {
+      setAccessError(error instanceof Error ? error.message : 'Could not change access.');
+    } finally {
+      generationLock.current = false;
+      setAccessBusy(null);
+    }
+  };
+
+  const copyIssuedCode = async () => {
+    if (!issuedAccess) return;
+    try {
+      await navigator.clipboard.writeText(issuedAccess.code);
+      setCopied(true);
+    } catch {
+      setAccessError('The code could not be copied. Write it down from this screen.');
+    }
   };
 
   const inactiveCount = useMemo(() => drivers.filter((d) => !d.active).length, [drivers]);
@@ -112,8 +153,65 @@ const Drivers: React.FC<DriversProps> = ({
 
   return (
     <div className="space-y-6">
-      {accessMessage && <div role="status" className="p-4 bg-white border rounded"><p>{accessMessage}</p><button type="button" className="btn" onClick={() => setAccessMessage('')}>Dismiss</button></div>}
+      {accessError ? <p role="alert" className="p-4 bg-white border rounded">{accessError}</p> : null}
       {vehicleMessage ? <p role="status" className="text-sm">{vehicleMessage}</p> : null}
+      {pendingAccess ? (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="driver-access-confirm-title">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h2 id="driver-access-confirm-title" className="modal-title">
+                {pendingAccess.action === 'reset' ? 'Generate a new access code' : 'Revoke driver access'}
+              </h2>
+            </div>
+            <div className="modal-body">
+              <p><strong>{pendingAccess.driver.name}</strong></p>
+              {pendingAccess.action === 'reset' ? (
+                <>
+                  <p>This creates a single-use six-digit code. The driver must activate it within 24 hours.</p>
+                  <p>Generating a new code revokes previous sessions on every device.</p>
+                </>
+              ) : (
+                <p>This revokes access and previous sessions on every device.</p>
+              )}
+              {accessBusy ? <p role="status">Working…</p> : null}
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn" disabled={Boolean(accessBusy)} onClick={() => setPendingAccess(null)}>Cancel</button>
+              <button type="button" className="btn btn-primary" disabled={Boolean(accessBusy)} onClick={() => void confirmAccess()}>
+                {accessBusy ? 'Working…' : pendingAccess.action === 'reset' ? 'Generate code' : 'Revoke access'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {issuedAccess ? (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="driver-access-issued-title">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h2 id="driver-access-issued-title" className="modal-title">New access code</h2>
+            </div>
+            <div className="modal-body">
+              <p><strong>{issuedAccess.driverName}</strong></p>
+              <p className="driver-access-code" aria-live="polite">{issuedAccess.code}</p>
+              <p>This code is single-use and expires in 24 hours. After the driver signs in, the phone stays signed in.</p>
+              <p>Previous sessions are revoked. This code is shown once and is not stored in plain text.</p>
+              {copied ? <p role="status">Code copied.</p> : null}
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-primary" onClick={() => void copyIssuedCode()}>Copy code</button>
+              <a
+                className="btn"
+                href={`https://wa.me/?text=${encodeURIComponent(`Spires Taxis access code for ${issuedAccess.driverName}: ${issuedAccess.code}. Single use, expires in 24 hours.`)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                WhatsApp
+              </a>
+              <button type="button" className="btn" onClick={closeIssuedAccess}>Done</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <div className="flex justify-between items-center flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Drivers</h2>
@@ -238,8 +336,8 @@ const Drivers: React.FC<DriversProps> = ({
                       </div>
 
                       <div className="driver-card-actions">
-                        <button type="button" className="btn btn-sm" disabled={Boolean(accessBusy) || !driver.active} onClick={() => void manageAccess(driver, 'reset')}>New access code</button>
-                        <button type="button" className="btn btn-sm" disabled={Boolean(accessBusy)} onClick={() => void manageAccess(driver, 'revoke')}>Revoke access</button>
+                        <button type="button" className="btn btn-sm" disabled={Boolean(accessBusy) || !driver.active} onClick={() => requestAccess(driver, 'reset')}>New access code</button>
+                        <button type="button" className="btn btn-sm" disabled={Boolean(accessBusy)} onClick={() => requestAccess(driver, 'revoke')}>Revoke access</button>
                         <button
                           type="button"
                           onClick={() => onEditDriver(driver)}

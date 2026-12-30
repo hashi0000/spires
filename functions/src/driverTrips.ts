@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import * as functions from "firebase-functions/v1";
 import { requireDriver } from "./driverAccess";
 import { FAMILY_DEVICES, familyDeviceActive } from "./familyJobsAuthLogic";
-import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, hasReturnLeg, tripCharge } from "./driverTripLogic";
+import { assignedLegs, driverBooking, driverHubTimingField, driverPaymentSummary, hasReturnLeg, hubTimingWindowBlock, tripCharge } from "./driverTripLogic";
 import { completedJourneyBlock, finalisedChargesBlock } from "./bookings/finalisedCharges";
 import { familyOperationalBooking } from "./familyJobsList";
 import { agreedFarePence, effectiveReceivedPence } from "./paymentAmount";
@@ -190,6 +190,8 @@ export const driverTripAction = functions.https.onCall(async (data, context) => 
       const value = new Date(at).toISOString();
       if (action === 'complete' && booking[leg + 'DriverReadyAt'] && at < Date.parse(booking[leg + 'DriverReadyAt'])) error('invalid-argument', 'The finish time cannot be before the driver was ready.');
       if (timingField) {
+        const windowBlock = hubTimingWindowBlock(booking, leg);
+        if (windowBlock && !booking[timingField]) error("failed-precondition", windowBlock);
         if (booking[timingField] && reason.length < 3) error("failed-precondition", "A correction needs a reason.");
         patch[timingField] = value;
       } else if (action === "landing") {
@@ -288,6 +290,10 @@ export const familyTripAction = functions.https.onCall(async (data, context) => 
       if (!Number.isFinite(at) || at > Date.now() + 60000) error("invalid-argument", "Enter a valid event time, not a future time.");
       const value = new Date(at).toISOString();
       const field = timingField || (leg + "JobStartedAt");
+      if (timingField) {
+        const windowBlock = hubTimingWindowBlock(booking, leg);
+        if (windowBlock && !booking[field]) error("failed-precondition", windowBlock);
+      }
       if (booking[field] && reason.length < 3) error("failed-precondition", "A correction needs a reason.");
       const patch: Record<string, any> = { [field]: value, revision: Number(booking.revision || 0) + 1, updatedAt: stamp() };
       if (action === "job_started") {

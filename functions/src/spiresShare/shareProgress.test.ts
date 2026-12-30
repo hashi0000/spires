@@ -40,7 +40,7 @@ import { MockPaymentProvider } from "./paymentProvider";
 function contact(name: string, uid = `uid_${name}`) {
   return {
     name,
-    mobile: "07776897772",
+    mobile: "07700900423",
     email: `${name.toLowerCase()}@example.com`,
     flexibility: "plus_minus_30" as const,
     dropoffTerminal: "T3",

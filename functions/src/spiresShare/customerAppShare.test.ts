@@ -33,7 +33,7 @@ import { toPublicJourney } from "./logic";
 function contact(name: string, uid = `uid_${name}`) {
   return {
     name,
-    mobile: "07776897772",
+    mobile: "07700900423",
     email: `${name.toLowerCase()}@example.com`,
     uid,
   };

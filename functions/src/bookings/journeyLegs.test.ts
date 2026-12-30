@@ -13,13 +13,13 @@ describe("return reminder legs", () => {
       driverId: "driver-a",
       returnPickupTime: future,
       returnPickupLocation: "London Heathrow Terminal 2",
-      returnDestination: "10 Beech Crescent OX5 1DN",
+      returnDestination: "42 Fictional Lane OX1 1ZZ",
       actualFare: 180,
     });
     assert.equal(target?.status, "needs_review");
     assert.equal(target?.driverId, "");
     assert.equal(target?.pickup, "London Heathrow Terminal 2");
-    assert.equal(target?.dropoff, "10 Beech Crescent OX5 1DN");
+    assert.equal(target?.dropoff, "42 Fictional Lane OX1 1ZZ");
     assert.equal(target?.pickupMs, Date.parse(future));
   });
 

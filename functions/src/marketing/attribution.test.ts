@@ -53,7 +53,7 @@ test('keeps the first click when a later visit has no campaign and rejects perso
     ...valid,
     gclid: undefined,
     first: { capturedAt: now, gclid: 'first-click', landingPath: '/oxford-to-heathrow' },
-    latest: { capturedAt: now, landingPath: '/oxford-to-heathrow', utmSource: 'private@example.com', utmCampaign: '07776897772' },
+    latest: { capturedAt: now, landingPath: '/oxford-to-heathrow', utmSource: 'private@example.com', utmCampaign: '07700900423' },
   }, now)!;
   assert.equal(result.gclid, 'first-click');
   assert.equal(result.latest, undefined);

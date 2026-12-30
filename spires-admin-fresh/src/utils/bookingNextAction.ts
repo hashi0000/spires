@@ -1,6 +1,6 @@
 import { Booking } from "../types/types";
 import { effectiveWorkflowStatus } from "./bookingWorkflow";
-import { completeActionPlan } from "./completeAction";
+import { completeActionPlan, completeActionVisible } from "./completeAction";
 
 export type BookingNextAction = {
   code: "send_quote" | "confirm" | "assign_driver" | "record_payment" | "complete" | "invoice" | "review" | "none";
@@ -22,7 +22,7 @@ function isAccountJob(booking: Booking): boolean {
 }
 
 /** One obvious next step for office dispatch. */
-export function bookingNextAction(booking: Booking, leg: "outbound" | "return" = "outbound"): BookingNextAction {
+export function bookingNextAction(booking: Booking, leg: "outbound" | "return" = "outbound", now: Date = new Date()): BookingNextAction {
   const status = effectiveWorkflowStatus(booking);
   if (status === "cancelled") return { code: "none", label: "Cancelled" };
   if (status === "disputed") return { code: "review", label: "Review dispute" };
@@ -45,6 +45,9 @@ export function bookingNextAction(booking: Booking, leg: "outbound" | "return" =
     return { code: "assign_driver", label: "Assign driver" };
   }
   if (status === "allocated" || status === "confirmed") {
+    if (!completeActionVisible(booking as unknown as Record<string, unknown>, leg, now)) {
+      return { code: "none", label: "Upcoming journey" };
+    }
     const plan = completeActionPlan(booking as unknown as Record<string, unknown>, leg);
     if (plan.mode === "complete_and_record") {
       return { code: "complete", label: plan.primaryLabel };

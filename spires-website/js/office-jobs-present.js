@@ -425,11 +425,47 @@
     });
   }
 
+  const ENQUIRY_STATUS = {
+    pending: true,
+    awaiting_customer_confirmation: true,
+    awaiting_deposit: true,
+    customer_accepted: true,
+    disputed: true,
+    quote_rejected: true,
+    no_show: true,
+  };
+
+  function bookingStatus(booking) {
+    return String((booking && (booking.status || booking.adminStatus || booking.customerStatus)) || "");
+  }
+
+  function dispatchEligible(job) {
+    const booking = job && job.booking;
+    if (!booking || isCancelled(booking)) return false;
+    const overall = bookingStatus(booking);
+    if (ENQUIRY_STATUS[overall]) return false;
+    const leg = explicitLegStatus(booking, job.leg);
+    if (ENQUIRY_STATUS[leg] || leg === "cancelled") return false;
+    if (booking.vehicleType === "executive" && booking.executiveAvailability !== "accepted") return false;
+    return true;
+  }
+
+  function timingActionsOpen(job, now) {
+    if (!job || !dispatchEligible(job) || legCompleted(job.booking, job.leg)) return false;
+    const day = journeyDay(job.booking, job.leg);
+    const today = londonDayKey(now);
+    if (day && day <= today) return true;
+    const pickup = timedPickup(job.booking, job.leg) || sortInstant(job.booking, job.leg);
+    return Boolean(pickup && pickup.getTime() - now.getTime() <= 6 * 60 * 60 * 1000);
+  }
+
   function inView(job, view, now) {
     const done = legCompleted(job.booking, job.leg);
     if (view === "completed") return done;
     if (done) return false;
+    if (!dispatchEligible(job) && view !== "attention") return false;
     if (view === "attention") return missingOperational(job.booking, job.leg).length > 0;
+    if (view === "settlements") return false;
     const today = londonDayKey(now);
     const tomorrowDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const tomorrow = londonDayKey(tomorrowDate);
@@ -457,6 +493,12 @@
     if (mins < 60) return "In " + mins + " minutes";
     const hours = Math.floor(mins / 60);
     const rest = mins % 60;
+    if (hours >= 48) {
+      const days = Math.floor(hours / 24);
+      const leftover = hours % 24;
+      if (!leftover) return "In " + days + " days";
+      return "In " + days + " days " + leftover + (leftover === 1 ? " hour" : " hours");
+    }
     if (!rest) return hours === 1 ? "In 1 hour" : "In " + hours + " hours";
     return "In " + hours + (hours === 1 ? " hour " : " hours ") + rest + " minutes";
   }
@@ -1024,6 +1066,7 @@
     const vague = vagueCollection(booking, job.leg);
     const unresolved = pickupUnresolved(job.pickupLocation) || !job.pickupRecorded;
     const done = legCompleted(booking, job.leg);
+    const futureCompleted = done && journeyDay(booking, job.leg) > londonDayKey(now);
     const timed = timedPickup(booking, job.leg);
     const lateMinutes = timed ? Math.round((now.getTime() - timed.getTime()) / 60000) : 0;
     const overdue = !done && timed && lateMinutes > 1 && lateMinutes <= 360 && timed >= startOfDay(now);
@@ -1034,7 +1077,8 @@
     if (unresolved) badges.push({ code: "attention", text: "Pickup details missing" });
     if (missing.length) badges.push({ code: "attention", text: "Needs office attention" });
     let warning = "";
-    if (overdue) warning = "Overdue. This job is not completed.";
+    if (futureCompleted) warning = "This completed record is dated in the future. Ask the office to review it.";
+    else if (overdue) warning = "Overdue. This job is not completed.";
     else if (allocation(booking, job.leg, named).code === "awaiting") warning = "Awaiting availability confirmation. No car is allocated.";
     else if (conflict) warning = conflict;
     else if (missing.length) warning = "Needs office attention: " + missing.join(", ") + ".";
@@ -1101,7 +1145,12 @@
       billingAccount: billingAccount,
       phone: textOf(booking, ["hirerPhone", "phone"]),
       notes: notes,
-      nextAction: warning || "Open navigation and go to the pickup.",
+      nextAction: done
+        ? (futureCompleted ? "Ask the office to review this future-dated completed record." : "This journey is completed. The office holds the locked record.")
+        : (warning || (timingActionsOpen(job, now) ? "Open navigation and go to the pickup." : "This journey is not yet due for collection actions.")),
+      timingOpen: timingActionsOpen(job, now),
+      futureCompleted: futureCompleted,
+      completed: done,
     };
   }
 
@@ -1109,7 +1158,8 @@
     return uniqueJobs(bookings
       .filter(function (row) { return !isCancelled(row); })
       .flatMap(expandJobs)
-      .filter(function (job) { return matchesDriver(job, driverFilter) && inView(job, view, now); }))
+      .filter(function (job) { return matchesDriver(job, driverFilter) && inView(job, view, now); })
+      .filter(function (job) { return view === "completed" || view === "attention" || dispatchEligible(job); }))
       .sort(function (a, b) {
         const diff = (a.pickup ? a.pickup.getTime() : 0) - (b.pickup ? b.pickup.getTime() : 0);
         return view === "completed" ? -diff : diff;
@@ -1122,6 +1172,7 @@
       .flatMap(expandJobs))
       .filter(function (job) {
         return matchesDriver(job, driverFilter)
+          && dispatchEligible(job)
           && !legCompleted(job.booking, job.leg)
           && job.pickup
           && (timedPickup(job.booking, job.leg)
@@ -1138,14 +1189,17 @@
     return "Next shared journey";
   }
 
-  function groupJobs(jobs, now) {
+  function groupJobs(jobs, now, view) {
     const groups = [];
     jobs.forEach(function (job) {
       const day = journeyDay(job.booking, job.leg);
       const key = day || "none";
       let group = groups.find(function (row) { return row.key === key; });
       if (!group) {
-        group = { key: key, label: dayHeading(day ? dayInstant(day) : null, now), jobs: [] };
+        const heading = view === "completed"
+          ? ((day && day > londonDayKey(now) ? "Future-dated completed · office review · " : "") + (day ? dateLabel(dayInstant(day)) : "Date not recorded"))
+          : dayHeading(day ? dayInstant(day) : null, now);
+        group = { key: key, label: heading, jobs: [] };
         groups.push(group);
       }
       group.jobs.push(job);
@@ -1391,6 +1445,8 @@
     hasReturn: hasReturn,
     expandJobs: expandJobs,
     selectJobs: selectJobs,
+    dispatchEligible: dispatchEligible,
+    timingActionsOpen: timingActionsOpen,
     nextJourney: nextJourney,
     nextTitle: nextTitle,
     presentJob: presentJob,
