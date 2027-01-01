@@ -25,6 +25,7 @@ import Drivers from './components/Drivers';
 import Vehicles from './components/Vehicles';
 import Bookings from './components/Bookings';
 import LinkBookings from './components/LinkBookings';
+import SchoolRegister from './components/SchoolRegister';
 import FollowUps from './components/FollowUps';
 import Customers from './components/Customers';
 import AccountTrips from './components/AccountTrips';
@@ -64,6 +65,7 @@ const PAGE_TITLES: Record<string, string> = {
   drivers: 'Fleet',
   vehicles: 'Fleet',
   invoices: 'Invoices',
+  'school-runs': 'School runs',
   'school-invoices': 'School invoices',
   'spires-share': 'Spires Share',
   'link-bookings': 'Link bookings',
@@ -596,6 +598,8 @@ const App: React.FC = () => {
             onDraftConsumed={() => setInvoiceDraftFromBilling(null)}
           />
         );
+      case 'school-runs':
+        return <SchoolRegister drivers={driversHook.drivers} bookings={bookingsHook.bookings} stale={!!bookingsHook.bookingsError} />;
       case 'school-invoices':
         return <SchoolInvoices />;
       case 'spires-share':

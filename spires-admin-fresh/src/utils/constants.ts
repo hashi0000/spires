@@ -13,6 +13,7 @@ export const navigation = [
   { id: 'advertising', name: 'Advertising results', icon: TrendingUp, quiet: true, adminOnly: true },
   { id: 'communications', name: 'Offers and Messages', icon: Mail, quiet: true, adminOnly: true },
   { id: 'invoices', name: 'Invoices', icon: Receipt, quiet: true, adminOnly: false },
+  { id: 'school-runs', name: 'School runs', icon: Calendar, quiet: false, adminOnly: true },
   { id: 'school-invoices', name: 'School invoices', icon: Receipt, quiet: true },
   { id: 'spires-share', name: 'Spires Share', icon: Share2, quiet: true },
   { id: 'link-bookings', name: 'Maintenance: link bookings', icon: Link2, quiet: true },

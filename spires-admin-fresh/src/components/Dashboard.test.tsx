@@ -12,6 +12,8 @@ jest.mock("firebase/firestore", () => ({
 }));
 jest.mock("../utils/firebase", () => ({ db: {}, functions: {} }));
 
+afterEach(() => { jest.useRealTimers(); });
+
 beforeEach(() => {
   global.fetch = jest.fn(() => Promise.resolve({ ok: false, json: async () => null })) as unknown as typeof fetch;
 });
@@ -35,6 +37,8 @@ function booking(overrides: Partial<Booking>): Booking {
 }
 
 test("shows Today sections and marketing inside reports snapshot for an admin", () => {
+  // The first of a month has no completed days to chart.
+  jest.useFakeTimers().setSystemTime(new Date("2026-11-15T12:00:00Z"));
   const onOpenAdvertising = jest.fn();
   render(
     <Dashboard

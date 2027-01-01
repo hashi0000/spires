@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc } from "firebase/firestore";
+import type { Register } from "../utils/schoolRegister";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../utils/firebase";
 import { jobPosition, rowsForLeg, type StaffEarningInput } from "../utils/staffEarnings";
@@ -595,7 +596,24 @@ function Settlements({ lines, settlements, drivers, bookings, driverName }: any)
   const [note, setNote] = useState("");
   const existing = settlements.find((row: any) => (row.staffId || row.driverId) === driverId && row.month === month);
   const chosen = monthLines.filter((line) => selected.includes(line.bookingId + line.leg));
+  const [register,setRegister] = useState<Register>();
+  const [registerError,setRegisterError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setRegister(undefined);
+    setRegisterError(false);
+    httpsCallable<unknown, Register>(functions,"schoolRegister")({action:"read",month})
+      .then(result=>{if(active)setRegister(result.data)})
+      .catch(()=>{if(active)setRegisterError(true)});
+    return ()=>{active=false};
+  },[month]);
+  const school = register?.month===month ? register.lines.filter(l=>l.staffId===driverId) : [];
+  const schoolPence = school.reduce((n,l)=>n+l.earningsPence,0);
   const preview = previewChoice(chosen, bookings, driverId);
+  if (!preview.pending && schoolPence) {
+    preview.earnings = (preview.earnings || 0) + schoolPence;
+    preview.outstanding = (preview.outstanding || 0) + schoolPence;
+  }
   const locked = Boolean(existing && settlementLocked(existing.status));
   async function applyBulk() {
     const amountPence = poundsToPence(bulkAmount);
@@ -618,7 +636,7 @@ function Settlements({ lines, settlements, drivers, bookings, driverName }: any)
     setNote("Agreed earnings saved on the selected jobs.");
   }
   async function approve() {
-    if (!chosen.length || preview.pending) {
+    if ((!chosen.length && !school.length) || preview.pending || register?.month!==month) {
       setNote("Every selected job needs agreed earnings before it can be finalised.");
       return;
     }
@@ -626,6 +644,7 @@ function Settlements({ lines, settlements, drivers, bookings, driverName }: any)
       await httpsCallable(functions, "finaliseStaffSettlement")({
         staffId: driverId,
         month,
+        schoolRevision: register.revision,
         jobs: chosen.map((line) => ({ bookingId: line.bookingId, leg: line.leg === "return" ? "return" : "outbound" })),
         adjustments: existing?.adjustments || [],
       });
@@ -684,11 +703,13 @@ function Settlements({ lines, settlements, drivers, bookings, driverName }: any)
           ))}
         </tbody>
       </table>
+      {registerError && <p role="alert">School earnings unavailable. Refresh before finalising.</p>}
+      {!!school.length && <p>School runs included automatically · {school.length} · {formatPence(schoolPence)}</p>}
       <p className="finance-message">Customer fares {formatPence(preview.fare)} · Agreed earnings {preview.pending ? "Pending review" : formatPence(preview.earnings || 0)} · Collected by staff {formatPence(preview.collected)} · Still to pay {preview.outstanding == null ? "Pending review" : formatPence(preview.outstanding)} · Owed back {preview.owedBack == null ? "Pending review" : formatPence(preview.owedBack)}</p>
       <div className="flex flex-wrap gap-2">
         <input className="border rounded px-2 py-1 w-28" placeholder="Agreed £" value={bulkAmount} onChange={(event) => setBulkAmount(event.target.value)} />
         <button type="button" className="border rounded px-3 py-1" onClick={applyBulk} disabled={locked}>Save agreed earnings</button>
-        <button type="button" className="bg-slate-900 text-white rounded px-3 py-1" onClick={approve} disabled={locked}>Finalise settlement</button>
+        <button type="button" className="bg-slate-900 text-white rounded px-3 py-1" onClick={approve} disabled={locked || register?.month!==month}>Finalise settlement</button>
         <button type="button" className="border rounded px-3 py-1" onClick={statement}>Settlement statement</button>
       </div>
       {existing && !locked && (

@@ -1,3 +1,4 @@
+import { schoolLines } from './schoolRuns';
 import * as admin from "firebase-admin";
 import * as functions from "firebase-functions/v1";
 import { requireDriver } from "./driverAccess";
@@ -68,5 +69,14 @@ export const driverOwnEarnings = functions.https.onCall(async (_data, context) =
       owedToCompanyPence: position.pending ? null : position.owedBackPence,
     };
   });
-  return { jobs };
+  const months = await admin.firestore().collection("schoolRegisters").where("staffIds","array-contains",staffId).get();
+  // Finalised school pay already appears on the driver's statement.
+  const approved = months.empty ? [] : (await admin.firestore().collection("financeSettlements").where("driverId","==",staffId).get()).docs;
+  const closed = new Set(approved.filter(s=>["approved","paid","partially_paid","reconciled"].includes(s.get("status"))).map(s=>s.get("month")));
+  const school = months.docs.filter(doc=>!closed.has(doc.id)).flatMap(doc => schoolLines(doc.get('days'),doc.get('rates')))
+    .filter(line=>line.staffId===staffId)
+    .map(({date,description,bookingNumber,earningsPence})=>({
+      date,description,bookingNumber,earningsPence,pending:false,collectedPence:0,owedToStaffPence:earningsPence,owedToCompanyPence:0
+    }));
+  return { jobs: [...school.reverse(),...jobs] };
 });

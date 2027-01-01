@@ -244,7 +244,7 @@ export const normalizeBooking = (booking: any): Booking => {
 
   // If it's a customer booking, map it
   if (isCustomerBooking(booking)) {
-    return mapCustomerToAdminBooking(booking) as Booking;
+    return { ...mapCustomerToAdminBooking(booking), staffEarnings: booking.staffEarnings } as Booking;
   }
 
   // Fallback: try to construct admin format from available data

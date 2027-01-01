@@ -1,3 +1,4 @@
+import { schoolLines } from './schoolRuns';
 import * as admin from "firebase-admin";
 import * as functions from "firebase-functions/v1";
 import { isQuoteAdmin } from "./quotes/quoteWorkflow";
@@ -48,7 +49,7 @@ export const finaliseStaffSettlement = functions.https.onCall(async (data, conte
   const staffId = String(data?.staffId || "").trim();
   const month = String(data?.month || "");
   const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
-  if (!staffId || !/^\d{4}-\d{2}$/.test(month) || jobs.length === 0 || jobs.length > 200) {
+  if (!staffId || !/^\d{4}-\d{2}$/.test(month) || jobs.length > 200) {
     fail("invalid-argument", "Choose a month and at least one job.");
   }
   const adjustments = (Array.isArray(data?.adjustments) ? data.adjustments : []).slice(0, 40).map((row: { note?: string; amountPence?: number }) => ({
@@ -101,9 +102,16 @@ export const finaliseStaffSettlement = functions.https.onCall(async (data, conte
     const current = await tx.get(db.collection("financeSettlements").doc(settlementId));
     if (current.exists && LOCKED.has(String(current.get("status")))) fail("failed-precondition", "This settlement is already finalised.");
 
-    const lines: Record<string, unknown>[] = [];
+    const register = (await tx.get(db.collection("schoolRegisters").doc(month))).data() || {};
+    const school = schoolLines(register.days, register.rates).filter(line => line.staffId === staffId);
+    if ((school.length || data.schoolRevision != null) && data.schoolRevision !== (register.revision || 0)) {
+      fail("failed-precondition", "Review the current school register before approving this settlement.");
+    }
+    const schoolPence = school.reduce((n,line) => n + line.earningsPence,0);
+    const lines: Record<string, unknown>[] = [...school];
+    for (const entry of school) keys.push("school:" + entry.date + ":" + entry.leg + ":" + staffId);
     const fareOnce = new Map<string, number>();
-    let earningsPence = 0;
+    let earningsPence = schoolPence;
     let collectedPence = 0;
     let owedBackPence = 0;
     for (const [bookingId, legs] of byBooking) {
@@ -160,7 +168,8 @@ export const finaliseStaffSettlement = functions.https.onCall(async (data, conte
       earningsPence,
       collectedPence,
       owedBackPence,
-      retainedPence: farePence - earningsPence,
+      schoolPence,
+      retainedPence: farePence - (earningsPence - schoolPence),
       adjustmentPence,
       adjustments,
       previousBalancePence,

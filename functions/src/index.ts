@@ -346,6 +346,7 @@ export { manageDriverAccess, unlockDriverJobs } from "./driverAccess";
 export { listDriverTrips, driverTripAction, familyTripAction } from "./driverTrips";
 export { listFamilyJobs } from "./familyJobsList";
 export { driverOwnSettlements, driverOwnEarnings } from "./driverOwnSettlements";
+export { schoolRegister } from "./schoolRuns";
 export { finaliseStaffSettlement, recordSettlementPayment, reopenStaffSettlement, attachStaffInvoice } from "./staffSettlements";
 
 export { reviewCentre, sendReviewRequest, stopReviewRequests } from "./reviewCentre";
